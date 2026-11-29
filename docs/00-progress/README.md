@@ -1,12 +1,14 @@
 # Current progress
 
-Updated 2026-11-24 (#821). GitHub Issues hold the detail; this page lists what is open and what comes next. A pull
+Updated 2026-11-30 (#832). GitHub Issues hold the detail; this page lists what is open and what comes next. A pull
 request that starts, finishes or redirects one of these updates this page in the same change.
 
 ## Open tracking Issues
 
 | Issue | Goal | State | Next step |
 |---|---|---|---|
+| #831 | Paseo trial as the session and orchestration layer, Mercury as the downstream adapter | In progress | Sessions enter at the main checkout and keep Mercury's per-task worktrees; branch names without an agent suffix (#832); then a decision record, API provider tests and the lanes retirement plan |
+| #832 | Branch names without an agent suffix; no extra worktrees for small tests | In progress | Collected with the rest of the Paseo adaptation before one pull request |
 | #821 | API credit pilots: Argus dual review, image visual check, SoT batch jobs | In progress | Argus dual review deployed (Argus repository); image visual check added to the image-api skill; SoT batch jobs: proposal only |
 | #736 | KB: kb pack, merge gate and a readable `docs/` | In progress | Mercury, Poke and SoT all use the kb pack; check the remaining items and close the Issue |
 | #712 | Lanes: in-lane message box between Codex and Claude Code (prototype) | In progress | End-to-end wake test optional |

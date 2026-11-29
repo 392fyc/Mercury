@@ -28,7 +28,7 @@ shorter than two cross-referenced ones.
 | `<type>` | one of `feature`, `feat`, `fix`, `hotfix`, `docs`, `chore`, `refactor`, `test`, `perf`, `ci`, `build` | `feature` |
 | `<purpose>` | letters, digits, `.`, `_`, `-`; starts with a letter or digit; **no `/`**; no length limit | `621-guard-test` |
 | `-<lane>` | optional suffix: a registered lane short name (the `Short name` in `LANES.md`, else the lane name) | `-guard` |
-| `-<agent>` | `-claude` or `-codex`, always the last suffix. A branch an agent creates MUST carry it | `-codex` |
+| `-<agent>` | optional: `-claude` or `-codex`, always the last suffix when present (#832: one session may serve several agents) | `-codex` |
 
 Examples: `feature/621-guard-test-guard-codex` (lane `guard`, created by
 Codex) and `fix/TASK-12-claude` (no lane, created by Claude).

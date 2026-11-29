@@ -69,7 +69,7 @@ Default: the four steps in the contract, done by hand.
 
 ## 6. Branches, worktrees and pull requests
 
-- Branch name: Mercury default `<type>/<purpose>[-<lane>]-<agent>`, with the
+- Branch name: Mercury default `<type>/<purpose>[-<lane>][-<agent>]`, with the
   purpose first and the lane and agent as suffixes only. A project may change
   the types or the separators but never puts the agent or the lane first.
 - The base branch new task branches start from.

@@ -22,7 +22,7 @@ rules and merge procedures.
 | Actor | Responsibility |
 |-------|----------------|
 | Main Agent | Creates worktree + branch before dispatch (only under the repo root, `.worktrees/{taskId}`); injects `worktreePath` into TaskBundle; after the PR is merged and verified, removes the worktree + local branch without asking (see [Cleanup after merge](#cleanup-after-merge-and-abandoned-work)) |
-| Dev Agent | Uses `cd <worktreePath>` before any file operation; never switches branches or creates/modifies worktrees |
+| Dev Agent | Uses `cd <worktreePath>` before any file operation; never switches branches or creates/modifies worktrees; runs tests and checks inside that worktree |
 | Reaper | `scripts/worktree-reaper.sh` — removes worktrees whose work is already merged and whose tree is clean; only lists unmerged, PR-less, aged worktrees for the user to confirm (never deletes them) |
 
 ---
@@ -55,6 +55,12 @@ Main: verify merged + clean (see Cleanup after merge)
         +-- abandoned without merge ------> list for the user; delete only after the user confirms
 ```
 
+A long-lived session (for example one lane's Claude and Codex agents in a
+session manager such as Paseo) stays open on the main checkout and uses this
+lifecycle for each task (#832): one worktree per task that changes files,
+removed after its PR merges. Read-only checks need no worktree, and an agent
+already in a task worktree runs its tests there instead of creating another.
+
 ---
 
 ## Naming Conventions
@@ -62,7 +68,7 @@ Main: verify merged + clean (see Cleanup after merge)
 | Artifact | Pattern | Example |
 |----------|---------|---------|
 | Worktree path | `.worktrees/{taskId}` | `.worktrees/247-worktree-per-task` |
-| Branch | `<type>/<purpose>[-<lane>]-<agent>` per git-flow.md | `feature/247-worktree-per-task-claude` |
+| Branch | `<type>/<purpose>[-<lane>][-<agent>]` per git-flow.md | `feature/247-worktree-per-task` |
 
 The worktree root (`.worktrees/`) is listed in `.gitignore` as `/.worktrees/` —
 worktrees are transient and must not be committed.
@@ -301,7 +307,7 @@ Tests: `bash tests/test_worktree_reaper.sh` (TAP output; exit code = number of f
 
 ## Merge Strategy
 
-Each worktree produces an independent PR (`feature/{taskId}-<agent>` into `master`).
+Each worktree produces an independent PR (`feature/{taskId}` into `master`).
 PRs are merged in dependency order when dependencies exist. Conflicts are
 resolved by Main Agent via rebase before merge; after rebasing a pushed branch,
 `--force-with-lease` is used to update the PR branch (direct force-push without
