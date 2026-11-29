@@ -672,10 +672,6 @@ unconditional infrastructure.
   section (`.mercury/packs/lanes/scripts/lane-init.sh` and `.mercury/packs/lanes/scripts/lane-spawn.sh` write it)
 - Mercury `docs/02-guides/worktree-workflow.md` covers the orthogonal
   task-level worktree scope
-- `.mercury/packs/lanes/docs/guides/agent-view-dispatch.md` covers Path B dispatch
-  convention for Claude Code's agent view UI layer on top of Mercury
-  per-cwd lane isolation (bare bg dispatch, monitoring, hook lifecycle,
-  auto-iso HYBRID mechanism, cost-tracker gap, kill switch)
 - `.mercury/packs/lanes/skills/lane-handoff/SKILL.md` Step 5 Auto mode for the spawn-side
   contract
 - Mercury `docs/04-research/mercury/issue-599-cross-harness-lane-isolation-2026-09.md`

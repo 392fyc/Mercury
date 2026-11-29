@@ -769,7 +769,6 @@ class MercuryToolTest(unittest.TestCase):
         for name in on_disk:
             tool.load_pack(ROOT / "packs" / name, name)
         self.assertTrue(master["packs"]["core"]["required"])
-        self.assertFalse(master["packs"]["playwright-mcp"]["enabled"])
 
     # --- roles, rules, managed sections, linked repositories (#682) ---
 

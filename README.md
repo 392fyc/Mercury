@@ -63,7 +63,7 @@ Mercury (lightweight core — only builds what no external project provides)
 └── sources/           external projects exactly as upstream (pinned git submodules — see External project mounts)
 ```
 
-`packs/` holds the packs `core`, `plan`, `subagent-dev`, `lanes` and `dot-link` (installed into this repository), `deploy` (the update and verify workflows for downstream projects; enabled, not installed here) and `playwright-mcp` (browser automation mount, disabled in `mercury.json`).
+`packs/` holds the packs `core`, `plan`, `subagent-dev`, `lanes`, `dot-link` and `kb` (installed into this repository), `deploy` (the update and verify workflows for downstream projects; enabled, not installed here) and `git-safe` (the controlled Git entry; Mercury calls it through `scripts/codex/`, not installed here).
 
 Configuration lives at the repo root:
 

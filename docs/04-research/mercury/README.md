@@ -20,7 +20,6 @@ from the Mercury repository in #675. Subdirectories: [incidents/](incidents/READ
 | [agent-lookup-measurement-2026-11.md](agent-lookup-measurement-2026-11.md) | current | Whether agents consult local code, KB and memory, and what makes a requirement take effect |
 | [harness-monitor-validation-2026-11.md](harness-monitor-validation-2026-11.md) | current | How the harness report classification rules were validated: method, per-cell results, limits |
 | [image-api-skill-2026-10.md](image-api-skill-2026-10.md) | current | General image API skill |
-| [issue-154-web-automation-2026-05.md](issue-154-web-automation-2026-05.md) | current | Web automation via pinned Playwright MCP (pack currently disabled) |
 | [issue-157-external-info-agent-2026-05.md](issue-157-external-info-agent-2026-05.md) | current | External information watch agent |
 | [issue-159-permissions-research.md](issue-159-permissions-research.md) | current | Permission blocking in unattended mode |
 | [issue-289-design-routines-2026-05.md](issue-289-design-routines-2026-05.md) | current | Claude Design and Claude Code Routines |
