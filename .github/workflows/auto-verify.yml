@@ -19,7 +19,7 @@ concurrency:
 # check uses stays on a small gate job that needs its parts and fails unless every part succeeded, so branch
 # protection did not change. A gate runs on always(), never skipped: a skipped required check would pass.
 #
-# Action majors follow each action's own README (checkout, setup-python and setup-node all show @v7 as of
+# Action majors follow each action's own README (checkout and setup-python both show @v7 as of
 # 2026-10). Job names are what the PR status checks show; the existing ones keep their names, new jobs add
 # new names.
 
@@ -284,28 +284,6 @@ jobs:
         run: |
           echo "$NEEDS"
           echo "$NEEDS" | jq -e 'length > 0 and all(.[]; .result == "success")'
-
-  playwright-mcp-wrapper:
-    name: Playwright MCP wrapper (${{ matrix.os }}, node ${{ matrix.node }}) (#686)
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        # 18 is the floor packs/playwright-mcp/package.json promises ("engines": {"node": ">=18.0.0"}); 24 is the
-        # current LTS line (Krypton; nodejs.org/en/about/previous-releases lists 24 and 22 as LTS, 26 as Current).
-        node: ['18', '24']
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node }}
-      - name: Config-gate wrapper tests (node:test, no dependencies to install)
-        run: bash scripts/ci/run-isolated.sh packs/playwright-mcp/test/launch.test.cjs
 
   test-coverage:
     name: Every test file is run by a workflow (#686)

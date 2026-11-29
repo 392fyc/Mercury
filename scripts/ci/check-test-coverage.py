@@ -9,7 +9,7 @@ ignored, outside `sources/`):
     PowerShell  test_*.ps1  test-*.ps1  *.test.ps1  *.Tests.ps1
     Node        *.test.js   *.test.cjs  *.test.mjs  *.test.ts
 
-A helper that lives next to tests but is not named like one (`tests/dot/pack_paths.py`) is not a test.
+A helper that lives next to tests but is not named like one (`tests/helper.py`) is not a test.
 
 A workflow step COUNTS only if all of these hold (each is checked, none is assumed):
 

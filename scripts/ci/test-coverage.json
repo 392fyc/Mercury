@@ -2,10 +2,6 @@
   "_comment": "Read by scripts/ci/check-test-coverage.py (#686); the rules are in its docstring. 'exempt': tests no workflow runs. 'path_filtered': tests run only by a workflow whose pull_request trigger has a paths filter. 'conditional': tests run only by a step whose condition the checker cannot evaluate. 'not_on': tests that run on the other platform but, on purpose, not on this one. Every entry needs a reason; an entry that is no longer true is an error. Entries marked RETRY are Windows gaps that rest on an unverified assumption: re-test them from CI evidence and move them onto Windows if they pass.",
   "exempt": {},
   "path_filtered": {
-    "tests/dot/test_server.py": "Run by agents-event-check.yml (Linux and Windows) only when a pull request touches packs/dot-link/**, .mercury/packs/dot-link/**, tests/dot/** or that workflow. The test exercises only the dot-link pack, so a change elsewhere cannot affect it; running it on every pull request would add minutes for no information.",
-    "tests/dot/test_callback_relay.py": "Run by agents-event-check.yml (Linux and Windows) only when a pull request touches the dot-link pack, tests/dot/** or that workflow. It exercises only the dot-link pack.",
-    "tests/dot/test_agents_event_client.py": "Run by agents-event-check.yml (Linux and Windows) only when a pull request touches the dot-link pack, tests/dot/** or that workflow. It exercises only the dot-link pack.",
-    "tests/dot/test_agents_event_dispatcher.py": "Run by agents-event-check.yml (Linux and Windows) only when a pull request touches the dot-link pack, tests/dot/** or that workflow. It exercises only the dot-link pack.",
     "tests/dot/test-dot-link.py": "Run by dot-link-check.yml (signed-messages on Linux, signed-messages-windows on Windows) only when a pull request touches the dot-link pack, tests/dot/** or that workflow. It exercises only the dot-link pack.",
     "tests/dot/test-dot-link-install.ps1": "Run by dot-link-check.yml (windows-install) only when a pull request touches the dot-link pack, tests/dot/** or that workflow. It exercises only the dot-link Windows installer."
   },

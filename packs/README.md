@@ -24,10 +24,10 @@ tools/mercury.py                the installer (`check`, `apply`, `install`) and 
 Packs: `core` (required: web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
 (mercury-subagent-driven-development), `lanes` (lane-handoff skill, the lane scripts, the lane guides, the lane contract and the lane-bus prototype with its
 Claude Code plugin, `docs/guides/lane-bus.md`),
-`dot-link` (dot-link skill, the agents event gateway and dispatcher scripts, the dot-link installer),
+`dot-link` (dot-link skill, the dot-link installer),
 `deploy` (the two workflows that deliver released Mercury commits to a downstream project; see "The deploy pack"),
 `git-safe` (the controlled Git entry `scripts/git-safe.ps1` with its guard `scripts/guard.ps1`; see "The git-safe pack"),
-`playwright-mcp` (disabled; see below).
+`kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack").
 
 Pack-relative paths are the paths inside the installed pack: `packs/lanes/scripts/lane-claim.sh`
 is installed as `.mercury/packs/lanes/scripts/lane-claim.sh`, and
@@ -41,7 +41,7 @@ found through `$(dirname "$0")`) and to project files with paths relative to the
 {"schema_version": 1, "packs": {
   "core": {"enabled": true, "required": true},
   "plan": {"enabled": true},
-  "playwright-mcp": {"enabled": false}},
+  "lanes": {"enabled": true}},
  "sources": [{"name": "superpowers", "url": "https://github.com/obra/superpowers.git", "commit": "<40 hex>",
               "license": "MIT", "added": "2026-10-26", "rationale": "..."}]}
 ```
@@ -666,18 +666,12 @@ Each external integration is a thin translation layer: it converts an interface 
 
 - Every external integration stays under 200 lines of code, in any language. That covers the translation layers
   in `packs/<pack>/build/` (generators, patches, overlays for pinned upstream submodules; never installed) and
-  runtime integration wrappers such as `packs/playwright-mcp/` (JavaScript). Internal `scripts/` and `tools/`
-  tooling is exempt.
+  the runtime integration wrappers a pack ships. Internal `scripts/` and `tools/` tooling is exempt.
 - Mount modes (see Mercury `docs/01-rules/principles.md`, rule E1):
   1. **Git submodule (default)**: pinned under `sources/`; Mercury's changes live only in the pack's `build/`
      (patches, `overlay/`, `generate.py`); the generator output is compared by `--check` in CI.
   2. **`uvx git+SHA`, runtime only**: referenced as `uvx --from git+<repo>@<SHA>` (limited exception from the
      Phase 2 ADR `pixel-animation-workflow` section 7.2.1; the first user, `gpt-image-2`, was removed in #586).
-  3. **npm-version-pinned MCP server, runtime only**: mounted by exact npm version (never `@latest`). The first
-     user is `packs/playwright-mcp/` (Issue #154).
+  3. **npm-version-pinned MCP server, runtime only**: mounted by exact npm version (never `@latest`).
 - Modes 2 and 3 need a permissive license, provenance (an `.mercury/state/upstream-manifest.json` entry and a
   `UPSTREAM.md`) and drift monitoring (`scripts/upstream-drift-check.sh`).
-
-`playwright-mcp` is a config-gate wrapper around microsoft/playwright-mcp (Apache-2.0) that enforces the ADR
-section 4.2 security red lines. It is disabled in `mercury.json`: no project can install it. Its content is the
-former `adapters/playwright-mcp/`, unchanged apart from path references.

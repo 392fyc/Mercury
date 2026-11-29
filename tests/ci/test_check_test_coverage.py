@@ -103,7 +103,7 @@ class WhatIsATestFile(unittest.TestCase):
                     "p/a.test.js", "p/a.test.mjs", "p/a.test.ts"):
             with self.subTest(rel=rel):
                 self.assertTrue(CHECK.is_test_name(rel))
-        for rel in ("tests/dot/pack_paths.py", "tests/helper.py", "scripts/run-tests.sh", "docs/testing.md", "p/test_data.json",
+        for rel in ("tests/helper.py", "scripts/run-tests.sh", "docs/testing.md", "p/test_data.json",
                     "tests/conftest.py", "attest.py"):
             with self.subTest(rel=rel):
                 self.assertFalse(CHECK.is_test_name(rel))
