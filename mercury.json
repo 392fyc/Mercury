@@ -25,9 +25,6 @@
     },
     "kb": {
       "enabled": true
-    },
-    "playwright-mcp": {
-      "enabled": false
     }
   },
   "sources": [

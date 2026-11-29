@@ -16,4 +16,3 @@ How to do recurring work in this repository. Moved here from `.mercury/docs/guid
 | [cherry-pick-carve-out.md](cherry-pick-carve-out.md) | current | Exceptions to the upstream import protocol for generated scaffolding |
 | [upstream-drift-routine.md](upstream-drift-routine.md) | current | Monthly upstream drift check |
 | [dot-local-collaboration.md](dot-local-collaboration.md) | current | dot-link signed collaboration with local Codex |
-| [agents-event-wakeup.md](agents-event-wakeup.md) | current | Private agent events and native receivers |
