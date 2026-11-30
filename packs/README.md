@@ -576,6 +576,11 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   its workflows (see below), and the `lanes` scripts use it as the base for new lane branches, after the
   `MERCURY_BASE_BRANCH` environment variable and before origin's default branch (Issue #703).
 - `params.required_checks`, `params.update_schedule`: used by the `deploy` pack only (see below).
+- `params.review_exempt_paths` (optional, git-safe): a list of at most 20 distinct directory prefixes such as
+  `"tests/"` (plain segments, none starting with a dot, each ending in `/`). `guard.ps1 pre-merge` then accepts a
+  native review receipt for an earlier head when that head is an ancestor of the current one and every file changed
+  since lies under a prefix, and prints those files (`docs/pr-procedure.md`, step 1; #833). Absent or empty, which is
+  the default, a receipt must name the current head, as before.
 - `params.skip_skills` (optional): a list of pack skill names whose entry files (`.claude/skills/mercury-<skill>/`,
   `.agents/skills/mercury-<skill>/`) are not installed, for a project whose own skill does the same job, for example
   `["lane-handoff"]` where the project keeps its own handoff skill. The skill's source still installs under

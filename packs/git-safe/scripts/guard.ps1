@@ -95,6 +95,66 @@ function Test-PackSelected {
   return ($config.PSObject.Properties.Name -contains "packs") -and (@($config.packs) -contains $Pack)
 }
 
+function Get-ReviewExemptPaths {
+  # params.review_exempt_paths in .mercury/config.json (Mercury #833): directory prefixes, each ending in "/", whose
+  # files may change after the independent review without a new one. Absent or empty means none: a receipt must then
+  # name the current HEAD, as before. A malformed value stops the check (tools/mercury.py refuses it as well).
+  $configPath = Join-Path $repoRoot ".mercury\config.json"
+  if (-not (Test-Path -LiteralPath $configPath)) { return ,@() }
+  try {
+    $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+  } catch {
+    throw "Unable to read .mercury/config.json."
+  }
+  if ($null -eq $config -or $config -is [array] -or $null -eq $config.PSObject.Properties["params"] -or
+      $config.params -isnot [pscustomobject] -or $null -eq $config.params.PSObject.Properties["review_exempt_paths"]) {
+    return ,@()
+  }
+  $value = $config.params.review_exempt_paths
+  if ($null -eq $value -or $value -isnot [array] -or $value.Count -gt 20) {
+    throw "params.review_exempt_paths in .mercury/config.json must be a list of at most 20 directory prefixes."
+  }
+  foreach ($prefix in $value) {
+    # Plain segments that do not start with a dot (so no ".", ".." or hidden directory), joined by "/", ending in "/".
+    if ($prefix -isnot [string] -or $prefix -cnotmatch '^([A-Za-z0-9_][A-Za-z0-9._-]*/)+$') {
+      throw "params.review_exempt_paths in .mercury/config.json: '$prefix' is not a directory prefix such as 'tests/'."
+    }
+  }
+  return ,@($value)
+}
+
+function Assert-ReviewExemptChanges {
+  # The receipt names an earlier commit. Accept it only when that commit is an ancestor of HEAD and every file changed
+  # since then lies under params.review_exempt_paths; otherwise the current HEAD needs its own review.
+  param([string]$ReviewedHead, [string]$Head)
+
+  $stale = "Native review receipt head does not match the current HEAD."
+  $exempt = Get-ReviewExemptPaths
+  if ($exempt.Count -eq 0) { throw $stale }
+  if ($ReviewedHead -cnotmatch '^([0-9a-f]{40}|[0-9a-f]{64})$') {
+    throw "$stale It is not a full commit ID either."
+  }
+  $null = Invoke-Utf8Native "git" @("-C", $repoRoot, "merge-base", "--is-ancestor", $ReviewedHead, $Head)
+  if ($LASTEXITCODE -ne 0) {
+    throw "$stale The reviewed head $ReviewedHead is not an ancestor of it (a rewritten branch?); review the current HEAD."
+  }
+  $names = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "-c", "core.quotePath=false", "diff", "--no-renames",
+    "--name-only", $ReviewedHead, $Head))
+  if ($LASTEXITCODE -ne 0) {
+    throw "Unable to list the files changed since the reviewed head $ReviewedHead."
+  }
+  $files = @($names | ForEach-Object { "$_".TrimEnd() } | Where-Object { $_ -ne "" })
+  $outside = @($files | Where-Object {
+    $file = $_
+    -not @($exempt | Where-Object { $file.StartsWith($_, [StringComparison]::Ordinal) }).Count
+  })
+  if ($outside.Count -gt 0) {
+    throw "$stale Files changed since the reviewed head $ReviewedHead lie outside params.review_exempt_paths ($($exempt -join ', ')), so the current HEAD needs its own review: $($outside -join ', ')"
+  }
+  Write-Output "native_review_receipt=accepted_by_review_exempt_paths (reviewed head $ReviewedHead is an ancestor of HEAD; every file changed since then lies under $($exempt -join ', '))"
+  foreach ($file in $files) { Write-Output "review_exempt_file=$file" }
+}
+
 function Assert-KbPullRequestBody {
   # The kb pack's merge gate (Issue #736): the PR names its Issue and states its knowledge-base impact.
   param([int]$Number, [AllowNull()][string]$Body)
@@ -528,7 +588,7 @@ function Assert-NativeReviewReceipt {
   if ([long]$receipt.pull_request -ne $PullRequest) {
     throw "Native review receipt pull_request does not match the requested PR."
   }
-  if ($receipt.head -isnot [string] -or $receipt.head -cne $Head) {
+  if ($receipt.head -isnot [string]) {
     throw "Native review receipt head does not match the current HEAD."
   }
   if ($receipt.verdict -isnot [string] -or $receipt.verdict -cne "pass") {
@@ -550,6 +610,10 @@ function Assert-NativeReviewReceipt {
   }
   if ($receipt.findings -isnot [array] -or $receipt.findings.Count -ne 0) {
     throw "Native review receipt findings must be empty."
+  }
+  # Last, once the receipt is otherwise valid: an earlier reviewed head is accepted only under the exempt paths.
+  if ($receipt.head -cne $Head) {
+    Assert-ReviewExemptChanges -ReviewedHead $receipt.head -Head $Head
   }
 }
 

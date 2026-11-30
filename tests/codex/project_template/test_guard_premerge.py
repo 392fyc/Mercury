@@ -295,6 +295,107 @@ class GuardPreMergeTests(unittest.TestCase):
                 self.write_receipt(**changes)
                 self.assert_rejected()
 
+    # params.review_exempt_paths (#833): a receipt for an earlier head covers later commits that change only files
+    # under the exempt directory prefixes.
+    def set_exempt(self, paths):
+        config = self.root / ".mercury" / "config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        doc = {"schema_version": 1, "packs": ["core"]}
+        if paths is not None:
+            doc["params"] = {"review_exempt_paths": paths}
+        config.write_text(json.dumps(doc), encoding="utf-8")
+
+    def commit_after_review(self, *files):
+        """Commit the files on top of the reviewed head; the PR head follows, the receipt still names self.head."""
+        for rel in files:
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("changed after the review\n", encoding="utf-8")
+            self._git("add", "--", rel)
+        self._git("commit", "-q", "-m", "after the review")
+        new_head = self._git("rev-parse", "HEAD").strip()
+        self.fixture["pr"]["headRefOid"] = new_head
+        self.write_fixture()
+        return new_head
+
+    def test_a_receipt_for_the_current_head_passes_with_exempt_paths_set(self):
+        self.set_exempt(["tests/"])
+        result = self.run_guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("review_exempt_paths", result.stdout)
+
+    def test_later_commits_only_under_exempt_paths_pass_and_are_listed(self):
+        self.set_exempt(["tests/", "docs/00-progress/"])
+        self.commit_after_review("tests/test_x.py", "docs/00-progress/README.md")
+        self.commit_after_review("tests/deeper/case.py")
+        result = self.run_guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("native_review_receipt=accepted_by_review_exempt_paths", result.stdout)
+        for rel in ("tests/test_x.py", "docs/00-progress/README.md", "tests/deeper/case.py"):
+            self.assertIn(f"review_exempt_file={rel}", result.stdout)
+        self.assertIn("native_review_receipt=validated", result.stdout)
+
+    def test_a_later_change_outside_exempt_paths_is_rejected(self):
+        self.set_exempt(["tests/"])
+        for rel in ("tracked.txt", "tests_extra.py", "docs/00-progress/README.md"):
+            with self.subTest(changed=rel):
+                self._git("reset", "-q", "--hard", self.head)
+                self.commit_after_review("tests/fine.py", rel)
+                result = self.assert_rejected()
+                self.assertIn("outside params.review_exempt_paths", result.stderr)
+                self.assertIn(rel, result.stderr)
+
+    def test_a_deletion_or_rename_out_of_an_exempt_path_is_rejected(self):
+        self.set_exempt(["tests/"])
+        (self.root / "tests").mkdir()
+        self._git("mv", "tracked.txt", "tests/tracked.txt")  # the old path leaves a non-exempt place
+        self._git("commit", "-q", "-m", "move")
+        self.fixture["pr"]["headRefOid"] = self._git("rev-parse", "HEAD").strip()
+        self.write_fixture()
+        result = self.assert_rejected()
+        self.assertIn("tracked.txt", result.stderr)
+
+    def test_a_receipt_head_that_is_not_an_ancestor_is_rejected(self):
+        self.set_exempt(["tests/"])
+        self._git("checkout", "-q", "-b", "side")
+        side = self.commit_after_review("tests/side.py")
+        self._git("checkout", "-q", "fix/621-test-guard-codex")
+        self.commit_after_review("tests/main.py")
+        for head in (side, "f" * 40, "not-a-sha"):
+            with self.subTest(receipt_head=head):
+                self.write_receipt(head=head)
+                result = self.assert_rejected()
+                self.assertIn("does not match the current HEAD", result.stderr)
+
+    def test_without_exempt_paths_an_earlier_receipt_is_rejected_as_before(self):
+        for paths in (None, []):
+            with self.subTest(paths=paths):
+                self._git("reset", "-q", "--hard", self.head)
+                self.set_exempt(paths)
+                self.commit_after_review("tests/x.py")
+                result = self.assert_rejected()
+                self.assertIn("Native review receipt head does not match the current HEAD.", result.stderr)
+                self.assertNotIn("review_exempt_paths", result.stderr)
+        (self.root / ".mercury" / "config.json").unlink()  # no config at all
+        result = self.assert_rejected()
+        self.assertIn("Native review receipt head does not match the current HEAD.", result.stderr)
+
+    def test_a_malformed_exempt_list_stops_the_check(self):
+        self.commit_after_review("tests/x.py")
+        for paths in ("tests/", ["tests"], ["../tests/"], [".github/"], ["/tests/"], [1]):
+            with self.subTest(paths=paths):
+                self.set_exempt(paths)
+                result = self.assert_rejected()
+                self.assertIn("review_exempt_paths", result.stderr)
+
+    def test_an_invalid_receipt_is_rejected_before_the_exemption_is_considered(self):
+        self.set_exempt(["tests/"])
+        self.commit_after_review("tests/x.py")
+        self.write_receipt(findings=[{"issue": "finding"}])
+        result = self.assert_rejected()
+        self.assertIn("findings must be empty", result.stderr)
+        self.assertNotIn("accepted_by_review_exempt_paths", result.stdout)
+
     def select_kb(self):
         (self.root / ".mercury").mkdir(exist_ok=True)
         (self.root / ".mercury" / "config.json").write_text(

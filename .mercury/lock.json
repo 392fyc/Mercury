@@ -1,5 +1,5 @@
 {
-  "config_sha256": "85e97c6fe21c128c84d8a6329f6bd2eef798f581fd09b43692d57772dd549f3d",
+  "config_sha256": "534b11f87f5d618a7d187da6d2257d107b73c3a338c55d8ca9a07d99f9b2c939",
   "executable": [
     ".mercury/packs/lanes/scripts/check-lane-receiver-rule.sh",
     ".mercury/packs/lanes/scripts/check-main-idle.sh",
@@ -46,7 +46,7 @@
     ".mercury/packs/core/docs/mercury-gate.template.json": "92e253fe3f022594e06089b299ae1c8444834f386f7334b0dc25ee527458de39",
     ".mercury/packs/core/docs/mercury-harness-ownership.md": "9919475284be4f8e12b54b94c5ed58a10cb6debe2e630902228bd1758a0f2568",
     ".mercury/packs/core/docs/mercury-scenario-gate.md": "e3d3ebe8974849668d219438cfc13d48871042e1a66aaf4607e10d2e09522b19",
-    ".mercury/packs/core/docs/mercury-task-contract.md": "77cd5c6f4eb6da0c186621c9d6759fbb30d1aae7792a30a6d49d53e3a19a7f94",
+    ".mercury/packs/core/docs/mercury-task-contract.md": "cd94b1f1bdd1ed48f822dcb89afce93e48434be74e278d4da3b7cd1c0bc0db87",
     ".mercury/packs/core/hooks/readonly_guard.py": "dcee8c06ab4a588cf3df71d28bf8bc75a85b45fc3f76509f26b8bcfbf9fa9d80",
     ".mercury/packs/core/hooks/readonly_guard.sh": "f7823f1ea505f3d7c08847a72d00249b45dd476b426fc8e3adffbd9dc5cde1b3",
     ".mercury/packs/core/hooks/wait_guard.py": "dd2460862ea736f8ad1969e076a916b7b8de8cbae8546d1f9a0587526063b675",

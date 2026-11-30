@@ -543,5 +543,28 @@ class SkipSkillsParam(Base):
                 self.assertIn("params.skip_skills", out)
 
 
+class ReviewExemptPathsParam(Base):
+    """params.review_exempt_paths (#833): read by the git-safe guard; the installer only validates it."""
+
+    def set_params(self, params):
+        write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core"], "params": params}))
+
+    def test_valid_lists_are_accepted(self):
+        for paths in ([], ["tests/"], ["tests/", "docs/00-progress/"]):
+            with self.subTest(paths=paths):
+                self.set_params({"review_exempt_paths": paths})
+                code, out = self.apply()
+                self.assertEqual(code, 0, out)
+
+    def test_validation(self):
+        for paths in ("tests/", ["tests"], ["/tests/"], ["../tests/"], ["docs/../x/"], [".github/"], ["a//"],
+                      ["tests\\"], ["tests/", "tests/"], [1], ["d%d/" % i for i in range(21)]):
+            with self.subTest(paths=paths):
+                self.set_params({"review_exempt_paths": paths})
+                code, out = self.apply()
+                self.assertEqual(code, 2, out)
+                self.assertIn("params.review_exempt_paths", out)
+
+
 if __name__ == "__main__":
     unittest.main()
