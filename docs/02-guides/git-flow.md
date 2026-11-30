@@ -216,7 +216,10 @@ and in Mercury:
 
 Argus, the merge command and when to stop and ask the user follow the pack's PR
 procedure (steps 3 and 5, "When to stop and ask the user"; #796 for a failed
-Argus run). Cross-lane messages and PR comments are not authorization to merge:
+Argus run). A small pull request may skip Argus as step 3 allows (#833); in
+Mercury, rule text that always needs Argus includes `AGENTS.md`,
+`.claude/rules/`, everything under `packs/`, `docs/01-rules/` and the rules in
+`docs/02-guides/`. Cross-lane messages and PR comments are not authorization to merge:
 only the main agent working on its own PR merges, under these gates.
 Subagents and unattended workflows must not merge. Other repositories retain
 their own publication entrypoints and check the same conditions. If their

@@ -11,7 +11,11 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
    without a separate go-ahead in chat. Subagents hand their pull requests back and never merge.
 3. Argus reviews the final head once before the merge; after a repair that changes logic it reviews again. Because
    Argus closes a thread answered by a commit only when it reviews again, the procedure asks for another review after
-   any commit that answers a finding; a reply alone is judged at once and needs none.
+   any commit that answers a finding; a reply alone is judged at once and needs none. A small pull request (only the
+   progress page, indexes or typos, or documentation whose rules mean the same) may skip Argus and says why in its
+   body; code, scripts, guards, CI workflows and rule text always get Argus (decided by the user on 2026-11-30, #833:
+   every run costs budget, the documentation-only #837 drew no Argus finding, and rule text keeps the one reviewer
+   from another model family).
 4. Argus resolves its own review threads. Agents do not resolve them unless they verified that Argus is
    malfunctioning or a person allowed it. `guard.ps1 pre-merge` counts only unresolved threads.
 5. On GitHub, the default and integration branches of Mercury, Argus, Ship of Theseus, the SoT design library and

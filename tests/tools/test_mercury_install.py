@@ -354,7 +354,7 @@ class ExternalTarget(unittest.TestCase):
         self.assertFalse((self.dst / ".mercury").exists())
         for expect in (f"@ {self.head()}", f"{CONFIG} (packs: core)", "create (", "delete (", ".codex/project/mercury-lane-contract.md (v1 file, no longer shipped)",
                        f"{V1_LOCK} (the v1 lock)", "AGENTS.md: insert: managed section goes to the top (line 1), above the existing 3 line(s)",
-                       "CLAUDE.md: create", "docs/a.md:1: .codex/project/mercury-lane-contract.md", ".github/workflows/sync.yml:2:"):
+                       ".claude/rules/mercury-claude.md", "docs/a.md:1: .codex/project/mercury-lane-contract.md", ".github/workflows/sync.yml:2:"):
             self.assertIn(expect, out)
         self.assertNotIn("ci.yml", out)
 

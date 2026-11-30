@@ -409,6 +409,19 @@ class ManagedSection(unittest.TestCase):
         self.assertIn("markers", self.check("# m\n", b + "\n" + b + "\n\n# m\n"))
         self.assertIn("UTF-8", U.entry_problem("AGENTS.md", b"x", b"\xff\xfe", {}))
 
+    def test_the_retired_claude_section_may_only_be_removed_the_way_apply_removes_it(self):
+        old = self.block("old") + "\n\n# mine\n"
+        claude = lambda o, n: U.entry_problem("CLAUDE.md", o.encode(), None if n is None else n.encode(), {})
+        self.assertIsNone(claude(old, "@AGENTS.md\n\n# mine\n"))  # removed; the import takes the block's place
+        self.assertIsNone(claude(self.block("old") + "\n@AGENTS.md\n", "@AGENTS.md\n"))  # the rest already imports it
+        self.assertIn("other than by removing", claude(old, "\n# mine\n"))  # import missing
+        self.assertIn("other than by removing", claude(old, "@AGENTS.md\n\n# mine!\n"))  # project bytes changed
+        self.assertIn("other than by removing", claude("# mine\n", "@AGENTS.md\n# mine\n"))  # there was no section
+        self.assertIn("deleted", claude(old, None))
+        # while the new lock still records a CLAUDE.md section (an older release), the ordinary rule applies
+        h = U.inst.digest(self.block("new").encode())
+        self.assertIn("no Mercury section", U.entry_problem("CLAUDE.md", old.encode(), b"@AGENTS.md\n\n# mine\n", {"CLAUDE.md": h}))
+
 
 class Publish(Fixture):
     def test_publishes_a_branch_and_one_pull_request_for_the_released_commit(self):
@@ -969,9 +982,44 @@ class Merge(Fixture):
 
     def test_a_deleted_entry_file_stops(self):
         branch, head, pr = self.ready()
+        new = self.edit_branch(branch, {"AGENTS.md": None})
+        self.gh.all_green(new)
+        self.assertStopped(self.merge(), "AGENTS.md: deleted")
+
+    def old_claude_section_on_base(self):
+        """The base carries the CLAUDE.md section an earlier release wrote (#833), recorded in its lock."""
+        git(self.target, "switch", "-q", BASE)
+        block = "\n".join([U.inst.BEGIN_TEXT, "@AGENTS.md\n\nOld claude fragment.", U.inst.END_TEXT])
+        write(self.target / "CLAUDE.md", block + "\n\n# Project notes\n")
+        lock = json.loads((self.target / LOCK).read_text(encoding="utf-8"))
+        lock["sections"]["CLAUDE.md"] = U.inst.digest(block.encode("utf-8"))
+        write(self.target / LOCK, json.dumps(lock, indent=2, sort_keys=True) + "\n")
+        git(self.target, "add", "-A")
+        git(self.target, "commit", "-q", "-m", "base with the retired CLAUDE.md section")
+        git(self.target, "push", "-q", "origin", BASE)
+
+    def test_an_update_that_removes_the_retired_claude_section_merges(self):
+        self.old_claude_section_on_base()
+        branch, head, pr = self.ready()
+        self.assertEqual(git(self.target, "show", f"{head}:CLAUDE.md").replace("\r\n", "\n").rstrip("\n"),
+                         "@AGENTS.md\n\n# Project notes")
+        self.assertIn(".claude/rules/mercury-claude.md", json.loads(git(self.target, "show", f"{head}:{LOCK}"))["files"])
+        rc, out, err = self.merge()
+        self.assertEqual(rc, 0, out + err)
+
+    def test_a_deleted_claude_md_stops(self):
+        self.old_claude_section_on_base()
+        branch, head, pr = self.ready()
         new = self.edit_branch(branch, {"CLAUDE.md": None})
         self.gh.all_green(new)
         self.assertStopped(self.merge(), "CLAUDE.md: deleted")
+
+    def test_a_claude_md_changed_beyond_the_removal_stops(self):
+        self.old_claude_section_on_base()
+        branch, head, pr = self.ready()
+        new = self.edit_branch(branch, {"CLAUDE.md": lambda b: b + b"sneaked in\n"})
+        self.gh.all_green(new)
+        self.assertStopped(self.merge(), "CLAUDE.md: changed other than by removing")
 
     def test_a_managed_file_with_other_content_than_mercury_produces_stops(self):
         # The path is in the lock, so the path rule alone would let it through; the check on the head catches the content.

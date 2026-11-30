@@ -20,8 +20,8 @@ publish  Reads the newest commit of Mercury's `origin/master`, and when the proj
 merge    Merges the one update pull request (squash, `--match-head-commit`) only when ALL of these hold on its exact head:
            1. it is from a same-repository `mercury/update-<12 hex>` branch and is the only such open pull request;
            2. every changed path (merge base to head) is Mercury-managed: in the old or the new lock, a v1 file being
-              adopted or deleted, the lock itself, or AGENTS.md / CLAUDE.md where only the bytes between the Mercury
-              markers changed; `.mercury/config.json` never changes, and neither does the project area
+              adopted or deleted, the lock itself, AGENTS.md where only the bytes between the Mercury markers
+              changed, or CLAUDE.md where only the retired Mercury section was removed (#833); `.mercury/config.json` never changes, and neither does the project area
               (`.mercury/local.json`, anything under `.mercury/local/`, every path in either lock's `local` section, and
               that section itself), except an output both locks record, modified because the new commit renders the
               unchanged sources differently (same sources and outputs in the `local` section; 4 verifies the bytes);
@@ -83,7 +83,7 @@ BOT_NAME, BOT_EMAIL = "Mercury Update", "mercury-update@users.noreply.github.com
 RELEASE_REF = inst.RELEASE_REF
 LOCK_REL, CONFIG_REL, V1_LOCK_REL = inst.LOCK_REL, inst.CONFIG_REL, inst.V1_LOCK_REL
 LOCAL_REL, LOCAL_DIR = inst.LOCAL_REL, ".mercury/local"  # the project area: never changed by an update
-ENTRY_FILES = tuple(inst.SECTION_FILES.values())  # AGENTS.md, CLAUDE.md
+ENTRY_FILES = tuple(inst.SECTION_FILES.values()) + inst.LEGACY_SECTION_FILES  # AGENTS.md, and CLAUDE.md (section removed)
 REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+\Z")
 PER_PAGE, MAX_PAGES = 100, 20
 
@@ -350,6 +350,12 @@ def entry_problem(name, old, new, sections):
         return str(err)
     if new_text.startswith("﻿") or old_text.startswith("﻿"):
         return f"{name}: byte order mark"
+    if span is None and name in inst.LEGACY_SECTION_FILES and name not in sections:
+        # The retired section is removed (#833): only the block and its line ending go, or an `@AGENTS.md` line takes
+        # the block's place when the rest does not import AGENTS.md, exactly as `mercury.py apply` writes it.
+        if old_span is None or new_text != inst.without_section(old_text, old_span):
+            return f"{name}: changed other than by removing the retired Mercury section"
+        return None
     if span is None:
         return f"{name}: no Mercury section after the change"
     if inst.digest(new_text[span[0]:span[1]].encode("utf-8")) != sections.get(name):

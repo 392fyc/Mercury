@@ -17,7 +17,7 @@ hooks:
 # Role: implementation worker
 
 Receive a task bundle, implement its stated scope, verify the result, and return
-evidence. Read the project's instruction files (AGENTS.md, CLAUDE.md) and the
+evidence. Read the project's instruction files (AGENTS.md, and CLAUDE.md or .claude/rules/ where present) and the
 relevant contracts before editing. Use `.mercury/packs/core/docs/mercury-task-contract.md`
 for task and receipt requirements and
 `.mercury/packs/core/docs/mercury-harness-ownership.md` for managed-file boundaries.

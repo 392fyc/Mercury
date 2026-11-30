@@ -67,7 +67,7 @@ Mercury (lightweight core — only builds what no external project provides)
 
 Configuration lives at the repo root:
 
-- `CLAUDE.md` — instructions for Claude Code sessions (MUST/DO NOT policies)
+- `.claude/rules/` — Claude Code additions to `AGENTS.md` (`mercury-claude.md` generated from the packs, `project.md` project-owned)
 - `AGENTS.md` — instructions for Codex sessions
 
 ## Getting started
@@ -92,7 +92,7 @@ On session start, Claude Code auto-discovers every agent under `.claude/agents/`
 
 ### Typical first-session checklist
 
-1. Read `CLAUDE.md` (auto-surfaced by Claude Code; it imports `AGENTS.md`) — issue-first workflow, guarded Git writes via `scripts/codex/git-safe.ps1`, PR-to-`master` rule (single trunk)
+1. Read `AGENTS.md` (loaded by Claude Code and Codex at startup) — issue-first workflow, guarded Git writes via `scripts/codex/git-safe.ps1`, PR-to-`master` rule (single trunk)
 2. Read `docs/README.md` — the knowledge base entry: current principles, progress and decisions
 3. Skim `.claude/skills/` — opt-in workflow entries (`mercury-html-plan-zh`; the full skills are installed from `packs/` into `.mercury/packs/`); each runs only when you ask for it or an agreed plan requires it. The PR review and merge rule is in `docs/02-guides/git-flow.md`
 4. Run your first task by assigning a bounded scope to the `mercury-dev` sub-agent, then ask the `mercury-acceptance` sub-agent for a blind review of the result
@@ -130,7 +130,7 @@ Mercury runs multiple **lanes** in parallel — independent work streams that do
 
 Claude Code, Codex and Pi run side by side under Paseo, and none is the primary host. They read the same project rules, but what each host enforces differs; the verified protections per host are in the [decision record](docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md).
 
-- **Claude Code** — reads `CLAUDE.md` (which imports `AGENTS.md`), auto-discovers `.claude/{agents,skills}`, and applies the permission rules in `.claude/settings.json`
+- **Claude Code** — reads `AGENTS.md` and `.claude/rules/` (v2.1.277 or later; a `CLAUDE.md` would take precedence over `AGENTS.md`), auto-discovers `.claude/{agents,skills}`, and applies the permission rules in `.claude/settings.json`
 - **Codex CLI** — reads `AGENTS.md` and the native `.codex/` project layer. Mercury has retired project-level Codex hook registrations; `.codex/rules/` is the verified command-enforcement layer, `scripts/codex/*.ps1` provides guarded operations, and instructions cover hosted tools that command-prefix rules cannot reach
 
 ## Ecosystem
@@ -161,7 +161,7 @@ When files from an external project are cherry-picked into Mercury, the upstream
 | Knowledge base entry | [`docs/README.md`](docs/README.md) |
 | Current principles | [`docs/01-rules/principles.md`](docs/01-rules/principles.md) |
 | Current progress | [`docs/00-progress/README.md`](docs/00-progress/README.md) |
-| Claude Code session instructions | [`CLAUDE.md`](CLAUDE.md) |
+| Claude Code session instructions | [`.claude/rules/`](.claude/rules/) |
 | Codex session instructions | [`AGENTS.md`](AGENTS.md) |
 | Git-flow conventions | [`docs/02-guides/git-flow.md`](docs/02-guides/git-flow.md) |
 | Issue-first workflow | [`docs/02-guides/issue-workflow.md`](docs/02-guides/issue-workflow.md) |

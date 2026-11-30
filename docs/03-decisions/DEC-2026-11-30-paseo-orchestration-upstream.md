@@ -7,7 +7,7 @@ Decided by the user on 2026-11-30 during the Paseo trial (#829, #831, #833, #836
 1. **Paseo is the one orchestration upstream.** Sessions, parallel agents, messages between agents, completion
    notifications and workspaces come from Paseo. Mercury does not build or keep a second layer for them.
 2. **Mercury is the downstream adapter.** It supplies what runs inside each agent: the rules (`AGENTS.md`,
-   `CLAUDE.md`), the packs, the guards, the controlled Git entry (`git-safe.ps1`) and the knowledge base. Roles stay the
+   `.claude/rules/`), the packs, the guards, the controlled Git entry (`git-safe.ps1`) and the knowledge base. Roles stay the
    hosts' native subagents, generated from `packs/core/roles/`.
 3. **No primary host.** Claude Code, Codex and Pi are hosts of the same rank: none is the host that rules are written
    for. Equal rank is not equal protection; what each host is verified to enforce differs and is listed per host

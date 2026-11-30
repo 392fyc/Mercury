@@ -17,12 +17,27 @@ and recorded in `.mercury/lock.json` with a hash:
 - `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml` (the roles, generated from the pack's `roles/`)
 - `.codex/rules/mercury-*.rules` (Git safety rules)
 - `.github/workflows/mercury-*.yml` (the update and verify workflows that the `deploy` pack renders, when selected)
-- the section of `AGENTS.md` and of `CLAUDE.md` between the `MERCURY:BEGIN` and `MERCURY:END` markers
+- the section of `AGENTS.md` between the `MERCURY:BEGIN` and `MERCURY:END` markers
+- `.claude/rules/mercury-claude.md` (the Claude Code part, generated from the packs' `claude.md` fragments)
 
 The project must not edit these paths by hand or initiate changes to their contents. A hand edit stops the next
 `apply` and is never overwritten silently. A change to a managed path originates in a Mercury Issue and pull request, is made in the Mercury source (the pack
 under `packs/`, or the tool), and then reaches the project by running `python tools/mercury.py apply --target <project>`
 from a Mercury checkout.
+
+## Claude Code and AGENTS.md
+
+Mercury writes no CLAUDE.md (Mercury #833). Claude Code v2.1.277 and later reads `AGENTS.md` when there is no
+`CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the working directory or any directory above it, and loads
+`.claude/rules/` files (without `paths` frontmatter) at startup beside it. An update removes the managed section that
+earlier releases wrote into `CLAUDE.md` and leaves the rest of that file as it is; because that section carried the
+`@AGENTS.md` import, an `@AGENTS.md` line takes its place when the rest does not import `AGENTS.md`. The file is never
+deleted; whether to keep it is the project's decision.
+
+- A `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the project or in a directory above it makes Claude Code
+  read that file instead of `AGENTS.md`. Either have it import `@AGENTS.md`, or set **Project instructions** to
+  `claude-md-and-agents-md` in `/config`.
+- Claude Code older than v2.1.277 does not read `AGENTS.md`; update it, or keep a `CLAUDE.md` that imports it.
 
 ## Authoring AGENTS.md
 
@@ -93,8 +108,9 @@ release renders them differently, and anything else in the area is refused. Name
 
 ## Everything else
 
-The project owns everything else: its code, domain skills, domain rules, configuration, workflows other than `mercury-*.yml`, and the part of
-`AGENTS.md` and `CLAUDE.md` outside the markers (which Mercury never modifies). `.mercury/config.json` is the
+The project owns everything else: its code, domain skills, domain rules, configuration, workflows other than `mercury-*.yml`, the part of
+`AGENTS.md` outside the markers (which Mercury never modifies), its other `.claude/rules/` files, and its
+`CLAUDE.md` if it keeps one. `.mercury/config.json` is the
 project's own file: it selects the packs, declares linked repositories (`linked_repos`: purpose, how to locate, how to
 use, rules), and sets parameters (`params`). Linked repositories are listed in the managed section of `AGENTS.md`;
 anything their rules do not allow needs its own authorized scope.

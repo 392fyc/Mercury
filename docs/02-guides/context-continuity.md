@@ -3,7 +3,7 @@
 How rules and settled decisions stay in effect through compaction (#777). The measurements and sources behind the
 numbers are in [context-compaction-2026-11.md](../04-research/mercury/context-compaction-2026-11.md).
 
-Compaction replaces the conversation with a summary. Afterwards Claude Code reloads the project-root `CLAUDE.md`, but
+Compaction replaces the conversation with a summary. Afterwards Claude Code reloads the project instruction files (in Mercury `AGENTS.md` and `.claude/rules/`), but
 a file the agent read earlier comes back only if it is among the five most recently modified and under 5,000 tokens.
 A rule table or a preferences file read at session start is therefore gone after the first compaction, and on this
 setup most compactions are idle compactions: by default Claude Code compacts a session over 200K tokens that has

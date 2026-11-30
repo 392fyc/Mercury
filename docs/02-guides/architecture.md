@@ -28,7 +28,7 @@ Claude Code 的角色定义在 `.claude/agents/mercury-*.md`，Codex 的在 `.co
 
 ## Agent 指令文件
 
-`AGENTS.md` 是共享项目规则，`CLAUDE.md` 通过 `@AGENTS.md` 导入并补充 Claude Code 适配。其他运行时的指令文件（`GEMINI.md`、`OPENCODE.md`）已在 #666 删除。
+`AGENTS.md` 是共享项目规则，Claude Code 和 Codex 都直接读取它；Mercury 不再有 `CLAUDE.md`（#833）。Claude Code 专用的补充放在 `.claude/rules/`：`mercury-claude.md` 由安装器从 pack 片段生成，`project.md` 归项目自己。其他运行时的指令文件（`GEMINI.md`、`OPENCODE.md`）已在 #666 删除。
 
 根 `AGENTS.md` 保留开工必读、授权边界、禁止事项和规则入口。操作步骤与例子放在对应合同或指南中。
 变更后按 `packs/core/docs/mercury-harness-ownership.md` 的「Authoring AGENTS.md」一节

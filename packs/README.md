@@ -1,7 +1,7 @@
 # Mercury packs
 
 A pack is a directory of content that Mercury ships to agent hosts and to downstream projects: skills,
-scripts, guides, roles, rules and fragments of the AGENTS.md / CLAUDE.md managed section. `packs/` is the source; nothing here is read by an agent directly. `tools/mercury.py`
+scripts, guides, roles, rules, fragments of the AGENTS.md managed section and of the generated Claude Code rules file. `packs/` is the source; nothing here is read by an agent directly. `tools/mercury.py`
 installs the packs a project selects into that project, and Mercury installs itself the same way a
 downstream project does.
 
@@ -14,7 +14,7 @@ packs/
     skills/<skill>/SKILL.md     full skill content (plus references, runtime, examples ...)
     roles/<role>.md             role source, generated into both host formats (core)
     rules/mercury-*.rules       Codex rules, installed to .codex/rules/ (core)
-    agents.md  claude.md        fragments of the managed section of AGENTS.md / CLAUDE.md (core must have both)
+    agents.md  claude.md        fragments of the AGENTS.md managed section and of .claude/rules/mercury-claude.md (core must have both)
     scripts/ docs/ ...          plain files, laid out as they should look inside the installed pack
     build/                      Mercury-side generator inputs; never installed
 sources/<project>/              external projects exactly as upstream (git submodules, pinned)
@@ -105,7 +105,7 @@ tool only reads it. With an existing configuration, a `--packs` list that select
 Before any write (and in `check`), every managed path, `.mercury/config.json`, the lock, `AGENTS.md` and `CLAUDE.md` is
 passed through `git check-ignore` of the target. An ignored path stops the run (exit 2) because the file would never be
 committed. `--dry-run` prints the plan and writes nothing: the files to create, update, adopt and delete; where the
-managed section goes in `AGENTS.md` and `CLAUDE.md`; the tracked text files of the target that mention a path about to be
+managed section goes in `AGENTS.md` and what leaves `CLAUDE.md`; the tracked text files of the target that mention a path about to be
 removed; the workflows under `.github/workflows/` that still refer to the v1 template (`mercury-template`, `mercury-sync`,
 `sync-project-template`, `sync-downstream-pr`, `verify-project-template`; this tool never edits them); and any managed
 path that the ignore rules cover. It exits 1 when there is a conflict or an ignored path.
@@ -349,8 +349,9 @@ read-only one that `merge` uses for `mercury.py check`, and it never talks to th
      away, the v1 lock itself) may only be **deleted**: nothing re-reads its content, so keeping it with other bytes would carry
      anything through;
    - `.mercury/lock.json` may change (condition 4 checks it);
-   - `AGENTS.md` / `CLAUDE.md` may change only between the markers (compared outside the markers byte for byte; the section
-     must hash to the value in the lock; deleting either file is refused);
+   - `AGENTS.md` may change only between the markers (compared outside the markers byte for byte; the section
+     must hash to the value in the lock; deleting it is refused); `CLAUDE.md` may change only by the removal of the
+     retired section, exactly as `apply` writes it (#833; deleting it is refused);
    - `.mercury/config.json` must not change, and no path outside these kinds may change;
    - nothing of the project area may change: `.mercury/local.json`, anything under `.mercury/local/`, any path that the old
      or the new lock records in its `local` section (outputs and sources), and the `local` section itself. One exception
@@ -627,8 +628,16 @@ What is written:
   and fails open when no Python 3.8+ is found or the check cannot run; what it blocks and accepts is in the task contract
   (Waiting on long-running work). Project-level frontmatter hooks run only after the workspace trust dialog is accepted.
 - Rules: `rules/mercury-<name>.rules` of a selected pack is copied byte for byte to `.codex/rules/`.
-- Managed section: the pack fragments `agents.md` (AGENTS.md) and `claude.md` (CLAUDE.md), core first and then the
-  config order, plus the linked repositories (AGENTS.md only), are written between a `MERCURY:BEGIN` comment line and a
+- Claude Code rules file: the pack fragments `claude.md`, core first and then the config order, are joined below a
+  generated-file comment into `.claude/rules/mercury-claude.md`, an ordinary managed file (hash in the lock, deleted
+  when no longer produced). Claude Code loads it beside `AGENTS.md`; Codex does not read `.claude/rules/`.
+- Retired CLAUDE.md section (#833): when the lock records a section in `CLAUDE.md` and the block still has that hash,
+  `apply` removes the two marker lines and everything between them; every other byte stays. Because that section
+  carried the `@AGENTS.md` import, an `@AGENTS.md` line takes the block's place when the rest has no unfenced
+  `@AGENTS.md` line. A block edited by hand stops the run; the file is never deleted. Risks for the project are in
+  the ownership guide ("Claude Code and AGENTS.md").
+- Managed section: the pack fragments `agents.md`, core first and then the
+  config order, plus the linked repositories, are written between a `MERCURY:BEGIN` comment line and a
   `MERCURY:END` comment line. A missing file is created with only the section; a file without markers gets the section
   above its content, which stays byte for byte below it (separated by one blank line); a file with markers has only the
   bytes from the begin line to the end of the end line replaced (wherever they sit). Bytes outside are never modified.
@@ -653,10 +662,10 @@ Rules:
   is an error too. All checks run before the first byte is written.
 - Deletion is limited to these places: files under `.mercury/packs/`, files inside
   `.claude/skills/mercury-*/` and `.agents/skills/mercury-*/`, and the single files `.claude/agents/mercury-*.md`,
-  `.codex/agents/mercury-*.toml`, `.codex/rules/mercury-*.rules` and `.github/workflows/mercury-*.yml`. A lock entry anywhere else is an error (exit 2),
+  `.codex/agents/mercury-*.toml`, `.codex/rules/mercury-*.rules`, `.claude/rules/mercury-*.md` and `.github/workflows/mercury-*.yml`. A lock entry anywhere else is an error (exit 2),
   so a tampered lock cannot delete other project files. Emptied directories are removed only below those
   roots; the roots (`.mercury/packs`, `.claude/skills`, `.agents/skills`, `.claude/agents`, `.codex/agents`,
-  `.codex/rules`) stay. AGENTS.md and CLAUDE.md are never deleted. The project area has its own, narrower deletion
+  `.codex/rules`, `.claude/rules`) stay. AGENTS.md and CLAUDE.md are never deleted. The project area has its own, narrower deletion
   scope (the outputs its lock section recorded; see "The project area").
 - A managed file whose content differs from the hash in the lock was edited by hand: the run stops, reports
   it, and writes nothing. Without a lock entry, an existing file is adopted only when its content already
