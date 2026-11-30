@@ -29,9 +29,13 @@ project selects it.
 Resolve routine details from repository context. Report an ambiguity or changed
 branch, HEAD, or governing contract when it can materially change the result;
 pause dependent writes while the mismatch is resolved. Preserve concurrent work.
-Delegated executors make no Git writes (staging, commit, push): they hand back
-the working-tree candidate, and the coordinating agent stages, commits and
-publishes it after the repository's review and guarded Git requirements.
+Commit and publication actions require explicit inclusion in the assignment and
+completion of the review and guarded Git requirements that apply to each of
+them (see "Review and completion" for when the review is due); a passed
+review is not permission to publish. Delegated executors make no Git writes
+(staging, commit, push): they hand back the working-tree candidate, and the
+coordinating agent stages it and, where the assignment includes them, commits
+and publishes it.
 A check that needs staging is handed back the same way; no executor constructs
 a substitute index or repository.
 
