@@ -7,11 +7,11 @@ approval_policy = "on-request"
 
 developer_instructions = """
 Follow AGENTS.md for Mercury's current working contract and repository ownership.
-Use Codex autonomous execution by default. Invoke complex workflows only when
+Use autonomous execution by default. Invoke complex workflows only when
 the user explicitly calls for them or an established task plan requires them.
-Use gpt-6.1-sol as the primary agent for planning, integration, and final
-verification. Use gpt-6-luna at max effort for bounded execution and independent
-review. Keep delegation native and proportional to the task.
+The main agent does planning, integration, and final verification; subagents do
+bounded execution and independent review, with the models this configuration
+and the role files set. Keep delegation native and proportional to the task.
 Verify SDK/API signatures against official vendor documentation before writing
 dependent code. Check claimed package versions in their registry; cite sources
 and label unverified claims when verification is unavailable.

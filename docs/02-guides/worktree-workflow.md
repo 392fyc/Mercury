@@ -21,8 +21,8 @@ rules and merge procedures.
 
 | Actor | Responsibility |
 |-------|----------------|
-| Main Agent | Creates worktree + branch before dispatch (only under the repo root, `.worktrees/{taskId}`); injects `worktreePath` into TaskBundle; after the PR is merged and verified, removes the worktree + local branch without asking (see [Cleanup after merge](#cleanup-after-merge-and-abandoned-work)) |
-| Dev Agent | Uses `cd <worktreePath>` before any file operation; never switches branches or creates/modifies worktrees; runs tests and checks inside that worktree |
+| Main Agent | Creates worktree + branch before dispatch (only under the repo root, `.worktrees/{taskId}`); names the worktree path in the dispatch prompt; stages, reviews, commits and pushes the executor's work; after the PR is merged and verified, removes the worktree + local branch without asking (see [Cleanup after merge](#cleanup-after-merge-and-abandoned-work)) |
+| Dev Agent | Uses `cd <worktreePath>` before any file operation; changes only the working tree (no Git writes, no substitute index); never switches branches or creates/modifies worktrees; runs tests and checks inside that worktree |
 | Reaper | `scripts/worktree-reaper.sh` — removes worktrees whose work is already merged and whose tree is clean; only lists unmerged, PR-less, aged worktrees for the user to confirm (never deletes them) |
 
 ---
@@ -31,17 +31,21 @@ rules and merge procedures.
 
 ```text
 Main: git worktree add <path> -b <branch>
-  --> TaskBundle.worktreePath = <path>
-  --> TaskBundle.branch = <branch>
         |
         v
 Dispatch -> Dev Agent: cd <worktreePath>, work exclusively inside it
         |
         v
-Dev: commit + push (from within worktreePath, never switches branch)
+Dev: edit + run checks (working tree only; hands back checks that need staging)
         |
         v
-Main: review -> PR -> review bot -> merge
+Main: stage (git-safe add) -> checks on the real index -> mark-review -> commit (local commits allowed)
+        |
+        v
+Main: independent review of the complete base..head -> push (git-safe push)
+        |
+        v
+Main: PR -> review bot -> merge
         |
         v
 Main: verify merged + clean (see Cleanup after merge)
@@ -58,7 +62,10 @@ Main: verify merged + clean (see Cleanup after merge)
 A long-lived session (for example one lane's Claude and Codex agents in a
 session manager such as Paseo) stays open on the main checkout and uses this
 lifecycle for each task (#832): one worktree per task that changes files,
-removed after its PR merges. Read-only checks need no worktree, and an agent
+removed after its PR merges. An executor or reviewer the session creates in
+Paseo is bound to the task worktree through that worktree's Paseo workspace,
+not the main checkout (rule 9 of `.mercury/packs/core/docs/mercury-dispatch.md`).
+Read-only checks need no worktree, and an agent
 already in a task worktree runs its tests there instead of creating another.
 
 ---
@@ -75,21 +82,25 @@ worktrees are transient and must not be committed.
 
 ---
 
-## Task Bundle Field
+## Dispatch prompt
 
-When Main hands a task to a dev agent, it passes the worktree path as a
-`worktreePath` field of the task description before dispatching:
+When Main hands a task to a dev agent, the dispatch prompt names the absolute
+worktree path, and the dev agent runs `cd <worktreePath>` before every file
+operation. Dev never creates or removes worktrees. Agents created in Paseo follow
+`.mercury/packs/core/docs/mercury-dispatch.md`, whose executor template carries
+the worktree's Paseo workspace and working directory, the writable paths and the hand-back rule for checks that
+need staging.
 
-```json
-{
-  "taskId": "247-worktree-per-task",
-  "worktreePath": "/absolute/path/to/repo/.worktrees/247-worktree-per-task",
-  "...": "other fields"
-}
-```
+## paseo.json
 
-The dev agent receives `worktreePath` in its prompt and runs `cd <worktreePath>`
-before every file operation. Dev never creates or removes worktrees.
+`paseo.json` at the repository root is Paseo's project configuration. Mercury
+uses only its `metadataGeneration` instructions, which make Paseo draft branch
+names, commit messages and pull request text in the form
+[git-flow.md](git-flow.md) prescribes. `worktree.setup` and `worktree.teardown`
+are empty because Mercury does not let Paseo create worktrees: sessions open the
+main checkout or an existing `.worktrees/<task>` folder, and Paseo's "New
+worktree" is not used. Paseo reads the file from the committed version of the base
+branch, so a change takes effect once it is in the base branch Paseo uses.
 
 ---
 
@@ -99,8 +110,8 @@ Worktree management follows these steps when Main dispatches a dev agent:
 
 | Step | Action |
 |-------|--------|
-| **Dispatch dev** | Main runs `git worktree add "${REPO_ROOT}/.worktrees/${TASK_ID}" -b "${TASK_BRANCH}"` then injects the absolute path into `TaskBundle.worktreePath` before dispatch |
-| **Dev prompt** | Prompt explicitly instructs dev to `cd <worktreePath>` before any file operation |
+| **Dispatch dev** | Main runs `git worktree add "${REPO_ROOT}/.worktrees/${TASK_ID}" -b "${TASK_BRANCH}"` then names the absolute path in the dispatch prompt |
+| **Dev prompt** | Prompt explicitly instructs dev to `cd <worktreePath>` before any file operation and to hand back checks that need staging |
 | **Forbidden list** | Dev agents are forbidden from "Creating or modifying git worktrees (Main's responsibility)" |
 | **Cleanup** | After the PR is merged: `bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master` (safe mode; no `--force`). On blocked/escalation exits the work is not merged, so nothing is deleted: report the branch to the user (see abandoned work below) |
 
@@ -118,16 +129,10 @@ Before dispatching a task, Main MUST:
    git worktree add "${WORKTREE_PATH}" -b "${TASK_BRANCH}"
    ```
 
-2. **Inject into TaskBundle:**
-
-   ```json
-   { "worktreePath": "/absolute/path/.worktrees/{taskId}" }
-   ```
-
-3. **Instruct dev in dispatch prompt:**
+2. **Instruct dev in dispatch prompt:**
    > Working directory: `<worktreePath>`. Use `cd <worktreePath>` before any file operation.
 
-4. **After PR merge**, clean up (details below):
+3. **After PR merge**, clean up (details below):
 
    ```bash
    bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master
@@ -308,15 +313,17 @@ Tests: `bash tests/test_worktree_reaper.sh` (TAP output; exit code = number of f
 ## Merge Strategy
 
 Each worktree produces an independent PR (`feature/{taskId}` into `master`).
-PRs are merged in dependency order when dependencies exist. Conflicts are
-resolved by Main Agent via rebase before merge; after rebasing a pushed branch,
-`--force-with-lease` is used to update the PR branch (direct force-push without
-lease is prohibited).
+PRs are merged in dependency order when dependencies exist. When a PR conflicts
+with `master`, Main Agent runs `git-safe.ps1 sync` on the task branch, resolves
+the conflicts, stages them with `git-safe.ps1 add` and concludes with
+`git-safe.ps1 commit` (`git-safe.ps1 abort-sync` abandons a merge whose
+conflicts cannot be resolved; see [`git-flow.md`](git-flow.md)). History is not
+rewritten and no force-push is used.
 
 ```text
-master --> feature/TASK-a1b2c3d4-add-auth-claude     (independent)         -> PR -> merge
-        --> feature/TASK-e5f6g7h8-add-logging-codex(independent)         -> PR -> merge
-        --> feature/TASK-i9j0k1l2-refactor-auth-claude(dependsOn TASK-a1b2c3d4) -> wait -> PR -> merge
+master --> feature/TASK-a1b2c3d4-add-auth       (independent)                -> PR -> merge
+        --> feature/TASK-e5f6g7h8-add-logging    (independent)                -> PR -> merge
+        --> feature/TASK-i9j0k1l2-refactor-auth  (dependsOn TASK-a1b2c3d4)   -> wait -> PR -> merge
 ```
 
 ---
@@ -327,7 +334,7 @@ master --> feature/TASK-a1b2c3d4-add-auth-claude     (independent)         -> PR
 |---------------|-------------------------------------|
 | Dev agents must never switch branches ([`git-flow.md`](git-flow.md)) | Worktree is branch-locked at creation; the same branch cannot be checked out in multiple worktrees simultaneously |
 | All code enters master through PRs ([`git-flow.md`](git-flow.md)) | Each worktree branch becomes an independent PR |
-| Main creates branches, Dev does not ([`git-flow.md`](git-flow.md)) | Main creates worktree+branch pre-dispatch; Dev only commits |
+| Main creates branches, Dev does not ([`git-flow.md`](git-flow.md)) | Main creates worktree+branch pre-dispatch; Dev only changes files, Main stages and commits |
 
 ---
 

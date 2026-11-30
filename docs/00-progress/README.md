@@ -7,8 +7,7 @@ request that starts, finishes or redirects one of these updates this page in the
 
 | Issue | Goal | State | Next step |
 |---|---|---|---|
-| #831 | Paseo trial as the session and orchestration layer, Mercury as the downstream adapter | In progress | Sessions enter at the main checkout and keep Mercury's per-task worktrees; branch names without an agent suffix (#832); then a decision record, API provider tests and the lanes retirement plan |
-| #832 | Branch names without an agent suffix; no extra worktrees for small tests | In progress | Collected with the rest of the Paseo adaptation before one pull request |
+| #831 | Paseo trial as the session and orchestration layer, Mercury as the downstream adapter | In progress | Decision record and principle M2, dispatch rules, `paseo.json`, Paseo command rules, `git-safe commit -MessageFile` and branch names without an agent suffix are in the #831 pull request; next, together with the user: the lanes shrink with the SoT and Poke migration to Paseo (#833 phases 3 and 5 as one step) |
 | #833 | Retire content superseded by the Paseo work mode (phased) | In progress | Phase 1 done (#834); phase 2 (Paseo rules, principle M2, dispatch instructions) in the #831 pull request; phases 3 and 5 (lanes shrink with the SoT and Poke migration) later as one step |
 | #821 | API credit pilots: Argus dual review, image visual check, SoT batch jobs | In progress | Argus dual review deployed (Argus repository); image visual check added to the image-api skill; SoT batch jobs: proposal only |
 | #736 | KB: kb pack, merge gate and a readable `docs/` | In progress | Mercury, Poke and SoT all use the kb pack; check the remaining items and close the Issue |

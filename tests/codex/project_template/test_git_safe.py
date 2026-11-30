@@ -1028,6 +1028,102 @@ class ForwarderTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("branch=feature/TASK-5-claude", out)
 
+    def test_message_file_reaches_the_pack_script(self):
+        # Only the pack script reads the file, so this message proves -MessageFile arrived as a named parameter.
+        code, out = run_ps(self.forwarders / "git-safe.ps1", "commit", "-MessageFile", "missing-message.txt", cwd=self.repo)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Commitmessagefilenotfound", bare(out))
+
+
+def bare(out):
+    """PowerShell colours and wraps an error to the console width (with a "| " gutter on Linux); keep the bare words."""
+    return re.sub(r"\x1b\[[0-9;]*m|[\s|]", "", out)
+
+
+@unittest.skipUnless(PWSH, "PowerShell is not available")
+class GitSafeMessageFileTest(unittest.TestCase):
+    """git-safe commit -MessageFile takes a multi-line message from a UTF-8 file, with the checks of -Message (#833)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.repo = self.root / "repo"
+        make_repo(self.repo)
+        git(self.repo, "checkout", "-q", "-b", "feature/TASK-6-codex")
+        self.scripts = self.repo / "scripts/codex"
+        self.scripts.mkdir(parents=True)
+        for name in ("git-safe.ps1", "guard.ps1"):
+            shutil.copyfile(SCRIPTS / name, self.scripts / name)
+        (self.repo / ".git/info/exclude").write_text("scripts/\n")
+        (self.repo / "plain.txt").write_text("x\n")
+        git(self.repo, "add", "plain.txt")
+
+    def run_ps(self, script, *args):
+        return run_ps(self.scripts / script, *args, cwd=self.repo)
+
+    def message_file(self, text, name="message.txt", bom=False):
+        path = self.root / name
+        path.write_bytes((b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8"))
+        return str(path)
+
+    def commits(self):
+        return git(self.repo, "rev-list", "--count", "HEAD").strip()
+
+    def test_a_multi_line_message_from_a_file_is_committed_word_for_word(self):
+        text = "chore(TASK-6): 多行提交说明\n\nThe body says why.\n- a list line\n\nRefs #833\n"
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        # Written with a UTF-8 BOM, as Windows editors often do: the BOM must not reach the commit message.
+        code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", self.message_file(text, bom=True))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(git(self.repo, "cat-file", "commit", "HEAD").split("\n\n", 1)[1], text)
+        self.assertIn("plain.txt", git(self.repo, "show", "--name-only", "--format=", "HEAD"))
+        self.assertEqual(list((self.repo / ".git").glob("mercury-commit-message*")), [])  # the UTF-8 copy is removed
+
+    def test_an_input_file_in_the_git_directory_is_never_removed(self):
+        # The old fixed name of the copy: the input must survive, and the copy must not overwrite it.
+        text = "chore(TASK-6): message kept in the Git directory\n"
+        source = self.repo / ".git/mercury-commit-message"
+        source.write_bytes(text.encode("utf-8"))
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", str(source))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(source.read_bytes(), text.encode("utf-8"))
+        self.assertEqual(git(self.repo, "cat-file", "commit", "HEAD").split("\n\n", 1)[1], text)
+        self.assertEqual(list((self.repo / ".git").glob("mercury-commit-message-*")), [])
+
+    def test_message_and_message_file_together_or_neither_are_refused(self):
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        for args in (("-Message", "chore(TASK-6): one", "-MessageFile", self.message_file("chore(TASK-6): two\n")), ()):
+            with self.subTest(args=args):
+                code, out = self.run_ps("git-safe.ps1", "commit", *args)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("exactlyoneof-Messageand-MessageFile", bare(out))
+        self.assertEqual(self.commits(), "1")
+
+    def test_a_missing_or_empty_file_is_refused(self):
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        cases = ((str(self.root / "missing.txt"), "Commitmessagefilenotfound"),
+                 (self.message_file("", "empty.txt"), "Commitmessagefileisempty"),
+                 (self.message_file(" \n\t\n", "blank.txt"), "Commitmessagefileisempty"))
+        for path, expected in cases:
+            with self.subTest(path=path):
+                code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", path)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn(expected, bare(out))
+        self.assertEqual(self.commits(), "1")
+
+    def test_other_actions_refuse_a_message_file(self):
+        (self.repo / "other.txt").write_text("y\n")
+        path = self.message_file("chore(TASK-6): x\n")
+        for args in (("add", "other.txt"), ("push", "origin", "feature/TASK-6-codex"), ("sync",), ("abort-sync",)):
+            with self.subTest(args=args):
+                code, out = self.run_ps("git-safe.ps1", *args, "-MessageFile", path)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("-MessageFileisvalidonlywiththecommitaction", bare(out))
+        self.assertNotIn("other.txt", git(self.repo, "diff", "--cached", "--name-only"))
+        self.assertEqual(self.commits(), "1")
+
 @unittest.skipUnless(PWSH, "PowerShell is not available")
 class ProtectionTest(unittest.TestCase):
     """A custom integration branch is protected, and inherited Git variables are refused (#723)."""

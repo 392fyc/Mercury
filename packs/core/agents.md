@@ -19,6 +19,7 @@ Use `.mercury/packs/core/docs/mercury-task-contract.md` for scope, evidence, rev
 Use the project's required reading and checks. Set a deadline before every wait, including delegated waits. End on
 exit, failure, or the deadline, report the last state on timeout, and stop expired or unneeded background work before
 reporting completion. Restart a wait only for a stated reason.
+When creating agents in Paseo, follow `.mercury/packs/core/docs/mercury-dispatch.md`.
 
 ## Mercury roles and Git safety rules
 

@@ -21,7 +21,7 @@ sources/<project>/              external projects exactly as upstream (git submo
 tools/mercury.py                the installer (`check`, `apply`, `install`) and the `source` commands
 ```
 
-Packs: `core` (required: web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
+Packs: `core` (required: web-research, test-file-delivery, image-api, the five roles, Git safety rules, Paseo control-plane command rules, task and ownership contracts, the Paseo dispatch rules `docs/mercury-dispatch.md`, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
 (mercury-subagent-driven-development), `lanes` (lane-handoff skill, the lane scripts, the lane guides, the lane contract and the lane-bus prototype with its
 Claude Code plugin, `docs/guides/lane-bus.md`),
 `dot-link` (dot-link skill, the dot-link installer),
@@ -384,7 +384,7 @@ update branch, incomplete pagination, unreadable data). Credentials are redacted
 ## The git-safe pack
 
 Optional. It installs Mercury's controlled Git entry into a project: `.mercury/packs/git-safe/scripts/git-safe.ps1`
-(`add` explicit files, `commit`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward`) and the guard it calls, `scripts/guard.ps1`
+(`add` explicit files, `commit` with `-Message <text>` or `-MessageFile <path>`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward`) and the guard it calls, `scripts/guard.ps1`
 (`mark-review`, `pre-stage`, `pre-commit`, `pre-push`, `pre-merge`), and adds a managed-section paragraph that routes
 Git writes through it. These are the same scripts Mercury uses; Mercury's `scripts/codex/git-safe.ps1` and `guard.ps1`
 only forward to `packs/git-safe/scripts/` (Issue #723).
@@ -427,6 +427,10 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   requires the PR to target it or the repository's default branch, which it asks GitHub for when the two differ
   (Issue #793; `docs/pr-procedure.md` says how such a release is made); it is protected like `develop`, `main` and
   `master`. Without the parameter the branch is `master`.
+- **Commit message.** `commit` takes exactly one of `-Message <text>` and `-MessageFile <path>`. The file form is
+  for multi-line messages: the file is read as UTF-8 (a byte order mark is dropped) and becomes the message through
+  `git commit -F`, with the same check and the same Git whitespace cleanup as `-Message`; a missing, empty or
+  whitespace-only file is refused, and so is `-MessageFile` on any other action.
 - **Review mark.** `mark-review` writes a snapshot of the staged tree to `mercury-review-passed` in the work tree's Git
   directory (`git rev-parse --git-path`), so it is never committed, needs no ignore rule and is separate per worktree.
 - **Branch names and protected branches** are Mercury's: `<type>/<purpose>[-<lane>][-<agent>]`; the lane and

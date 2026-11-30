@@ -9,7 +9,7 @@
 |--------|---------|-------------|
 | `master` | The single trunk and the release branch — **PR from task branches only**; every merge is a release | Main Agent via the guarded PR flow |
 | `develop` | Frozen since #703: kept and protected, no longer used | — |
-| `<type>/<purpose>[-<lane>][-<agent>]` | Task work branch, for example `feature/TASK-703` | Implementation and Git delivery owners are named by the task |
+| `<type>/<purpose>[-<lane>][-<agent>]` | Task work branch, for example `feature/TASK-703` | Executors change files; the main agent stages, commits, pushes and opens the PR |
 
 ### Branch names
 
@@ -39,18 +39,24 @@ an automatic worktree, must rename it before the first commit.
 ## Workflow
 
 1. The coordinating agent selects an isolated task branch from master and
-   identifies the implementation and Git delivery owners. Routine work may be
+   identifies the implementation owner; Git delivery (staging, commit, push,
+   PR) stays with the coordinating agent. Routine work may be
    completed directly; bounded delegation is optional. Invoke a multi-stage
    pipeline only when the user explicitly calls for it or an established task
    plan requires it.
 2. Implement within the assigned scope and run relevant checks. A delegated
-   worker stays on its assigned branch and commits or pushes only when assigned.
-3. Inspect the final staged diff and complete the review required by the task's
-   risk and AGENTS.md. Resolve material findings before committing. In Codex,
-   use `scripts/codex/git-safe.ps1 add` for explicit files, then record the reviewed
-   staged snapshot with `scripts/codex/guard.ps1 mark-review`, and use
-   `scripts/codex/git-safe.ps1 commit/push` for delivery. Changed staged content
-   requires renewed review and a fresh mark; the mark alone is not review evidence.
+   worker stays in its assigned worktree, changes only files and makes no Git
+   writes; a check that needs staging is handed back to the coordinating agent,
+   which stages the work and runs the check on the real index.
+3. Inspect the final staged diff and run the required checks. Use
+   `scripts/codex/git-safe.ps1 add` for explicit files, record the staged
+   snapshot with `scripts/codex/guard.ps1 mark-review`, and commit with
+   `scripts/codex/git-safe.ps1 commit`; changed staged content needs a fresh
+   mark. The mark is a snapshot, not review evidence. Local commits may come
+   before the independent review, but before `git-safe.ps1 push` the review
+   required by the task's risk and AGENTS.md must cover the complete
+   `base..head` being pushed, with material findings resolved; content changed
+   after that review needs renewed review.
    When the branch needs the latest `master` (a PR that conflicts with it, or
    work that depends on a newer trunk), run `scripts/codex/git-safe.ps1 sync`
    (#716). It refuses protected branches, a detached HEAD, uncommitted changes
@@ -77,8 +83,8 @@ an automatic worktree, must rename it before the first commit.
    or `git-safe.ps1 merge origin/<branch>` for one on origin (#783): the same
    uncommitted merge, concluded or abandoned the same way. It does not take
    `master` (use `sync`) or the current branch (use `pull`).
-4. The assigned delivery owner opens the Issue-linked PR into `master`; the
-   coordinating agent obtains independent native subagent review as described in
+4. The coordinating agent opens the Issue-linked PR into `master` and
+   obtains independent native subagent review as described in
    [PR Review and Merge](#pr-review-and-merge).
 5. Resolve review findings and complete required checks and approvals before the
    coordinating agent merges through the guarded PR flow.
@@ -139,8 +145,8 @@ native independent subagents for review.
   Argus repository both integrate into `master`. Other repositories use
   their own governing policy.
 - Entering a requested review or merge stage authorizes starting an independent
-  subagent without asking again. Codex uses `gpt-6-luna` / `max` under the role
-  configuration; other harnesses use their native roles. A status check alone
+  subagent without asking again. Each host uses its native reviewer role, with the
+  model and effort its role configuration sets. A status check alone
   does not authorize review or merging.
 - Provide the objective, acceptance criteria, complete PR diff, exact base/head,
   and relevant code and checks. Reviewers inspect artifacts independently, without
@@ -230,23 +236,35 @@ zero. Stop and ask the user in the cases listed in the pack's PR procedure.
 
 ## Commit Format
 
-`{type}({task_id}): {summary}`
+`<type>[(<scope>)]: <summary> (#<issue>)`
 
-type: feat / fix / refactor / chore / docs
+type: feat / fix / refactor / chore / docs / ci / test. The scope names the pack
+or area (`git-safe`, `core`, `kb`) and may be left out. The body says why the
+change is made; name further Issues with `Refs #<n>`. A squash merge appends the
+pull request number to the title.
+
+Write a multi-line message to a file and commit with
+`powershell -File scripts/codex/git-safe.ps1 commit -MessageFile <file>`; the
+file is read as UTF-8 and goes through the same check as `-Message`. The first
+push of a branch names the remote and the branch explicitly:
+`git-safe.ps1 push -u origin <branch>`.
+
+Paseo drafts branch names, commit messages and pull request text from the
+instructions in `paseo.json` (see
+[worktree-workflow.md](worktree-workflow.md#paseojson)); they restate these rules.
 
 ## Dev Agent Git Permissions
 
+Executors (dev agents) make no Git writes; the main agent does all of them
+through the guarded entries in [Workflow](#workflow)
+(`.mercury/packs/core/docs/mercury-dispatch.md`, rule 2).
+
 | Allowed | Forbidden |
 |---------|-----------|
-| Guarded staging of explicit assigned files | `git switch` / `git checkout <branch>` |
-| Guarded commit when assigned and reviewed | `git branch -d` / `git reset` / `git stash` |
-| Guarded push to the assigned task branch when assigned | `git rebase` / `git merge` (use `git-safe.ps1 sync`, `pull` or `merge`) |
-| Guarded `git-safe.ps1 sync` of `origin/master` into the task branch, and `git-safe.ps1 abort-sync` to abandon it | |
-| Guarded `git-safe.ps1 pull` of the task branch's own remote branch into the worktree | `git pull` (use `git-safe.ps1 pull`) |
-| Guarded `git-safe.ps1 merge <branch>` of another task branch into the task branch | |
-| `git-safe.ps1 fast-forward` of the main checkout on `master` | |
-| `git diff` / `git status` / `git log` | `git add -A` / `git add .` |
-| | `git push --force` |
+| `git diff` / `git status` / `git log` and other read-only inspection | Any Git write, guarded ones included: `git-safe.ps1 add`, `commit`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward` |
+| | `git switch` / `git checkout <branch>` / `git branch -d` / `git reset` / `git stash` |
+| | `git rebase` / `git merge` / `git pull` / `git add` / `git push` (including `--force`) |
+| | A substitute index or repository: `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`, `update-index`, `read-tree` |
 | | Direct writes to master / develop / main |
 
-This table is policy. For Claude sessions, `.claude/settings.json` hard-denies only `push`, `checkout`, `merge`, `rebase` and `stash` (plain and `git -C` forms); `git add`, `git commit`, `git reset` and `git switch` follow the normal permission flow and any user-level allow rules (#601). Mercury Git writes still go through `scripts/codex/git-safe.ps1`.
+This table is policy. For Claude sessions, `.claude/settings.json` hard-denies only `push`, `checkout`, `merge`, `rebase` and `stash` (plain and `git -C` forms); `git add`, `git commit`, `git reset` and `git switch` follow the normal permission flow and any user-level allow rules (#601). Mercury Git writes still go through `scripts/codex/git-safe.ps1`. Outside Git, the same file and `.codex/rules/mercury-paseo.rules` deny the Paseo control-plane commands `paseo permit`, `paseo agent mode`, `paseo daemon` and its root aliases `paseo start`, `restart`, `reload` and `pair`, and `paseo onboard` with its root flags `--relay` and `--no-relay` (#831): only the user operates them, in the Paseo app. They match the plain spelling only; a bare `paseo` (which also runs `onboard`) is refused by the Claude settings but cannot be expressed as a Codex prefix rule; the rules file lists what they do not cover.

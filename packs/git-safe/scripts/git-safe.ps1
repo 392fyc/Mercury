@@ -6,6 +6,8 @@ param(
 
   [string]$Message,
 
+  [string]$MessageFile,
+
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Arguments
 )
@@ -279,8 +281,25 @@ function Assert-CommitMessage {
   param([string]$CommitMessage)
 
   if ([string]::IsNullOrWhiteSpace($CommitMessage)) {
-    throw "Commit message is required. Use -Message `"type(TASK-id): summary`"."
+    throw "Commit message is required. Use -Message `"type(TASK-id): summary`" or -MessageFile <path>."
   }
+}
+
+function Read-CommitMessageFile {
+  # A multi-line message comes from a file, read as UTF-8 (a byte order mark is dropped). The caller passes it to the
+  # same check as -Message and to git through a UTF-8 copy in the Git directory, so the console code page never
+  # touches it.
+  param([string]$Path)
+
+  $full = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path (Get-Location).Path $Path }
+  if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+    throw "Commit message file not found: $Path"
+  }
+  $text = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $full).Path, [System.Text.UTF8Encoding]::new($false))
+  if ([string]::IsNullOrWhiteSpace($text)) {
+    throw "Commit message file is empty: $Path"
+  }
+  return $text
 }
 
 function Assert-HasStagedChanges {
@@ -463,6 +482,10 @@ function Build-PushCommandText {
   return ("git push " + ($PushArgs -join " ")).Trim()
 }
 
+if ($PSBoundParameters.ContainsKey("MessageFile") -and $Action -ne "commit") {
+  throw "-MessageFile is valid only with the commit action."
+}
+
 switch ($Action) {
   "add" {
     Invoke-Guard -GuardAction "pre-stage"
@@ -472,11 +495,40 @@ switch ($Action) {
     exit 0
   }
   "commit" {
+    $fromFile = $PSBoundParameters.ContainsKey("MessageFile")
+    if ($fromFile -eq $PSBoundParameters.ContainsKey("Message")) {
+      throw "Give exactly one of -Message and -MessageFile."
+    }
+    if ($fromFile) {
+      if ([string]::IsNullOrWhiteSpace($MessageFile)) {
+        throw "-MessageFile needs a path."
+      }
+      $Message = Read-CommitMessageFile -Path $MessageFile
+    }
     Assert-CommitMessage -CommitMessage $Message
     Invoke-Guard -GuardAction "pre-commit"
     Assert-HasStagedChanges
-    $gitArgs = @("-C", $repoRoot, "commit", "-m", $Message)
-    Invoke-Git -GitArgs $gitArgs
+    if ($fromFile) {
+      # A copy of its own per call (a new GUID name, created only if absent), so neither the input file nor a
+      # concurrent call's copy is ever overwritten or removed; only the copy this call created is deleted.
+      $messageCopy = Get-GitPath -Name ("mercury-commit-message-" + [guid]::NewGuid().ToString("N"))
+      $created = $false
+      try {
+        $stream = [System.IO.File]::Open($messageCopy, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+        $created = $true
+        try {
+          $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes($Message)
+          $stream.Write($bytes, 0, $bytes.Length)
+        } finally {
+          $stream.Dispose()
+        }
+        Invoke-Git -GitArgs @("-C", $repoRoot, "commit", "-F", $messageCopy)
+      } finally {
+        if ($created) { Remove-Item -LiteralPath $messageCopy -ErrorAction SilentlyContinue }
+      }
+    } else {
+      Invoke-Git -GitArgs @("-C", $repoRoot, "commit", "-m", $Message)
+    }
     try {
       if (-not (Test-GitPath -Name "MERGE_HEAD")) {
         # The merge this script started, if any, is concluded: its record must not outlive it.

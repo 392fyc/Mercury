@@ -7,6 +7,8 @@ param(
 
   [string]$Message,
 
+  [string]$MessageFile,
+
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Arguments
 )
