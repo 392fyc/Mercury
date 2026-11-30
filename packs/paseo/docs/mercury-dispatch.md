@@ -12,9 +12,10 @@ dispatching through Paseo needs.
 an MCP tool call. So the user's Paseo configuration must leave out the tools that would let an agent act on the
 control plane, at least `respond_to_permission` (answering permission requests) and `create_workspace`, and an
 agent session must confirm that they are not offered before it relies on Paseo. Listing pending permissions is
-read-only and may stay. Neither the tool list nor the command rules isolate the daemon: an agent with a shell on
-the same machine can still connect to it directly. Restricting that is host-side work outside this pack; until the
-user has put it in place, give Paseo's MCP tools only to agents the user trusts not to do so.
+read-only and may stay. Neither the tool list nor the command rules isolate the daemon: any agent with a shell on
+the same machine, with or without Paseo's MCP tools, can still connect to it directly. These measures only close
+the tool-call and command paths. Restricting direct access is host-side work outside this pack; until the user has
+put it in place, run in Paseo only agents the user trusts not to connect to the daemon.
 
 ## Rules
 

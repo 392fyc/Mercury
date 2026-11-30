@@ -9,11 +9,12 @@
 # the main agent orchestrates through Paseo's MCP tools. An early #831 plan listed `paseo send`; the user's decision of
 # 2026-11-30 to keep the command rules minimal (#833) dropped it.
 #
-# Known gaps: a bare `paseo` with no arguments also runs `onboard`, and a prefix rule cannot match "no arguments"
-# without matching every paseo command, so it is not covered here (Claude Code's settings refuse the exact command).
-# These prefix rules match the `paseo` spelling and the Windows wrapper `paseo.cmd`. They do not cover a global
-# option placed before the subcommand (for example `paseo --host x agent mode ...`), a call through Paseo's absolute CLI path, shell
-# trampolines, or a direct connection to the daemon port.
+# Known gaps: a bare `paseo` or `paseo.cmd` with no arguments also runs `onboard`, and a prefix rule cannot match
+# "no arguments" without matching every paseo command, so it is not covered here (Claude Code's settings refuse the
+# exact command). These prefix rules match the `paseo` spelling and the Windows wrapper `paseo.cmd`, case-sensitively.
+# They do not cover a global option placed before the subcommand (for example `paseo --host x agent mode ...`),
+# other wrapper names (for example `paseo.ps1`) or other letter case, a call through Paseo's absolute CLI path,
+# shell trampolines, or a direct connection to the daemon port.
 
 prefix_rule(
     pattern = [["paseo", "paseo.cmd"], "permit"],
