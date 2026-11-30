@@ -379,8 +379,11 @@ LINK_PATHS = [re.compile(p, re.I) for p in (
     r"(?<![A-Za-z0-9])~(?=[/\\]|$|\s)", r"(?<![A-Za-z0-9._-])[/\\]", r"(?<![A-Za-z0-9])\\", r"(?<![A-Za-z0-9])\.{3,}[/\\]",
 )]
 CONFIG_KEYS = {"schema_version", "packs", "linked_repos", "params"}
-PARAM_KEYS = {"guard_write_actions", "guard_write_scripts", "integration_branch", "required_checks", "skip_skills",
-              "update_schedule", "verify_runs_on"}
+PARAM_KEYS = {"guard_write_actions", "guard_write_scripts", "integration_branch", "required_checks", "review_exempt_paths",
+              "skip_skills", "update_schedule", "verify_runs_on"}
+# params.review_exempt_paths (#833): directory prefixes of plain segments that do not start with a dot, each ending in
+# "/"; the git-safe guard (pre-merge) applies the same rule.
+EXEMPT_PATH_RE = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9._-]*/)+\Z")
 DEFAULT_VERIFY_RUNS_ON = "ubuntu-latest"
 PARAM_DEFAULTS = {"update_schedule": "0 3,10 * * *", "verify_runs_on": DEFAULT_VERIFY_RUNS_ON}
 SCRIPT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:sh|ps1|py)\Z")
@@ -556,6 +559,14 @@ def load_params(params):
         out["update_schedule"] = cron_text(params["update_schedule"], f"{CONFIG_REL}: params.update_schedule")
     if "verify_runs_on" in params:
         out["verify_runs_on"] = verify_runs_on(params["verify_runs_on"], f"{CONFIG_REL}: params.verify_runs_on")
+    if "review_exempt_paths" in params:
+        paths = params["review_exempt_paths"]
+        if not isinstance(paths, list) or len(paths) > GUARD_MAX \
+                or not all(isinstance(x, str) and EXEMPT_PATH_RE.match(x) for x in paths) or len(set(paths)) != len(paths):
+            raise BuildError(f"{CONFIG_REL}: params.review_exempt_paths must be a list of at most {GUARD_MAX} distinct "
+                             "directory prefixes such as \"tests/\" (plain segments, none starting with a dot, each "
+                             "ending in /)")
+        out["review_exempt_paths"] = list(paths)
     if "skip_skills" in params:
         # Pack skills whose entry files the project does not want, because a project skill does the same job.
         skip = params["skip_skills"]

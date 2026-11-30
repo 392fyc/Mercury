@@ -84,6 +84,9 @@ These rules apply to the main agent and every subagent, in Codex and Claude Code
   failure reachable through the changed behavior. For reversible, low-impact
   edits, avoid tests that merely mirror the implementation. Existing required
   checks and relevant security or data-integrity tests remain mandatory.
+- Locally, run the quick checks and the tests related to the change. Where the
+  project has CI, the full suites run there and must pass in full; run a full
+  suite locally only for what CI does not cover.
 - Once required checks pass, repeat or broaden verification only for changed
   inputs, failures, or an unresolved concern supported by evidence. Reuse an
   observed result only while its code, inputs, and relevant environment remain
@@ -226,7 +229,8 @@ Independent reviewers inspect the exact candidate and gather fresh evidence;
 the implementer's self-assessment cannot substitute for their evaluation. A
 candidate may be committed locally before its review, but the review that
 precedes publication covers the complete base..head being published; content
-changed after it needs renewed review. Blind
+changed after it needs renewed review, except files under the review-exempt
+paths that the git-safe pack's PR procedure allows. Blind
 acceptance receives the objective, criteria, candidate, changed files, and
 verification evidence without implementation reasoning.
 

@@ -44,7 +44,9 @@ an automatic worktree, must rename it before the first commit.
    completed directly; bounded delegation is optional. Invoke a multi-stage
    pipeline only when the user explicitly calls for it or an established task
    plan requires it.
-2. Implement within the assigned scope and run relevant checks. A delegated
+2. Implement within the assigned scope and run relevant checks: locally the
+   quick checks and the tests related to the change, the full suites in CI,
+   which must pass in full (#833). A delegated
    worker stays in its assigned worktree, changes only files and makes no Git
    writes; a check that needs staging is handed back to the coordinating agent,
    which stages the work and runs the check on the real index.
@@ -56,7 +58,8 @@ an automatic worktree, must rename it before the first commit.
    before the independent review, but before `git-safe.ps1 push` the review
    required by the task's risk and AGENTS.md must cover the complete
    `base..head` being pushed, with material findings resolved; content changed
-   after that review needs renewed review.
+   after that review needs renewed review, except files under the review-exempt
+   paths (Merge requirements below).
    When the branch needs the latest `master` (a PR that conflicts with it, or
    work that depends on a newer trunk), run `scripts/codex/git-safe.ps1 sync`
    (#716). It refuses protected branches, a detached HEAD, uncommitted changes
@@ -166,7 +169,9 @@ under the condition below (user decision of 2026-11-30, #831).
   the procedure; other external comments and replies still require explicit
   authorization.
 - Repair concrete blocking findings and run relevant checks. After a push
-  changes head, obtain a new independent review bound to that exact head. Give
+  changes head, obtain a new independent review bound to that exact head, unless
+  every file changed since the reviewed head lies under the review-exempt paths
+  (Merge requirements below). Give
   the reviewer the complete current PR diff, the previous reviewed revision and
   observations, and the full delta since that revision. Inspect previous findings,
   the delta, dependencies, and affected behavior; do not repeat unchanged checks
@@ -213,6 +218,14 @@ and in Mercury:
    the condition above;
 2. the PR is open, non-draft, and mergeable;
 3. the gate command is `powershell -File scripts/codex/guard.ps1 pre-merge -PullRequestNumber <number> -NativeReviewReceipt <absolute-json-path>`.
+
+Mercury's review-exempt paths (`params.review_exempt_paths` in
+`.mercury/config.json`, the pack's PR procedure step 1; user decision of
+2026-12-01, #833) are `tests/` and `docs/00-progress/`: commits after a passing
+review that change only files there need no new independent review, and
+`pre-merge` accepts the earlier receipt and lists those files. Every other path,
+rule text included (see the list below), and any merge commit since the reviewed
+head (a `sync`) needs a review of the new head.
 
 Argus, the merge command and when to stop and ask the user follow the pack's PR
 procedure (steps 3 and 5, "When to stop and ask the user"; #796 for a failed

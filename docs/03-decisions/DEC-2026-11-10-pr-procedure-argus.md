@@ -22,6 +22,18 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
    Pokemon Dungeon Lab block force pushes and deletion, require a pull request (zero approvals) and require the CI
    checks that run on every pull request. Administrators are not bound (`enforce_admins` off); agents never use
    `--admin`.
+6. Speeding up a pull request (decided by the user on 2026-12-01, #833, after #838 took about an hour of fixed
+   per-PR cost: two local full test runs of over ten minutes each, a new review after every change, then CI and
+   Argus):
+   - Locally only the quick checks and the tests related to the change run; the full suites run in CI, which must
+     pass in full.
+   - Commits after a passing independent review that change only tests or documents that are not rule text need no
+     new review, and the guard enforces it: `guard.ps1 pre-merge` accepts the earlier receipt when its head is an
+     ancestor of the current head and every changed file lies under `params.review_exempt_paths` (none by default;
+     Mercury lists `tests/` and `docs/00-progress/`). The user chose to relax the guard over a rule without a guard.
+     Code, scripts, guards, CI workflows and rule text always get a review of the new head, and so does a head with a
+     merge commit since the review (a sync), because a merge can drop the integration branch's changes without them
+     showing in the diff.
 
 ## What it replaces
 

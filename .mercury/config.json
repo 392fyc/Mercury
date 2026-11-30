@@ -10,6 +10,10 @@
     "paseo"
   ],
   "params": {
-    "integration_branch": "master"
+    "integration_branch": "master",
+    "review_exempt_paths": [
+      "tests/",
+      "docs/00-progress/"
+    ]
   }
 }

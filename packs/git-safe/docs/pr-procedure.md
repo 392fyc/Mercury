@@ -27,7 +27,21 @@ remove these.
      give this review instead (Mercury #831). The main agent creates it with the pack's read-only reviewer template
      (`mercury-dispatch.md`); its receipt has `reviewer=paseo-agent` and the Paseo agent's ID as `agent_id`, and
      `pre-merge` checks it like a native one: the guard checks the record only. Otherwise `reviewer=native-subagent`.
+   - **Review-exempt paths** (Mercury #833, user decision of 2026-12-01). A project may list directory prefixes in
+     `params.review_exempt_paths` of `.mercury/config.json` (none by default, which keeps the rule above for every
+     commit). Commits made after a passing review that change only files under those prefixes need no new review:
+     `pre-merge` accepts the earlier receipt when its head is an ancestor of the current head and every file changed
+     since then (`git diff --name-only --no-renames`, submodule pointers included) lies under a prefix that the
+     reviewed commit's `.mercury/config.json` lists, with no merge commit in between, and prints those files.
+     Anything else, including any sync with the integration branch, needs a review of the new head, and so does an
+     instruction file (`AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`) or a path with a
+     segment that starts with a dot (such as `.claude/` or `.gitattributes`), even under a listed prefix. List
+     only tests and documents that are not rule text; code, scripts, guards, CI workflows and rule text always get
+     the review.
 2. **CI.** Every check on the head has succeeded. Missing, skipped, failed or unfinished checks are not success.
+   - Locally, run the project's quick checks and the tests related to the change; the full suites run in CI, which
+     must pass in full (Mercury #833, user decision of 2026-12-01). Run a full suite locally only for what CI does
+     not cover.
 3. **Argus on the final head.** When steps 1 and 2 hold, comment `@argus-review review` once. Wait for Argus's review
    of that head with a deadline (15 minutes); if it does not arrive, or Argus reports that its budget is used up,
    say so in the pull request and continue: Argus is advisory.
@@ -58,7 +72,8 @@ remove these.
    - Never resolve a review thread yourself. The only exceptions: you verified that Argus is malfunctioning and
      wrote the evidence in the pull request, or a person allowed it.
 4. **Merge gates.** All of these hold on the head to be merged:
-   - the receipt from step 1 is for this exact head, with `verdict=pass` and `findings=[]`;
+   - the receipt from step 1 is for this exact head, or for an earlier one under the review-exempt paths of step 1,
+     with `verdict=pass` and `findings=[]`;
    - Argus reviewed this exact head, or the pull request says why it did not (deadline passed, budget used up,
      the run failed, not installed, or a small pull request that step 3 lets skip Argus). Any change of head after step 3, for whatever reason (a repair, a sync with
      the integration branch), goes back to step 3;
@@ -66,7 +81,7 @@ remove these.
    - no review thread is unresolved, and no `CHANGES_REQUESTED` review is in effect;
    - `guard.ps1 pre-merge -PullRequestNumber <n> -NativeReviewReceipt <absolute path>` passes;
    - the branch protection is satisfied without `--admin`.
-5. **Merge.** `gh pr merge <n> --squash --match-head-commit <reviewed head>` (a release into a default branch that
+5. **Merge.** `gh pr merge <n> --squash --match-head-commit <head checked in step 4>` (a release into a default branch that
    is not the integration branch is merged differently, see the next section). Never `--admin`, never auto-merge, never
    a force push, never a change to branch protection to get a merge through. Recheck head, checks and threads right
    before merging. Then clean up the worktree and branch under the project's worktree rules and report.
@@ -102,7 +117,7 @@ apply, with these differences (Mercury #793):
   carry the pack cannot be checked; release the integration branch instead of patching the default branch.
 - When the default branch has commits the integration branch lacks, `git-safe.ps1 merge origin/<default branch>` brings
   them into the release branch (uncommitted, concluded like `sync`).
-- Merge a release of the integration branch with `gh pr merge <n> --merge --match-head-commit <reviewed head>`, not
+- Merge a release of the integration branch with `gh pr merge <n> --merge --match-head-commit <checked head>`, not
   `--squash`: a squash would leave the default branch without the integration branch's commits, so a later release
   can conflict with content an earlier one already delivered. The repository must allow merge commits for this.
 
