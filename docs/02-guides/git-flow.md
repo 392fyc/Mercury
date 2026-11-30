@@ -257,7 +257,7 @@ instructions in `paseo.json` (see
 
 Executors (dev agents) make no Git writes; the main agent does all of them
 through the guarded entries in [Workflow](#workflow)
-(`.mercury/packs/core/docs/mercury-dispatch.md`, rule 2).
+(`.mercury/packs/paseo/docs/mercury-dispatch.md`, rule 2).
 
 | Allowed | Forbidden |
 |---------|-----------|

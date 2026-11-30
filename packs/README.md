@@ -21,13 +21,14 @@ sources/<project>/              external projects exactly as upstream (git submo
 tools/mercury.py                the installer (`check`, `apply`, `install`) and the `source` commands
 ```
 
-Packs: `core` (required: web-research, test-file-delivery, image-api, the five roles, Git safety rules, Paseo control-plane command rules, task and ownership contracts, the Paseo dispatch rules `docs/mercury-dispatch.md`, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
+Packs: `core` (required: web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
 (mercury-subagent-driven-development), `lanes` (lane-handoff skill, the lane scripts, the lane guides, the lane contract and the lane-bus prototype with its
 Claude Code plugin, `docs/guides/lane-bus.md`),
 `dot-link` (dot-link skill, the dot-link installer),
 `deploy` (the two workflows that deliver released Mercury commits to a downstream project; see "The deploy pack"),
 `git-safe` (the controlled Git entry `scripts/git-safe.ps1` with its guard `scripts/guard.ps1`; see "The git-safe pack"),
-`kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack").
+`kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack"),
+`paseo` (the Paseo dispatch rules and the Paseo control-plane command rules; see "The paseo pack").
 
 Pack-relative paths are the paths inside the installed pack: `packs/lanes/scripts/lane-claim.sh`
 is installed as `.mercury/packs/lanes/scripts/lane-claim.sh`, and
@@ -473,6 +474,22 @@ finds outdated text as readily as current text:
 
 The project keeps its directory names, which documents are authoritative and the rules themselves. Directory layout
 and cleanup of an existing KB are the project's own work.
+
+## The paseo pack
+
+Optional (Issues #831, #833). It adapts a project to Paseo, the orchestration layer that runs the hosts' agents side by
+side (`docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md`). It is not part of `core`, so a project
+that does not work through Paseo receives none of it (principle P3); a project selects `paseo` in
+`.mercury/config.json` when it moves to Paseo.
+
+- `docs/mercury-dispatch.md`: how the main agent creates and messages executor and reviewer agents in Paseo while
+  the Git, review and cost rules still hold (models named, executors make no Git writes, review fingerprints,
+  workspace binding, testing, keeping role agents).
+- `rules/mercury-paseo.rules`, installed to `.codex/rules/`: Codex prefix rules that refuse the Paseo control-plane
+  commands (permit, agent mode, daemon and its root aliases, onboard); the file lists what they do not cover.
+  Claude Code has no installable equivalent; a project adds the same commands to its own `.claude/settings.json`
+  deny list (Mercury does).
+- A managed-section line that points agents created in Paseo to the dispatch rules.
 
 ## Sources
 

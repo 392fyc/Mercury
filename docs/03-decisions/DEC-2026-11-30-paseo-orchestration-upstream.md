@@ -38,10 +38,14 @@ rules are written for.
 ## Where it lives
 
 - Principles M1 and M2 in [principles.md](../01-rules/principles.md).
-- The dispatch rules for agents created in Paseo: `packs/core/docs/mercury-dispatch.md` (installed as
-  `.mercury/packs/core/docs/mercury-dispatch.md`).
+- The Paseo adaptation is the optional `paseo` pack, not part of `core`: the dispatch rules for agents created in
+  Paseo (`packs/paseo/docs/mercury-dispatch.md`, installed as `.mercury/packs/paseo/docs/mercury-dispatch.md`) and
+  the Codex control-plane command rules (`packs/paseo/rules/mercury-paseo.rules`). Because every pack must stay
+  detachable (principle P3), it does not reach downstream projects with `core`; a project selects `paseo` in its
+  `.mercury/config.json` when it moves to Paseo. Mercury selects it. Decided by the user on 2026-11-30 in response
+  to the Argus and independent reviews of #835.
 - Paseo's project configuration: `paseo.json` at the repository root ([worktree-workflow.md](../02-guides/worktree-workflow.md)).
-- The Paseo control-plane command rules: `packs/core/rules/mercury-paseo.rules` and `.claude/settings.json`.
+- Mercury's own Claude Code deny list for the same Paseo control-plane commands: `.claude/settings.json`.
 - Retiring the lane transport and migrating Ship of Theseus and Pokemon Dungeon Lab follow on #833 (phases 3 and 5,
   done together later).
 

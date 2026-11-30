@@ -64,7 +64,7 @@ session manager such as Paseo) stays open on the main checkout and uses this
 lifecycle for each task (#832): one worktree per task that changes files,
 removed after its PR merges. An executor or reviewer the session creates in
 Paseo is bound to the task worktree through that worktree's Paseo workspace,
-not the main checkout (rule 9 of `.mercury/packs/core/docs/mercury-dispatch.md`).
+not the main checkout (rule 9 of `.mercury/packs/paseo/docs/mercury-dispatch.md`).
 Read-only checks need no worktree, and an agent
 already in a task worktree runs its tests there instead of creating another.
 
@@ -87,7 +87,7 @@ worktrees are transient and must not be committed.
 When Main hands a task to a dev agent, the dispatch prompt names the absolute
 worktree path, and the dev agent runs `cd <worktreePath>` before every file
 operation. Dev never creates or removes worktrees. Agents created in Paseo follow
-`.mercury/packs/core/docs/mercury-dispatch.md`, whose executor template carries
+`.mercury/packs/paseo/docs/mercury-dispatch.md`, whose executor template carries
 the worktree's Paseo workspace and working directory, the writable paths and the hand-back rule for checks that
 need staging.
 

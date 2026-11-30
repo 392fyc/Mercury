@@ -1,6 +1,6 @@
 # Dispatching agents in Paseo
 
-Installed by Mercury (pack `core`) at `.mercury/packs/core/docs/mercury-dispatch.md`; do not edit the installed copy.
+Installed by Mercury (pack `paseo`) at `.mercury/packs/paseo/docs/mercury-dispatch.md`; do not edit the installed copy.
 Mercury Issues #831 and #833.
 
 Paseo is the orchestration layer: the main agent creates executor and reviewer agents in it and exchanges messages

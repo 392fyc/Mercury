@@ -25,6 +25,9 @@
     },
     "kb": {
       "enabled": true
+    },
+    "paseo": {
+      "enabled": true
     }
   },
   "sources": [

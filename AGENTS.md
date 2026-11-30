@@ -20,7 +20,6 @@ Use `.mercury/packs/core/docs/mercury-task-contract.md` for scope, evidence, rev
 Use the project's required reading and checks. Set a deadline before every wait, including delegated waits. End on
 exit, failure, or the deadline, report the last state on timeout, and stop expired or unneeded background work before
 reporting completion. Restart a wait only for a stated reason.
-When creating agents in Paseo, follow `.mercury/packs/core/docs/mercury-dispatch.md`.
 
 ## Mercury roles and Git safety rules
 
@@ -73,6 +72,10 @@ new session was launched. Release is final.
 - The project's knowledge base follows `.mercury/packs/kb/docs/kb-conventions.md`: one entry page leading to the current rules, the progress page and the decision register; a README index with a status (`current` or `draft`) for every document in every directory; no archive.
 - Before editing, read the KB documents that govern the task, starting from the entry page. When a change alters a rule, a decision or progress, update the current document and delete what it makes outdated or wrong, with every link to it, in the same pull request. Do not keep outdated text marked as superseded: search finds it as if it were current. Git history, Issues and pull requests keep the record; cite a fixed-commit permanent link when old text must stay citable.
 - Every pull request names its Issue and has a line starting with `KB:` that lists the KB documents it updated or deleted, or says `KB: no impact` and why. `guard.ps1 pre-merge` refuses a pull request without both. Check the KB with `python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>`.
+
+## Paseo
+
+When creating agents in Paseo, follow `.mercury/packs/paseo/docs/mercury-dispatch.md`.
 <!-- MERCURY:END -->
 
 # Mercury — agent working contract
@@ -85,7 +88,7 @@ new session was launched. Release is final.
 - The main agent does planning, key decisions, integration and final verification; subagents do bounded implementation, retrieval, testing or independent review. Concrete models and reasoning effort appear only in runtime configuration: the frontmatter of the role sources in `packs/core/roles/` (they generate `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`), the project-owned `.codex/agents/main.toml` and `.codex/config.toml`; rule text does not repeat them (`docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md`).
 - Before repository changes, associate the work with a GitHub Issue. PRs must reference it with `Closes`, `Fixes`, `Resolves`, or `Refs`. Record meaningful delivery evidence on the Issue when issue updates are authorized.
 - Match verification to risk. Run relevant checks and inspect the final diff. Obtain independent review for substantial behavior changes, cross-repository writes, security, permissions, or agent instruction/rules changes. Small, reversible edits need the smallest meaningful checks. Report skipped checks and unresolved findings accurately.
-- Commit at coherent delivery points when the task calls for Git delivery. Executors make no Git writes: they change files and hand back checks that need staging; the main agent stages, commits and pushes through the guarded sequence below (`.mercury/packs/core/docs/mercury-dispatch.md`, rule 2).
+- Commit at coherent delivery points when the task calls for Git delivery. Executors make no Git writes: they change files and hand back checks that need staging; the main agent stages, commits and pushes through the guarded sequence below (`.mercury/packs/paseo/docs/mercury-dispatch.md`, rule 2).
 - Reply in clear, complete Simplified Chinese. Keep useful technical names unchanged; code, commit messages, and PR bodies follow their existing conventions.
 
 ## Project preferences
