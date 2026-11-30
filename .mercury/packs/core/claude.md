@@ -1,8 +1,6 @@
-@AGENTS.md
-
 ## Claude Code with Mercury
 
-The AGENTS.md above holds the shared project rules, including the Mercury-managed section. What it says about Codex tools and Codex configuration applies to Codex only; do not infer Claude Code tool, permission or model capabilities from them.
+Claude Code reads the project's AGENTS.md, which holds the shared project rules, including the Mercury-managed section; this file adds what applies to Claude Code only. What AGENTS.md says about Codex tools and Codex configuration applies to Codex only; do not infer Claude Code tool, permission or model capabilities from them.
 
 - Mercury installs the roles `mercury-dev`, `mercury-research`, `mercury-reviewer`, `mercury-acceptance` and `mercury-design` in `.claude/agents/`. Each role's model, and its effort where one is set, is in that file's frontmatter, generated from the role source; this text does not repeat the values.
 - Read-only roles disable Edit, Write and NotebookEdit through the native `disallowedTools` and run the write guard described in AGENTS.md. Neither is operating-system isolation; Bash remains subject to the current host permissions. Role descriptions are behavioral guidance and grant no extra permissions.

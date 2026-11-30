@@ -325,7 +325,7 @@ class ExternalTarget(unittest.TestCase):
     # --- ignore rules ---
 
     def test_ignored_managed_paths_stop_the_run_before_any_write(self):
-        for rule in (".mercury/", ".codex/rules/", "AGENTS.md", ".mercury/lock.json", ".mercury/config.json"):
+        for rule in (".mercury/", ".codex/rules/", ".claude/rules/", "AGENTS.md", ".mercury/lock.json", ".mercury/config.json"):
             with self.subTest(rule=rule):
                 write(self.dst / ".gitignore", rule + "\n")
                 code, out = self.install()
@@ -334,6 +334,15 @@ class ExternalTarget(unittest.TestCase):
                 self.assertEqual({k for k in self.snapshot() if k != ".gitignore"}, set())
         write(self.dst / ".gitignore", "scratch/\n")
         self.assertEqual(self.install()[0], 0)
+
+    def test_an_ignored_claude_md_is_left_alone(self):
+        # Mercury writes no CLAUDE.md (#833): a private, ignored one that no lock records does not stop the run
+        # anchored to the root: unanchored, a case-insensitive match would also hide the installed claude.md fragments
+        write(self.dst / ".gitignore", "/CLAUDE.md\n")
+        write(self.dst / "CLAUDE.md", "@AGENTS.md\n# private notes\n")
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.dst / "CLAUDE.md").read_bytes(), b"@AGENTS.md\n# private notes\n")
 
     # --- dry run ---
 
@@ -354,7 +363,7 @@ class ExternalTarget(unittest.TestCase):
         self.assertFalse((self.dst / ".mercury").exists())
         for expect in (f"@ {self.head()}", f"{CONFIG} (packs: core)", "create (", "delete (", ".codex/project/mercury-lane-contract.md (v1 file, no longer shipped)",
                        f"{V1_LOCK} (the v1 lock)", "AGENTS.md: insert: managed section goes to the top (line 1), above the existing 3 line(s)",
-                       "CLAUDE.md: create", "docs/a.md:1: .codex/project/mercury-lane-contract.md", ".github/workflows/sync.yml:2:"):
+                       ".claude/rules/mercury-claude.md", "docs/a.md:1: .codex/project/mercury-lane-contract.md", ".github/workflows/sync.yml:2:"):
             self.assertIn(expect, out)
         self.assertNotIn("ci.yml", out)
 

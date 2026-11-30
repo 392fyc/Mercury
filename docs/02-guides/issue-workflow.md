@@ -33,7 +33,7 @@ GitHub Issues is the single source of truth for all task tracking in Mercury.
 ## Enforcement
 
 - `AGENTS.md` requires every PR to reference its Issue; check it during the independent review. (Argus reviews only when asked, once on the final head; see the PR procedure in `packs/git-safe/docs/pr-procedure.md`.) The former `pr-create-guard.sh` hook was retired in #579.
-- `CLAUDE.md` MUST rule: "Issue-first workflow"
+- `AGENTS.md` (Execution): associate the work with a GitHub Issue before repository changes
 - Agents post milestone comments via `gh issue comment`
 
 ## Agent Workflow

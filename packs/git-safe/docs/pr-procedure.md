@@ -19,7 +19,8 @@ remove these.
 
 1. **Independent review.** An independent native subagent (`mercury-reviewer` on Claude Code) reviews the exact head
    with the complete pull request diff. Repair blocking findings; a repair changes the head, so the changed head gets
-   a new review focused on the delta. Record the result outside the repository as a receipt with `repository`,
+   a new review focused on the delta. Record the result outside the repository, or in local records Git ignores, as a
+   receipt with `repository`,
    `pull_request`, `head`, `verdict`, `reviewer`, `agent_id`, `reviewed_at` and `findings`; `verdict=pass` and
    `findings=[]` only when no blocking finding remains. A receipt is not an approval and grants nothing.
    - Where the project dispatches agents through Paseo (the `paseo` pack), a reviewer agent created in Paseo may
@@ -30,6 +31,11 @@ remove these.
 3. **Argus on the final head.** When steps 1 and 2 hold, comment `@argus-review review` once. Wait for Argus's review
    of that head with a deadline (15 minutes); if it does not arrive, or Argus reports that its budget is used up,
    say so in the pull request and continue: Argus is advisory.
+   - **A small pull request may skip Argus** (Mercury #833, user decision of 2026-11-30): one that changes only the
+     progress page, indexes or typos, or only documentation without changing what any rule says. Its body says in
+     one sentence that Argus was skipped and why. A pull request that changes code, scripts, guards or CI workflows,
+     or rule text (the instruction files such as `AGENTS.md`, `CLAUDE.md` and `.claude/rules/`, role files, pack
+     documents) always runs Argus.
    - When Argus reports that a run failed (for example that the model call timed out), do not comment
      `@argus-review review` again with nothing changed: the same run can fail the same way, and a failed run may
      still be billed (Mercury #796). Find the cause first, for example the size of the diff or a limit of Argus itself.
@@ -54,7 +60,7 @@ remove these.
 4. **Merge gates.** All of these hold on the head to be merged:
    - the receipt from step 1 is for this exact head, with `verdict=pass` and `findings=[]`;
    - Argus reviewed this exact head, or the pull request says why it did not (deadline passed, budget used up,
-     the run failed, not installed). Any change of head after step 3, for whatever reason (a repair, a sync with
+     the run failed, not installed, or a small pull request that step 3 lets skip Argus). Any change of head after step 3, for whatever reason (a repair, a sync with
      the integration branch), goes back to step 3;
    - every CI check succeeded;
    - no review thread is unresolved, and no `CHANGES_REQUESTED` review is in effect;

@@ -20,8 +20,8 @@ publish  Reads the newest commit of Mercury's `origin/master`, and when the proj
 merge    Merges the one update pull request (squash, `--match-head-commit`) only when ALL of these hold on its exact head:
            1. it is from a same-repository `mercury/update-<12 hex>` branch and is the only such open pull request;
            2. every changed path (merge base to head) is Mercury-managed: in the old or the new lock, a v1 file being
-              adopted or deleted, the lock itself, or AGENTS.md / CLAUDE.md where only the bytes between the Mercury
-              markers changed; `.mercury/config.json` never changes, and neither does the project area
+              adopted or deleted, the lock itself, AGENTS.md where only the bytes between the Mercury markers
+              changed, or CLAUDE.md where only the retired Mercury section was removed (#833); `.mercury/config.json` never changes, and neither does the project area
               (`.mercury/local.json`, anything under `.mercury/local/`, every path in either lock's `local` section, and
               that section itself), except an output both locks record, modified because the new commit renders the
               unchanged sources differently (same sources and outputs in the `local` section; 4 verifies the bytes);
@@ -83,7 +83,7 @@ BOT_NAME, BOT_EMAIL = "Mercury Update", "mercury-update@users.noreply.github.com
 RELEASE_REF = inst.RELEASE_REF
 LOCK_REL, CONFIG_REL, V1_LOCK_REL = inst.LOCK_REL, inst.CONFIG_REL, inst.V1_LOCK_REL
 LOCAL_REL, LOCAL_DIR = inst.LOCAL_REL, ".mercury/local"  # the project area: never changed by an update
-ENTRY_FILES = tuple(inst.SECTION_FILES.values())  # AGENTS.md, CLAUDE.md
+ENTRY_FILES = tuple(inst.SECTION_FILES.values()) + inst.LEGACY_SECTION_FILES  # AGENTS.md, and CLAUDE.md (section removed)
 REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+\Z")
 PER_PAGE, MAX_PAGES = 100, 20
 
@@ -334,7 +334,7 @@ def raw_changes(target, old, new):
     return out
 
 
-def entry_problem(name, old, new, sections):
+def entry_problem(name, old, new, sections, old_sections=None):
     """Why a change to AGENTS.md / CLAUDE.md is not a managed-section-only change, or None. Everything outside the
     markers must be byte for byte what it was (a new insertion adds exactly the separator the installer writes)."""
     if new is None:
@@ -350,6 +350,14 @@ def entry_problem(name, old, new, sections):
         return str(err)
     if new_text.startswith("﻿") or old_text.startswith("﻿"):
         return f"{name}: byte order mark"
+    if span is None and name in inst.LEGACY_SECTION_FILES and name not in sections:
+        # The retired section is removed (#833): only the block and its line ending go, or an `@AGENTS.md` line takes
+        # the block's place when the rest does not import AGENTS.md, exactly as `mercury.py apply` writes it.
+        if old_span is None or new_text != inst.without_section(old_text, old_span):
+            return f"{name}: changed other than by removing the retired Mercury section"
+        if inst.digest(old_text[old_span[0]:old_span[1]].encode("utf-8")) != (old_sections or {}).get(name):
+            return f"{name}: the removed Mercury section is not the one recorded in the old lock"
+        return None
     if span is None:
         return f"{name}: no Mercury section after the change"
     if inst.digest(new_text[span[0]:span[1]].encode("utf-8")) != sections.get(name):
@@ -378,9 +386,9 @@ def validate_update(target, mercury, base, head):
         raise Stop(f"the proposed head has no {LOCK_REL}")
     new_doc, new_files, new_sections = lock_of(new_raw, "the new lock")
     old_raw = show(target, mb, LOCK_REL)
-    old_doc, old_files = (None, {})
+    old_doc, old_files, old_sections = (None, {}, {})
     if old_raw is not None:
-        old_doc, old_files, _ = lock_of(old_raw, "the old lock")
+        old_doc, old_files, old_sections = lock_of(old_raw, "the old lock")
     v1 = set()
     v1_raw = show(target, mb, V1_LOCK_REL)
     if v1_raw is not None:
@@ -421,7 +429,7 @@ def validate_update(target, mercury, base, head):
                 or inst.fold(path) in local_paths:
             problems.append(f"{path}: belongs to the project area, which an update pull request must not change")
         elif path in ENTRY_FILES:
-            why = entry_problem(path, show(target, mb, path), show(target, head, path), new_sections)
+            why = entry_problem(path, show(target, mb, path), show(target, head, path), new_sections, old_sections)
             if why:
                 problems.append(why)
         elif path not in allowed:
@@ -430,6 +438,16 @@ def validate_update(target, mercury, base, head):
             problems.append(f"{path}: is no longer shipped (not in the new lock), so it may only be deleted, not changed")
         if mode not in ("000000", "100644", "100755"):
             problems.append(f"{path}: not a regular file (mode {mode})")
+    changed = {path for path, _mode in changes}
+    for name in inst.LEGACY_SECTION_FILES:
+        if name in old_sections and name not in new_sections and name not in changed:
+            # Unchanged file, but the new lock stops recording its section: once merged nothing would remove it any more.
+            try:
+                kept = show(target, head, name)
+                if kept is not None and inst.find_block(kept.decode("utf-8"), name) is not None:
+                    problems.append(f"{name}: the new lock drops the retired Mercury section, but the file still has it")
+            except (UnicodeDecodeError, inst.BuildError) as err:
+                problems.append(f"{name}: {err}")
     commit = new_doc.get("source_commit")
     if not isinstance(commit, str) or not inst.SHA_RE.match(commit):
         problems.append("the new lock has no valid source_commit")

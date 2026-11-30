@@ -1,14 +1,14 @@
 ---
 title: Cherry-pick carve-out — CLI-generated scaffolding (Category A / B)
-extends: CLAUDE.md §"Cherry-pick protocol"
+extends: AGENTS.md §"Upstream file imports"
 issue: 517
 ---
 
 # Cherry-pick carve-out: CLI-generated scaffolding
 
-> 本指南是 CLAUDE.md §"Cherry-pick protocol"(rules 1-6)的扩展细则,从 CLAUDE.md 迁出以瘦身每会话 auto-load 预算(#517 批 D)。CLAUDE.md 保留操作摘要 + 指向本文件的指针。
+> 本指南是 AGENTS.md §"Upstream file imports" 的扩展细则,从入口文件迁出以瘦身每会话 auto-load 预算(#517 批 D)。AGENTS.md 保留操作摘要 + 指向本文件的指针。
 
-The cherry-pick protocol in CLAUDE.md (§"Cherry-pick protocol") applies to **files lifted from a specific upstream commit** (canonical upstream path + SHA + drift monitoring). It does NOT cleanly fit two adjacent cases that produce files via CLI invocation rather than direct upstream-path import. Split into 2 sub-categories:
+The upstream import protocol in AGENTS.md (§"Upstream file imports") applies to **files lifted from a specific upstream commit** (canonical upstream path + SHA + drift monitoring). It does NOT cleanly fit two adjacent cases that produce files via CLI invocation rather than direct upstream-path import. Split into 2 sub-categories:
 
 ## Category A — Pure scaffolding (one-shot project init)
 
