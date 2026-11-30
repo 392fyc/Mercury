@@ -102,9 +102,9 @@ repositories, tools and machines.
 ## Cross-lane work
 
 - Make claimed work visible: label issues and pull requests with the lane, and
-  name each branch for its purpose with the lane and the agent as suffixes:
-  `<type>/<purpose>[-<lane>]-<agent>`, for example
-  `feature/talent-proposal-48c-gameplay-design-claude`, where the lane is
+  name each branch for its purpose with the lane and, optionally, the agent as
+  suffixes: `<type>/<purpose>[-<lane>][-<agent>]`, for example
+  `feature/talent-proposal-48c-gameplay-design`, where the lane is
   its id or the short name the project defines for it. The purpose comes
   first so a person can tell what the branch is for; never put the agent or
   the lane in front (`claude/...`, `codex/...`, `lane/...`). `type` is a short

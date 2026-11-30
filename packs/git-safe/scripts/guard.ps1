@@ -120,18 +120,25 @@ if (-not [System.IO.Path]::IsPathRooted($reviewFlag)) {
 }
 # The project's integration branch is protected too, whatever its name (#723).
 $protectedBranches = @(@("develop", "main", "master") + @(Get-IntegrationBranch) | Select-Object -Unique)
-# Accept purpose-named task branches: <type>/<purpose>[-<lane>]-<agent> (Issue #703).
-# The purpose comes first so people can read what the branch is for; the lane and the
-# agent are suffixes only. Prefixes such as codex/, claude/ and lane/ are rejected, and
-# mercury/ stays reserved for the update bot. The purpose has no length limit.
-#   - feature/TASK-703-claude
-#   - fix/guard-premerge-guard-codex      (lane "guard")
+# So is the remote's default branch, when the clone records one: a default branch such as build/release would
+# otherwise pass as a task branch now that the agent suffix is optional (#832). Keep --quiet: without it a clone
+# that records no origin/HEAD writes to stderr, which stops the script under $ErrorActionPreference = Stop.
+$remoteHead = Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+if ($LASTEXITCODE -eq 0 -and "$remoteHead".Trim() -match '^origin/(.+)$') {
+  $protectedBranches = @($protectedBranches + $Matches[1] | Select-Object -Unique)
+}
+# Accept purpose-named task branches: <type>/<purpose> (Issue #703; agent suffix optional since #832).
+# The purpose comes first so people can read what the branch is for; a lane or an agent may be named at the end of
+# the purpose but is not required. Prefixes such
+# as codex/, claude/ and lane/ are rejected, and mercury/ stays reserved for the update bot. The purpose has no
+# length limit and holds no further slash.
+#   - feature/TASK-703
+#   - fix/guard-premerge-guard-codex      (lane "guard", agent "codex": still valid)
 $branchTypes = "feature|feat|fix|hotfix|docs|chore|refactor|test|perf|ci|build"
-$branchAgents = "claude|codex|gemini"
-$featureTaskPattern = "^($branchTypes)/[A-Za-z0-9][A-Za-z0-9._-]*-($branchAgents)$"
+$featureTaskPattern = "^($branchTypes)/[A-Za-z0-9][A-Za-z0-9._-]*$"
 # Branches created before #703 keep their names and can still be committed to; do not create new ones.
 $legacyBranchPattern = "^(feature/TASK-[A-Za-z0-9._-]+|lane/[A-Za-z0-9._-]+/(init|[0-9]+(-[A-Za-z0-9._-]+)?))$"
-$branchFormHelp = "<type>/<purpose>[-<lane>]-<agent> with type in $($branchTypes.Replace('|', ', ')) and agent in $($branchAgents.Replace('|', ', ')), e.g. feature/TASK-703-claude"
+$branchFormHelp = "<type>/<purpose> with type in $($branchTypes.Replace('|', ', ')), e.g. feature/TASK-703 or fix/guard-premerge"
 
 function Get-CurrentBranch {
   $branchOutput = git -C $repoRoot rev-parse --abbrev-ref HEAD
@@ -197,7 +204,7 @@ function Clear-ReviewFlag {
 
 function Assert-ReviewFlag {
   if (-not (Test-Path -LiteralPath $reviewFlag)) {
-    throw "Missing review flag. Complete a code review, then run 'powershell -ExecutionPolicy Bypass -File $PSCommandPath mark-review'."
+    throw "Missing review flag. Inspect the staged diff and run the required checks, then run 'powershell -ExecutionPolicy Bypass -File $PSCommandPath mark-review'."
   }
 
   try {
@@ -213,7 +220,7 @@ function Assert-ReviewFlag {
 
   $currentTree = Get-StagedTreeHash
   if ($snapshot.stagedTree -ne $currentTree) {
-    throw "Staged content changed after review. Re-run mark-review before committing."
+    throw "Staged content changed after mark-review. Re-run mark-review before committing."
   }
 }
 

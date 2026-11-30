@@ -30,7 +30,9 @@ Resolve routine details from repository context. Report an ambiguity or changed
 branch, HEAD, or governing contract when it can materially change the result;
 pause dependent writes while the mismatch is resolved. Preserve concurrent work.
 Commit and publication actions require explicit inclusion in the assignment and
-completion of the repository's review and guarded Git requirements.
+completion of the review and guarded Git requirements that apply to each of
+them (see "Review and completion" for when the review is due); a passed
+review is not permission to publish.
 
 **Questions to the user.** Before putting a question or a decision to the user, look for the answer where
 the project keeps it: the rules, the decision record, the KB page for the
@@ -221,7 +223,10 @@ A workflow explicitly invoked by the user or required by an established task
 plan may specify additional reviewers.
 
 Independent reviewers inspect the exact candidate and gather fresh evidence;
-the implementer's self-assessment cannot substitute for their evaluation. Blind
+the implementer's self-assessment cannot substitute for their evaluation. A
+candidate may be committed locally before its review, but the review that
+precedes publication covers the complete base..head being published; content
+changed after it needs renewed review. Blind
 acceptance receives the objective, criteria, candidate, changed files, and
 verification evidence without implementation reasoning.
 

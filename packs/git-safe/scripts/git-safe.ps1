@@ -4,7 +4,11 @@ param(
   [ValidateSet("add", "commit", "push", "sync", "pull", "merge", "abort-sync", "fast-forward")]
   [string]$Action,
 
+  # The alias keeps the short form -m unambiguous now that -MessageFile also starts with -m.
+  [Alias("m")]
   [string]$Message,
+
+  [string]$MessageFile,
 
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Arguments
@@ -139,6 +143,12 @@ function Assert-PushTargets {
   $output = @(Invoke-Utf8Native "git" (@("-C", $repoRoot, "push", "--dry-run", "--porcelain") + $dryArgs + @("--no-verify")) -WithStderr)
   $dryExit = $LASTEXITCODE
   $protected = @(@("develop", "main", "master") + @(Get-IntegrationBranch) | Select-Object -Unique)
+  # The remote's default branch as the clone records it, as guard.ps1 protects it (#832). --quiet keeps a clone
+  # without origin/HEAD silent; stderr output would stop the script under $ErrorActionPreference = Stop.
+  $remoteHead = Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+  if ($LASTEXITCODE -eq 0 -and "$remoteHead".Trim() -match '^origin/(.+)$') {
+    $protected = @($protected + $Matches[1] | Select-Object -Unique)
+  }
   $updates = 0
   foreach ($line in $output) {
     $fields = "$line" -split "`t"
@@ -279,8 +289,46 @@ function Assert-CommitMessage {
   param([string]$CommitMessage)
 
   if ([string]::IsNullOrWhiteSpace($CommitMessage)) {
-    throw "Commit message is required. Use -Message `"type(TASK-id): summary`"."
+    throw "Commit message is required. Use -Message `"type(TASK-id): summary`" or -MessageFile <path>."
   }
+}
+
+function Read-CommitMessageFile {
+  # A multi-line message comes from a file, read as UTF-8 (a byte order mark is dropped). The caller passes it to the
+  # same check as -Message and to git through a UTF-8 copy in the Git directory, so the console code page never
+  # touches it.
+  param([string]$Path)
+
+  # A relative path is read from the work tree this script guards, like the paths given to add, not from the caller's
+  # current directory: a session in another checkout must not commit a same-named file from there.
+  # On Windows "C:msg.txt" and "\msg.txt" count as rooted yet still depend on the caller's current drive or directory,
+  # so they are refused: give a fully qualified path or one relative to the work tree.
+  $onWindows = $PSVersionTable.PSEdition -eq "Desktop" -or $IsWindows
+  if ($onWindows -and ($Path -match '^[A-Za-z]:(?![\\/])' -or $Path -match '^[\\/](?![\\/])')) {
+    throw "Commit message file path depends on the current drive: $Path. Give a full path or one relative to the work tree."
+  }
+  $full = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $repoRoot $Path }
+  if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+    throw "Commit message file not found: $Path (looked for $full; a relative path is taken from the work tree root)"
+  }
+  # Read the raw bytes, drop only a UTF-8 byte order mark, and decode strictly: bytes that are not valid UTF-8 (a file
+  # saved in a legacy ANSI code page, or UTF-16) are refused instead of being replaced with U+FFFD. ReadAllText is not
+  # used because it detects any byte order mark and then decodes with a lenient decoder of its own.
+  $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $full).Path)
+  $start = if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { 3 } else { 0 }
+  try {
+    $text = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes, $start, $bytes.Length - $start)
+  } catch [System.Text.DecoderFallbackException] {
+    throw "Commit message file is not valid UTF-8: $Path. Save it as UTF-8 and retry."
+  }
+  if ([string]::IsNullOrWhiteSpace($text)) {
+    throw "Commit message file is empty: $Path"
+  }
+  if ($text.Contains([char]0)) {
+    # UTF-16 without a byte order mark can decode as UTF-8 when its text is ASCII: every other byte is NUL.
+    throw "Commit message file is not valid UTF-8: $Path. Save it as UTF-8 and retry."
+  }
+  return $text
 }
 
 function Assert-HasStagedChanges {
@@ -463,6 +511,10 @@ function Build-PushCommandText {
   return ("git push " + ($PushArgs -join " ")).Trim()
 }
 
+if ($PSBoundParameters.ContainsKey("MessageFile") -and $Action -ne "commit") {
+  throw "-MessageFile is valid only with the commit action."
+}
+
 switch ($Action) {
   "add" {
     Invoke-Guard -GuardAction "pre-stage"
@@ -472,11 +524,42 @@ switch ($Action) {
     exit 0
   }
   "commit" {
+    $fromFile = $PSBoundParameters.ContainsKey("MessageFile")
+    if ($fromFile -eq $PSBoundParameters.ContainsKey("Message")) {
+      throw "Give exactly one of -Message and -MessageFile."
+    }
+    if ($fromFile) {
+      if ([string]::IsNullOrWhiteSpace($MessageFile)) {
+        throw "-MessageFile needs a path."
+      }
+      $Message = Read-CommitMessageFile -Path $MessageFile
+    }
     Assert-CommitMessage -CommitMessage $Message
     Invoke-Guard -GuardAction "pre-commit"
     Assert-HasStagedChanges
-    $gitArgs = @("-C", $repoRoot, "commit", "-m", $Message)
-    Invoke-Git -GitArgs $gitArgs
+    if ($fromFile) {
+      # A copy of its own per call (a new GUID name, created only if absent), so neither the input file nor a
+      # concurrent call's copy is ever overwritten or removed; only the copy this call created is deleted.
+      $messageCopy = Get-GitPath -Name ("mercury-commit-message-" + [guid]::NewGuid().ToString("N"))
+      $created = $false
+      try {
+        $stream = [System.IO.File]::Open($messageCopy, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+        $created = $true
+        try {
+          $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes($Message)
+          $stream.Write($bytes, 0, $bytes.Length)
+        } finally {
+          $stream.Dispose()
+        }
+        # The bytes are UTF-8, so the commit is recorded as UTF-8 whatever i18n.commitEncoding the repository sets;
+        # otherwise Git would label UTF-8 bytes with another encoding and readers would decode them wrongly.
+        Invoke-Git -GitArgs @("-C", $repoRoot, "-c", "i18n.commitEncoding=UTF-8", "commit", "-F", $messageCopy)
+      } finally {
+        if ($created) { Remove-Item -LiteralPath $messageCopy -ErrorAction SilentlyContinue }
+      }
+    } else {
+      Invoke-Git -GitArgs @("-C", $repoRoot, "-c", "i18n.commitEncoding=UTF-8", "commit", "-m", $Message)
+    }
     try {
       if (-not (Test-GitPath -Name "MERGE_HEAD")) {
         # The merge this script started, if any, is concluded: its record must not outlive it.

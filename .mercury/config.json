@@ -6,7 +6,8 @@
     "subagent-dev",
     "lanes",
     "dot-link",
-    "kb"
+    "kb",
+    "paseo"
   ],
   "params": {
     "integration_branch": "master"

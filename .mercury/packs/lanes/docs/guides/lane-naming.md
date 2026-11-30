@@ -28,7 +28,7 @@ shorter than two cross-referenced ones.
 | `<type>` | one of `feature`, `feat`, `fix`, `hotfix`, `docs`, `chore`, `refactor`, `test`, `perf`, `ci`, `build` | `feature` |
 | `<purpose>` | letters, digits, `.`, `_`, `-`; starts with a letter or digit; **no `/`**; no length limit | `621-guard-test` |
 | `-<lane>` | optional suffix: a registered lane short name (the `Short name` in `LANES.md`, else the lane name) | `-guard` |
-| `-<agent>` | `-claude` or `-codex`, always the last suffix. A branch an agent creates MUST carry it | `-codex` |
+| `-<agent>` | optional: `-claude` or `-codex`, always the last suffix when present (#832: one session may serve several agents) | `-codex` |
 
 Examples: `feature/621-guard-test-guard-codex` (lane `guard`, created by
 Codex) and `fix/TASK-12-claude` (no lane, created by Claude).
@@ -421,7 +421,7 @@ git refuses with "fatal: '<integration-branch>' is already used by worktree at .
 [git-worktree(1)](https://git-scm.com/docs/git-worktree) (a branch can only
 be checked out by one worktree at a time). The `-b chore/init-<short>-<agent>` form
 above sidesteps the collision by creating a new branch from `origin/<integration-branch>`. The
-lane's actual work branches (Rule 2.1 suffix format `<type>/<purpose>-<short>-<agent>`)
+lane's actual work branches (Rule 2.1 suffix format `<type>/<purpose>[-<short>][-<agent>]`)
 are created later inside the worktree; the `init` branch can be deleted
 once a real work branch exists. (The `init` name follows the same suffix rule so
 `lane-assertion.sh` accepts it; the old `lane/<short>/init` is no longer accepted.)

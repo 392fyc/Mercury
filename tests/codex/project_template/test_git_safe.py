@@ -140,7 +140,7 @@ class GitSafeAddTest(unittest.TestCase):
 
 @unittest.skipUnless(PWSH, "PowerShell is not available")
 class BranchNamingTest(unittest.TestCase):
-    """Branches are named for their purpose; agent and lane are suffixes only (#703)."""
+    """Branches are named for their purpose; lane and agent are optional suffixes, never prefixes (#703, #832)."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -159,7 +159,8 @@ class BranchNamingTest(unittest.TestCase):
         return r.returncode, r.stdout + r.stderr
 
     def test_purpose_named_branches_are_accepted(self):
-        for branch in ("feature/TASK-703-claude", "fix/guard-premerge-guard-codex", "docs/a-very-long-purpose-name-that-exceeds-forty-characters-codex"):
+        for branch in ("feature/TASK-703-claude", "fix/guard-premerge-guard-codex", "docs/a-very-long-purpose-name-that-exceeds-forty-characters-codex",
+                       "feature/new-work", "chore/paseo-trial-831"):
             code, out = self.add_on(branch)
             self.assertEqual(code, 0, f"{branch}: {out}")
 
@@ -168,11 +169,11 @@ class BranchNamingTest(unittest.TestCase):
             code, out = self.add_on(branch)
             self.assertEqual(code, 0, f"{branch}: {out}")
 
-    def test_agent_or_lane_prefixes_and_missing_agent_suffix_are_refused(self):
-        for branch in ("codex/fix-guard", "claude/talent-design", "mercury/update-0123456789ab", "feature/nested/path-claude", "FEATURE/TASK-703-CLAUDE", "feature/new-work"):
+    def test_agent_or_lane_prefixes_nested_paths_and_unknown_types_are_refused(self):
+        for branch in ("codex/fix-guard", "claude/talent-design", "mercury/update-0123456789ab", "feature/nested/path-claude", "FEATURE/TASK-703-CLAUDE", "work/new-thing"):
             code, out = self.add_on(branch)
             self.assertNotEqual(code, 0, branch)
-            self.assertIn("<type>/<purpose>[-<lane>]-<agent>", out, branch)
+            self.assertIn("<type>/<purpose>", out, branch)
 
 
 @unittest.skipUnless(PWSH, "PowerShell is not available")
@@ -1027,6 +1028,173 @@ class ForwarderTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("branch=feature/TASK-5-claude", out)
 
+    def test_message_file_reaches_the_pack_script(self):
+        # Only the pack script reads the file, so this message proves -MessageFile arrived as a named parameter.
+        code, out = run_ps(self.forwarders / "git-safe.ps1", "commit", "-MessageFile", "missing-message.txt", cwd=self.repo)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Commitmessagefilenotfound", bare(out))
+
+
+def bare(out):
+    """PowerShell colours and wraps an error to the console width (with a "| " gutter on Linux); keep the bare words."""
+    return re.sub(r"\x1b\[[0-9;]*m|[\s|]", "", out)
+
+
+@unittest.skipUnless(PWSH, "PowerShell is not available")
+class GitSafeMessageFileTest(unittest.TestCase):
+    """git-safe commit -MessageFile takes a multi-line message from a UTF-8 file, with the checks of -Message (#833)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.repo = self.root / "repo"
+        make_repo(self.repo)
+        git(self.repo, "checkout", "-q", "-b", "feature/TASK-6-codex")
+        self.scripts = self.repo / "scripts/codex"
+        self.scripts.mkdir(parents=True)
+        for name in ("git-safe.ps1", "guard.ps1"):
+            shutil.copyfile(SCRIPTS / name, self.scripts / name)
+        (self.repo / ".git/info/exclude").write_text("scripts/\n")
+        (self.repo / "plain.txt").write_text("x\n")
+        git(self.repo, "add", "plain.txt")
+
+    def run_ps(self, script, *args):
+        return run_ps(self.scripts / script, *args, cwd=self.repo)
+
+    def message_file(self, text, name="message.txt", bom=False):
+        path = self.root / name
+        path.write_bytes((b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8"))
+        return str(path)
+
+    def commits(self):
+        return git(self.repo, "rev-list", "--count", "HEAD").strip()
+
+    def test_a_multi_line_message_from_a_file_is_committed_word_for_word(self):
+        text = "chore(TASK-6): 多行提交说明\n\nThe body says why.\n- a list line\n\nRefs #833\n"
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        # Written with a UTF-8 BOM, as Windows editors often do: the BOM must not reach the commit message.
+        code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", self.message_file(text, bom=True))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(git(self.repo, "cat-file", "commit", "HEAD").split("\n\n", 1)[1], text)
+        self.assertIn("plain.txt", git(self.repo, "show", "--name-only", "--format=", "HEAD"))
+        self.assertEqual(list((self.repo / ".git").glob("mercury-commit-message*")), [])  # the UTF-8 copy is removed
+
+    def test_a_relative_path_is_read_from_the_guarded_work_tree_not_the_callers_directory(self):
+        # A long-lived session calls the task worktree's script from the main checkout: a relative path must name the
+        # file in the guarded work tree, never a same-named file in the caller's directory.
+        (self.repo / ".git/info/exclude").write_text("scripts/\n.tmp/\n")
+        (self.repo / ".tmp").mkdir()
+        (self.repo / ".tmp/msg.txt").write_text("chore(TASK-6): from the work tree\n", encoding="utf-8")
+        caller = self.root / "caller"
+        (caller / ".tmp").mkdir(parents=True)
+        (caller / ".tmp/msg.txt").write_text("chore(TASK-6): from the caller\n", encoding="utf-8")
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        code, out = run_ps(self.scripts / "git-safe.ps1", "commit", "-MessageFile", ".tmp/msg.txt", cwd=caller)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(git(self.repo, "log", "-1", "--format=%s").strip(), "chore(TASK-6): from the work tree")
+
+    @unittest.skipUnless(sys.platform == "win32", "drive-relative paths exist only on Windows")
+    def test_a_drive_relative_path_is_refused(self):
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        for path in ("C:msg.txt", "\\msg.txt"):
+            with self.subTest(path=path):
+                code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", path)
+                self.assertNotEqual(code, 0)
+                self.assertIn("depends on the current drive", out)
+        self.assertEqual(self.commits(), "1")
+
+    def test_the_remotes_default_branch_is_protected_even_when_it_looks_like_a_task_branch(self):
+        # A downstream whose default branch is build/release and whose integration branch is another one (#832).
+        git(self.repo, "update-ref", "refs/remotes/origin/build/release", "HEAD")
+        git(self.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/build/release")
+        git(self.repo, "checkout", "-q", "-b", "build/release")
+        self.run_ps("guard.ps1", "mark-review")
+        code, out = self.run_ps("git-safe.ps1", "commit", "-Message", "build(TASK-6): direct write")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Protected branch 'build/release'", out)
+        self.assertEqual(self.commits(), "1")
+
+    def test_an_input_file_in_the_git_directory_is_never_removed(self):
+        # The old fixed name of the copy: the input must survive, and the copy must not overwrite it.
+        text = "chore(TASK-6): message kept in the Git directory\n"
+        source = self.repo / ".git/mercury-commit-message"
+        source.write_bytes(text.encode("utf-8"))
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", str(source))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(source.read_bytes(), text.encode("utf-8"))
+        self.assertEqual(git(self.repo, "cat-file", "commit", "HEAD").split("\n\n", 1)[1], text)
+        self.assertEqual(list((self.repo / ".git").glob("mercury-commit-message-*")), [])
+
+    def test_message_and_message_file_together_or_neither_are_refused(self):
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        for args in (("-Message", "chore(TASK-6): one", "-MessageFile", self.message_file("chore(TASK-6): two\n")), ()):
+            with self.subTest(args=args):
+                code, out = self.run_ps("git-safe.ps1", "commit", *args)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("exactlyoneof-Messageand-MessageFile", bare(out))
+        self.assertEqual(self.commits(), "1")
+
+    def test_a_missing_or_empty_file_is_refused(self):
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        cases = ((str(self.root / "missing.txt"), "Commitmessagefilenotfound"),
+                 (self.message_file("", "empty.txt"), "Commitmessagefileisempty"),
+                 (self.message_file(" \n\t\n", "blank.txt"), "Commitmessagefileisempty"))
+        for path, expected in cases:
+            with self.subTest(path=path):
+                code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", path)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn(expected, bare(out))
+        self.assertEqual(self.commits(), "1")
+
+    def test_the_short_form_m_still_means_message(self):
+        # -MessageFile also starts with -m; the alias keeps "-m" bound to -Message instead of an ambiguity error.
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        code, out = self.run_ps("git-safe.ps1", "commit", "-m", "chore(TASK-6): short form")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.commits(), "2")
+
+    def test_the_commit_is_recorded_as_utf8_whatever_the_repository_encoding(self):
+        # A repository set to another commit encoding must not get UTF-8 bytes labelled as that encoding.
+        git(self.repo, "config", "i18n.commitEncoding", "GBK")
+        text = "chore(TASK-6): 中文说明\n"
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", self.message_file(text))
+        self.assertEqual(code, 0, out)
+        header, body = git(self.repo, "cat-file", "commit", "HEAD").split("\n\n", 1)
+        self.assertNotIn("\nencoding ", "\n" + header)
+        self.assertEqual(body, text)
+
+    def test_a_file_that_is_not_utf8_is_refused(self):
+        # Not valid UTF-8, so none of these may be committed with U+FFFD: a GBK file, the same bytes after a UTF-8
+        # byte order mark (a reader that honours the mark must not fall back to lenient decoding), and UTF-16.
+        text = "chore(TASK-6): 中文说明\n"
+        cases = (("gbk.txt", text.encode("gbk")),
+                 ("bom-gbk.txt", b"\xef\xbb\xbf" + text.encode("gbk")),
+                 ("utf16.txt", text.encode("utf-16")),
+                 ("utf16le-ascii.txt", "chore(TASK-6): ascii only\n".encode("utf-16-le")))
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        for name, data in cases:
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_bytes(data)
+                code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", str(path))
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("CommitmessagefileisnotvalidUTF-8", bare(out))
+        self.assertEqual(self.commits(), "1")
+
+    def test_other_actions_refuse_a_message_file(self):
+        (self.repo / "other.txt").write_text("y\n")
+        path = self.message_file("chore(TASK-6): x\n")
+        for args in (("add", "other.txt"), ("push", "origin", "feature/TASK-6-codex"), ("sync",), ("abort-sync",)):
+            with self.subTest(args=args):
+                code, out = self.run_ps("git-safe.ps1", *args, "-MessageFile", path)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("-MessageFileisvalidonlywiththecommitaction", bare(out))
+        self.assertNotIn("other.txt", git(self.repo, "diff", "--cached", "--name-only"))
+        self.assertEqual(self.commits(), "1")
+
 @unittest.skipUnless(PWSH, "PowerShell is not available")
 class ProtectionTest(unittest.TestCase):
     """A custom integration branch is protected, and inherited Git variables are refused (#723)."""
@@ -1224,6 +1392,15 @@ class PushTargetTest(unittest.TestCase):
         self.assertEqual(self.remote_ref("master"), self.master)
         self.assertEqual(self.remote_ref(self.BRANCH), git(self.repo, "rev-parse", "HEAD").strip())
 
+    def test_a_configured_push_mapping_cannot_reach_the_remotes_default_branch(self):
+        # The default branch looks like a task branch (build/release), so only the protected list stops it (#832).
+        git(self.repo, "config", "remote.origin.push", f"refs/heads/{self.BRANCH}:refs/heads/build/release")
+        git(self.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/build/release")
+        code, out = self.push("origin", self.BRANCH)
+        self.assertEqual(code, 1, out)
+        self.assertIn("protected branch", out)
+        self.assertIsNone(self.remote_ref("build/release"))
+
     def test_arguments_that_could_turn_the_dry_run_into_a_real_push_are_refused(self):
         git(self.repo, "config", "remote.origin.push", f"refs/heads/{self.BRANCH}:refs/heads/master")
         for args in (("--no-dry-run", "origin", self.BRANCH), ("--no-dry", "origin", self.BRANCH),
@@ -1294,6 +1471,7 @@ class PushTargetTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("Git said:", out)
         self.assertEqual(self.remote_ref(self.BRANCH), theirs)
+
 
 
 if __name__ == "__main__":

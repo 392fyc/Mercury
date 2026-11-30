@@ -5,7 +5,11 @@ param(
   [ValidateSet("add", "commit", "push", "sync", "pull", "merge", "abort-sync", "fast-forward")]
   [string]$Action,
 
+  # The alias keeps the short form -m unambiguous now that -MessageFile also starts with -m.
+  [Alias("m")]
   [string]$Message,
+
+  [string]$MessageFile,
 
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Arguments

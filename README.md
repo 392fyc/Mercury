@@ -19,7 +19,7 @@ The earlier README described a Tauri/Vue desktop application with a Node.js orch
 - **Not** a closed system — every skill, hook, agent, and adapter is designed to be lifted out and used in another repo
 - **Not** "weak-model" software — features are designed for upward compatibility with stronger models, never around current limitations
 
-Mercury no longer builds its own GUI: the GUI is provided by Agent Orchestrator (#645). The earlier self-built GUI can be recovered from Git history.
+Mercury no longer builds its own GUI: sessions, parallel agents and the GUI come from Paseo, Mercury's one orchestration upstream ([decision](docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md), #831). The earlier self-built GUI can be recovered from Git history.
 
 ## Current status (snapshot — 2026-06)
 
@@ -33,9 +33,9 @@ Mercury was built phase by phase against the former roadmap, deleted from `docs/
 | **Phase 3** | Memory layer — mem0 + Qdrant cross-session/cross-project memory (user-level) | ✅ Complete |
 | **Phase 4** | Session continuity — `claude-handoff` session-chain, worktree-per-task, compact-prevention, stall detection | ✅ Complete |
 | ~~**Phase 5**~~ | ~~Notify hub — Telegram channel~~ — **abandoned & removed** ([#512](https://github.com/392fyc/Mercury/issues/512)): the Telegram/Channels approach is gated by Anthropic's server-side `tengu_harbor` rollout flag (unavailable on personal accounts), so the subsystem was stripped | ❌ Removed |
-| **Phase 6** | GUI — provided by Agent Orchestrator; Mercury builds no GUI of its own (#645) | ⚪ Not planned |
+| **Phase 6** | GUI — provided by Paseo; Mercury builds no GUI of its own (#645, #831) | ⚪ Not planned |
 
-Phase 6 was never in the committed roadmap. The GUI is provided by Agent Orchestrator, and Mercury no longer builds its own GUI (#645); the earlier `mercury-gui/` MVP is available through Git history.
+Phase 6 was never in the committed roadmap. The GUI is provided by Paseo, and Mercury no longer builds its own GUI (#645, #831); the earlier `mercury-gui/` MVP is available through Git history.
 
 Recent additions on top of the core phases:
 
@@ -74,7 +74,7 @@ Configuration lives at the repo root:
 
 ### Prerequisites
 
-- [Claude Code CLI](https://claude.com/claude-code) (primary runtime)
+- [Claude Code CLI](https://claude.com/claude-code)
 - [`gh`](https://cli.github.com/) — GitHub CLI for the PR flow
 - `git` (worktree support recommended)
 - Optional, per-agent:
@@ -128,9 +128,9 @@ Mercury runs multiple **lanes** in parallel — independent work streams that do
 
 ## Multi-agent runtimes
 
-Mercury is primarily a Claude Code harness, but the same policies are mirrored for other agent CLIs so a task can be handed across runtimes without losing its guardrails.
+Claude Code, Codex and Pi run side by side under Paseo, and none is the primary host. They read the same project rules, but what each host enforces differs; the verified protections per host are in the [decision record](docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md).
 
-- **Claude Code** — primary runtime; reads `CLAUDE.md` (which imports `AGENTS.md`), auto-discovers `.claude/{agents,skills}`, and applies the permission rules in `.claude/settings.json`
+- **Claude Code** — reads `CLAUDE.md` (which imports `AGENTS.md`), auto-discovers `.claude/{agents,skills}`, and applies the permission rules in `.claude/settings.json`
 - **Codex CLI** — reads `AGENTS.md` and the native `.codex/` project layer. Mercury has retired project-level Codex hook registrations; `.codex/rules/` is the verified command-enforcement layer, `scripts/codex/*.ps1` provides guarded operations, and instructions cover hosted tools that command-prefix rules cannot reach
 
 ## Ecosystem

@@ -1,6 +1,6 @@
 # Mercury 架构
 
-Mercury 是一套轻量的多代理协作 harness：它配置 Claude Code 与 Codex 两种运行时，而不是自带桌面应用或编排服务。早期的 Tauri/Vue 桌面应用、Node.js orchestrator 与 `packages/` 工作区已在 #666 删除，可通过 Git 历史追溯。
+Mercury 是一套轻量的多代理协作 harness：它配置 Claude Code、Codex、Pi 等编码代理宿主（不设主宿主，各宿主已验证的防护不同），会话、并行代理和工作区交给编排上游 Paseo（[决策](../03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md)），而不是自带桌面应用或编排服务。早期的 Tauri/Vue 桌面应用、Node.js orchestrator 与 `packages/` 工作区已在 #666 删除，可通过 Git 历史追溯。
 
 ## 现行组成
 
@@ -11,6 +11,7 @@ Mercury 是一套轻量的多代理协作 harness：它配置 Claude Code 与 Co
 .mercury/       文档、状态清单，以及装载结果：config.json（选用的 pack）、packs/（pack 的装载副本）、lock.json
 packs/          可装载内容（技能、脚本、指南）的源；pack.json 声明技能，build/ 放生成器
 mercury.json    总控：哪些 pack 存在、哪些启用（core 必选）
+paseo.json      Paseo 的项目配置：分支名、提交说明和 PR 文本的生成指引（不用 Paseo 建 worktree）
 sources/        外部项目原样（pinned git submodule）
 tools/          mercury.py：check / apply --target 装载 pack；harness_monitor/：本机 harness 报告（M4）
 scripts/        Mercury 专用维护脚本与 Codex 受控 Git 脚本

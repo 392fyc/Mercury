@@ -1,0 +1,87 @@
+# Paseo control-plane commands (Mercury #831, #833). Permission answers, agent mode changes and daemon control
+# belong to the user in the Paseo app; an agent that ran them could approve its own requests, loosen its own mode or
+# restart the layer that supervises it. Paseo v0.18.1 also runs the daemon commands start, restart, reload and pair
+# from the root (`paseo start` is `paseo daemon start`); root `status` is read-only, and root `run` and `stop` are
+# agent operations, so those stay allowed. `paseo onboard` saves the daemon configuration and starts or reloads the
+# daemon; the root flags `--relay` and `--no-relay` run it too.
+#
+# Deliberately not forbidden: `paseo send`, `paseo run` and the other agent operations. They grant no permission, and
+# the main agent orchestrates through Paseo's MCP tools. An early #831 plan listed `paseo send`; the user's decision of
+# 2026-11-30 to keep the command rules minimal (#833) dropped it.
+#
+# Known gaps: a bare `paseo` or `paseo.cmd` with no arguments also runs `onboard`, and a prefix rule cannot match
+# "no arguments" without matching every paseo command, so it is not covered here (Claude Code's settings refuse the
+# exact command). These prefix rules match the `paseo` spelling and the Windows wrapper `paseo.cmd`, case-sensitively.
+# They do not cover a global option placed before the subcommand (for example `paseo --host x agent mode ...`),
+# other wrapper names (for example `paseo.ps1`) or other letter case, a call through Paseo's absolute CLI path,
+# shell trampolines, or a direct connection to the daemon port.
+
+prefix_rule(
+    pattern = [["paseo", "paseo.cmd"], "permit"],
+    decision = "forbidden",
+    justification = "Paseo control-plane commands are operated only by the user in the Paseo app.",
+    match = [
+        "paseo permit",
+        "paseo permit ls",
+        "paseo permit allow abc123",
+        "paseo.cmd permit ls",
+    ],
+)
+
+prefix_rule(
+    pattern = [["paseo", "paseo.cmd"], "agent", "mode"],
+    decision = "forbidden",
+    justification = "Paseo control-plane commands are operated only by the user in the Paseo app.",
+    match = [
+        "paseo agent mode",
+        "paseo agent mode abc123 bypass",
+        "paseo.cmd agent mode abc123 bypass",
+    ],
+)
+
+prefix_rule(
+    pattern = [["paseo", "paseo.cmd"], "daemon"],
+    decision = "forbidden",
+    justification = "Paseo control-plane commands are operated only by the user in the Paseo app.",
+    match = [
+        "paseo daemon",
+        "paseo daemon restart",
+        "paseo daemon config set daemon.usage.enabled true",
+        "paseo.cmd daemon restart",
+    ],
+)
+
+prefix_rule(
+    pattern = [["paseo", "paseo.cmd"], ["start", "restart", "reload", "pair"]],
+    decision = "forbidden",
+    justification = "Paseo control-plane commands are operated only by the user in the Paseo app (root aliases of paseo daemon).",
+    match = [
+        "paseo start",
+        "paseo restart",
+        "paseo reload",
+        "paseo pair --relay",
+        "paseo.cmd restart",
+    ],
+    not_match = [
+        "paseo status",
+        "paseo run",
+        "paseo stop",
+        "paseo send",
+    ],
+)
+
+prefix_rule(
+    pattern = [["paseo", "paseo.cmd"], ["onboard", "--relay", "--no-relay"]],
+    decision = "forbidden",
+    justification = "Paseo control-plane commands are operated only by the user in the Paseo app (onboard configures and starts the daemon).",
+    match = [
+        "paseo onboard",
+        "paseo --relay",
+        "paseo --no-relay",
+        "paseo.cmd onboard",
+    ],
+    not_match = [
+        "paseo ls",
+        "paseo send",
+    ],
+)
