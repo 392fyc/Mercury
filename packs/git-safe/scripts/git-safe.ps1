@@ -4,6 +4,8 @@ param(
   [ValidateSet("add", "commit", "push", "sync", "pull", "merge", "abort-sync", "fast-forward")]
   [string]$Action,
 
+  # The alias keeps the short form -m unambiguous now that -MessageFile also starts with -m.
+  [Alias("m")]
   [string]$Message,
 
   [string]$MessageFile,
@@ -307,6 +309,10 @@ function Read-CommitMessageFile {
   }
   if ([string]::IsNullOrWhiteSpace($text)) {
     throw "Commit message file is empty: $Path"
+  }
+  if ($text.Contains([char]0)) {
+    # UTF-16 without a byte order mark can decode as UTF-8 when its text is ASCII: every other byte is NUL.
+    throw "Commit message file is not valid UTF-8: $Path. Save it as UTF-8 and retry."
   }
   return $text
 }

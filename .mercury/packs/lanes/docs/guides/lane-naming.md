@@ -421,7 +421,7 @@ git refuses with "fatal: '<integration-branch>' is already used by worktree at .
 [git-worktree(1)](https://git-scm.com/docs/git-worktree) (a branch can only
 be checked out by one worktree at a time). The `-b chore/init-<short>-<agent>` form
 above sidesteps the collision by creating a new branch from `origin/<integration-branch>`. The
-lane's actual work branches (Rule 2.1 suffix format `<type>/<purpose>-<short>-<agent>`)
+lane's actual work branches (Rule 2.1 suffix format `<type>/<purpose>[-<short>][-<agent>]`)
 are created later inside the worktree; the `init` branch can be deleted
 once a real work branch exists. (The `init` name follows the same suffix rule so
 `lane-assertion.sh` accepts it; the old `lane/<short>/init` is no longer accepted.)

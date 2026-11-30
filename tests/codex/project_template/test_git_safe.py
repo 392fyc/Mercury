@@ -1113,6 +1113,13 @@ class GitSafeMessageFileTest(unittest.TestCase):
                 self.assertIn(expected, bare(out))
         self.assertEqual(self.commits(), "1")
 
+    def test_the_short_form_m_still_means_message(self):
+        # -MessageFile also starts with -m; the alias keeps "-m" bound to -Message instead of an ambiguity error.
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        code, out = self.run_ps("git-safe.ps1", "commit", "-m", "chore(TASK-6): short form")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.commits(), "2")
+
     def test_the_commit_is_recorded_as_utf8_whatever_the_repository_encoding(self):
         # A repository set to another commit encoding must not get UTF-8 bytes labelled as that encoding.
         git(self.repo, "config", "i18n.commitEncoding", "GBK")
@@ -1130,7 +1137,8 @@ class GitSafeMessageFileTest(unittest.TestCase):
         text = "chore(TASK-6): 中文说明\n"
         cases = (("gbk.txt", text.encode("gbk")),
                  ("bom-gbk.txt", b"\xef\xbb\xbf" + text.encode("gbk")),
-                 ("utf16.txt", text.encode("utf-16")))
+                 ("utf16.txt", text.encode("utf-16")),
+                 ("utf16le-ascii.txt", "chore(TASK-6): ascii only\n".encode("utf-16-le")))
         self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
         for name, data in cases:
             with self.subTest(name=name):

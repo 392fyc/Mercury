@@ -197,7 +197,7 @@ function Clear-ReviewFlag {
 
 function Assert-ReviewFlag {
   if (-not (Test-Path -LiteralPath $reviewFlag)) {
-    throw "Missing review flag. Complete a code review, then run 'powershell -ExecutionPolicy Bypass -File $PSCommandPath mark-review'."
+    throw "Missing review flag. Inspect the staged diff and run the required checks, then run 'powershell -ExecutionPolicy Bypass -File $PSCommandPath mark-review'."
   }
 
   try {
@@ -213,7 +213,7 @@ function Assert-ReviewFlag {
 
   $currentTree = Get-StagedTreeHash
   if ($snapshot.stagedTree -ne $currentTree) {
-    throw "Staged content changed after review. Re-run mark-review before committing."
+    throw "Staged content changed after mark-review. Re-run mark-review before committing."
   }
 }
 
