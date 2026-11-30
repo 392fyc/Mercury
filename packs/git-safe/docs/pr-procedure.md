@@ -29,7 +29,9 @@ remove these.
      the complete output of both fingerprints as `fingerprint_before` and `fingerprint_after`; `pre-merge` refuses
      the receipt when they differ, are cut short, do not name the receipt's head, or show staged or unstaged
      changes or untracked files, and refuses `paseo-agent` in a project that does not select the `paseo` pack.
-     Otherwise `reviewer=native-subagent`.
+     Otherwise `reviewer=native-subagent`. Files Git ignores are outside the fingerprint, for native reviews as well:
+     remove a local ignored file that can change a check's result (for example a `conftest.py`) before the final
+     review.
 2. **CI.** Every check on the head has succeeded. Missing, skipped, failed or unfinished checks are not success.
 3. **Argus on the final head.** When steps 1 and 2 hold, comment `@argus-review review` once. Wait for Argus's review
    of that head with a deadline (15 minutes); if it does not arrive, or Argus reports that its budget is used up,

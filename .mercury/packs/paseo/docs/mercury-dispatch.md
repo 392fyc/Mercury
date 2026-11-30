@@ -189,5 +189,7 @@ reviewer's final report, is the same both times (user decision of 2026-11-30, Me
 `fingerprint_before` and `fingerprint_after` (the PR procedure lists the other fields); `pre-merge` refuses the
 receipt when they differ, are cut short, do not name its head, or show staged or unstaged changes or untracked
 files (for the merge gate the candidate is the committed head alone, in a worktree without untracked files), and
-in a project that does not select this pack. A review created any other way, or with differing fingerprints,
-needs a new review of the exact head before merging. Record each review under what it was.
+in a project that does not select this pack. Files Git ignores are outside the fingerprint: remove a local ignored
+file that can change a check's result (for example a `conftest.py`) before the final review. A review created any
+other way, or with differing fingerprints, needs a new review of the exact head before merging. Record each review
+under what it was.

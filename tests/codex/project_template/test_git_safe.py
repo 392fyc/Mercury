@@ -1410,6 +1410,7 @@ class PushTargetTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "third")
         code, out = self.push()
         self.assertEqual(code, 1, out)
+        self.assertIn("heads/" + self.BRANCH, out)
         self.assertEqual(self.remote_ref(self.BRANCH), pushed)
         git(self.repo, "tag", "-d", self.BRANCH)
         # A remote that pushes to several addresses needs explicit arguments.
