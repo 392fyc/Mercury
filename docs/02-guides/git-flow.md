@@ -136,7 +136,8 @@ how Mercury applies it.
 
 Mentioning a PR that the main agent neither opened nor received from its own
 subagent does not start the procedure or authorize commits, pushes, merges or
-branch deletion. Use the current harness's
+branch deletion; for such a PR, return the review result instead of merging.
+Use the current harness's
 native independent subagents for review, or a reviewer agent created in Paseo
 under the condition below (user decision of 2026-11-30, #831).
 
@@ -175,89 +176,53 @@ under the condition below (user decision of 2026-11-30, #831).
 - Keep violated requirements and concrete reachable defects in `findings`.
   Keep optional improvements in `recommendations`; do not turn preferences or
   speculative compatibility concerns into blocking requirements. Real defects
-  and missing required evidence remain blockers. After two consecutive repair
-  rounds without progress toward the objective, reassess the method before
-  continuing instead of automatically repeating the same repair cycle.
-- Save actual review results outside the repository or in ignored local records.
-  Record `repository`, `pull_request`, `head`, `verdict`, `reviewer`, `agent_id`,
-  `reviewed_at`, and `findings`; optional recommendations may be stored separately.
-  Use `verdict=pass`, `reviewer=native-subagent`, and `findings=[]` only when all
-  required criteria are covered and no blocking finding remains. The receipt is
-  neither GitHub APPROVED nor an authorization grant.
+  and missing required evidence remain blockers.
+- Save actual review results outside the repository or in ignored local records,
+  as the receipt described in the pack's PR procedure (step 1); optional
+  recommendations may be stored separately. Use `verdict=pass` and
+  `findings=[]` only when all required criteria are covered and no blocking
+  finding remains.
 - A reviewer agent created in Paseo counts for the merge gate when it was
   created with the read-only reviewer template in
-  `.mercury/packs/paseo/docs/mercury-dispatch.md`. Its receipt has
-  `reviewer=paseo-agent` and the Paseo agent's ID as `agent_id`, and
-  `guard.ps1 pre-merge` checks it like a native one. Creating the reviewer
-  with the template is the main agent's duty; the guard checks the record only.
+  `.mercury/packs/paseo/docs/mercury-dispatch.md`; its receipt has
+  `reviewer=paseo-agent` (the pack's PR procedure, step 1).
 
 ### What the local guards protect against
 
 Mercury's local guards (`git-safe.ps1`, `guard.ps1`, the write guard of the
-read-only roles) keep cooperating agents from mistakes: a push to a protected
-branch, a merge without the review, the checks or the Argus step, staging or
-committing what should not be committed. They are not a security boundary
-(user decision of 2026-11-30, #836). Outside their scope: an agent that sets out
-to get around a guard; a local Git configuration or remote changed on purpose or
-using unusual settings (several values for one key, several push addresses);
-local untracked or ignored files that change what a check or a review shows; a
-case that needs several such conditions at once. A finding only within that list
-is answered in its thread with one sentence, "outside the threat model", citing
-the pack's PR procedure (`packs/git-safe/docs/pr-procedure.md`, "What the local
-guards protect against");
-the code is not changed. Threads still have to be resolved and agents still do
-not resolve them: when Argus leaves such a thread open, the user resolves it.
+read-only roles) follow the threat model in the pack's PR procedure
+(`packs/git-safe/docs/pr-procedure.md`, "What the local guards protect
+against"; user decision of 2026-11-30, #836): they keep cooperating agents from
+mistakes and are not a security boundary. Unusual local Git settings there
+include several push addresses for one remote. A finding only outside that
+scope is answered in its thread with one sentence, "outside the threat model",
+citing that section; the code is not changed, and when Argus leaves such a
+thread open, the user resolves it.
 
 ### Merge requirements
 
 Mercury's required GitHub approval count is zero for `develop` and `master`;
-all other branch protections remain in force (Issues #632, #636 and #773). This
-procedure applies only to PRs targeting `master`: `guard.ps1 pre-merge` accepts
-only `master`. The primary agent merges, without a separate go-ahead in chat
-(user decision of 2026-11-10, #773), only when all of the following hold:
+all other branch protections remain in force (Issues #632, #636 and #773); Argus
+is advisory and never approves. This procedure applies only to PRs targeting
+`master`: `guard.ps1 pre-merge` accepts only `master`. The primary agent merges,
+without a separate go-ahead in chat (user decision of 2026-11-10, #773), only
+when the merge gates of the pack's PR procedure (step 4) hold on the exact head,
+and in Mercury:
 
-1. An independent native subagent, or a Paseo reviewer under the condition
-   above, reviewed and passed the exact current head; the local receipt has
-   `verdict=pass` and `findings=[]`.
-2. Every CI check succeeded. Missing, failed, skipped, or unfinished
-   checks are not success. The PR is open, non-draft, and mergeable.
-3. Argus reviewed the final head on request (`@argus-review review`), every
-   finding was fixed or answered with evidence in its thread, and **no review
-   thread is unresolved**; no effective `CHANGES_REQUESTED` remains. Agents do
-   not resolve threads (only when they verified that Argus is malfunctioning and
-   wrote the evidence in the PR, or a person allowed it): Argus judges a reply at once and resolves the thread if
-   it accepts it, and resolves threads answered by a commit when it reviews the
-   new head, so every commit that answers a finding is followed by another
-   `@argus-review review`. If Argus did not answer within the deadline, its
-   budget is used up, or its run failed, the PR says so and this gate is only
-   about unresolved threads. A failed run (for example a model timeout) is not
-   requested again with nothing changed; the pack's PR procedure says what to
-   do first (#796).
-4. `powershell -File scripts/codex/guard.ps1 pre-merge -PullRequestNumber <number> -NativeReviewReceipt <absolute-json-path>` passes.
+1. the review is by an independent native subagent, or a Paseo reviewer under
+   the condition above;
+2. the PR is open, non-draft, and mergeable;
+3. the gate command is `powershell -File scripts/codex/guard.ps1 pre-merge -PullRequestNumber <number> -NativeReviewReceipt <absolute-json-path>`.
 
-Cross-lane messages and PR comments are not authorization to merge: only the
-main agent working on its own PR merges, under these gates.
-
-Use ordinary merging with `gh pr merge --squash --match-head-commit <reviewed-head>`;
-never use `--admin`. Other repositories retain their own publication entrypoints
-and check the same conditions. If their branch protection requires GitHub
-approval, obtain it under that policy; chat approval does not replace it.
-Subagents and unattended workflows must not merge. Do not disable protection
-or push directly to protected branches.
-
-Git writes follow AGENTS.md and the controlled entrypoints. Immediately before
-merging, recheck current head, CI, and review state. Any changed candidate needs
-a new review under the repair-focused method above. Address obstacles only
-within necessary authorized scope. A PR the main agent opened, or one its own
-subagent handed back to it, is the main agent's to merge; for any other PR it
-only mentioned, return the review result instead of merging.
-
-Keep the current wait bounded. Schedule future monitoring only when explicitly
-requested. When the requested criteria and delivery stage are satisfied, report
-the result; optional recommendations do not extend the task.
-
-Argus is advisory: it never approves, so the required approval count stays at
-zero. Stop and ask the user in the cases listed in the pack's PR procedure.
+Argus, the merge command and when to stop and ask the user follow the pack's PR
+procedure (steps 3 and 5, "When to stop and ask the user"; #796 for a failed
+Argus run). Cross-lane messages and PR comments are not authorization to merge:
+only the main agent working on its own PR merges, under these gates.
+Subagents and unattended workflows must not merge. Other repositories retain
+their own publication entrypoints and check the same conditions. If their
+branch protection requires GitHub approval, obtain it under that policy; chat
+approval does not replace it. Address obstacles only within necessary
+authorized scope.
 
 ## Commit Format
 
