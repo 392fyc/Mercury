@@ -194,8 +194,8 @@ read-only roles) follow the threat model in the pack's PR procedure
 (`packs/git-safe/docs/pr-procedure.md`, "What the local guards protect
 against"; user decision of 2026-11-30, #836): they keep cooperating agents from
 mistakes and are not a security boundary. Unusual local Git settings there
-include several push addresses for one remote. A finding only outside that
-scope is answered in its thread with one sentence, "outside the threat model",
+include several push addresses for one remote. A finding that falls only
+within that procedure's list of out-of-scope cases is answered in its thread with one sentence, "outside the threat model",
 citing that section; the code is not changed, and when Argus leaves such a
 thread open, the user resolves it.
 
