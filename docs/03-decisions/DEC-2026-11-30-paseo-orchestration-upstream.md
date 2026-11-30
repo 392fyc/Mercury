@@ -28,7 +28,8 @@ Decided by the user on 2026-11-30 during the Paseo trial (#829, #831, #833, #836
    Git configuration or remotes changed on purpose or with unusual multi-value settings, local untracked or ignored
    files that change a check, and cases that need several such conditions at once are outside their scope. A review
    finding only within that scope is answered in its thread as outside the threat model, without code changes
-   ([pr-procedure.md](../../packs/git-safe/docs/pr-procedure.md#what-the-local-guards-protect-against)). Reason: on
+   ([git-flow.md](../02-guides/git-flow.md#what-the-local-guards-protect-against); general form in
+   `packs/git-safe/docs/pr-procedure.md`). Reason: on
    #836, three Argus rounds raised eight findings, all such rare cases, and fixing each added code in which the next
    round found more.
 

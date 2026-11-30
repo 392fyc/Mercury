@@ -203,7 +203,8 @@ using unusual settings (several values for one key, several push addresses);
 local untracked or ignored files that change what a check or a review shows; a
 case that needs several such conditions at once. A finding only within that list
 is answered in its thread with one sentence, "outside the threat model", citing
-the pack's [PR procedure](../../packs/git-safe/docs/pr-procedure.md#what-the-local-guards-protect-against);
+the pack's PR procedure (`packs/git-safe/docs/pr-procedure.md`, "What the local
+guards protect against");
 the code is not changed. Threads still have to be resolved and agents still do
 not resolve them: when Argus leaves such a thread open, the user resolves it.
 
