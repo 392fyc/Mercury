@@ -430,7 +430,7 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   `master`. Without the parameter the branch is `master`.
 - **Commit message.** `commit` takes exactly one of `-Message <text>` and `-MessageFile <path>`. The file form is
   for multi-line messages: a relative path is taken from the work tree root, like the paths given to `add`, not from
-  the caller's current directory; the file is read as UTF-8 (a byte order mark is dropped) and becomes the message through
+  the caller's current directory (on Windows a drive-relative path such as `C:msg.txt` is refused); the file is read as UTF-8 (a byte order mark is dropped) and becomes the message through
   `git commit -F`, with the same check and the same Git whitespace cleanup as `-Message`; a missing, empty or
   whitespace-only file is refused, as is a file that is not valid UTF-8 (for example one saved in a legacy code page) and
   `-MessageFile` on any other action.

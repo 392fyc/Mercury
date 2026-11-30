@@ -18,9 +18,11 @@ terminal, outside the host's shell rules), `create_workspace`, `archive_workspac
 `list_pending_permissions` only reads; whether it stays offered is the user's decision. Neither the tool list nor
 the command rules isolate the daemon: any agent with a shell on the same machine, with or without Paseo's MCP
 tools, can still connect to it directly. These measures only close the tool-call and command paths. Isolating the
-daemon is not delivered: it needs host-side measures outside this pack, verified in a real session. Until the user
-has them in place, enabling Paseo's MCP tools for agents is the user's decision, and only agents the user trusts
-not to connect to the daemon run in Paseo.
+daemon is not delivered: it needs host-side measures outside this pack, verified in a real session. Nor is it
+verified whether Paseo caps the permission mode of an agent created through its tools: leaving out mode changes
+does not stop an agent that can create agents from starting one in a looser mode. Until the user has tested both,
+enabling Paseo's MCP tools for agents is the user's decision, and only agents the user trusts not to connect to the
+daemon or create looser agents run in Paseo.
 
 ## Rules
 
@@ -31,9 +33,12 @@ not to connect to the daemon run in Paseo.
    `GIT_DIR`, `GIT_WORK_TREE`, `update-index`, `read-tree` and the like). The main agent stages the work during
    acceptance through the controlled Git entry and then runs every check on the real index. Reason: checks such as the
    installer's read the file list from the Git index, and a copied index hides what the real one holds.
-3. **Before deleting or renaming a CI job, read the branch protection's required checks.** Query them read-only (for
-   example `gh api repos/<owner>/<repo>/branches/<branch>/protection/required_status_checks`). If the job is on the
-   list, stop and report: only the user changes branch protection, and a missing required check blocks every merge.
+3. **Before deleting or renaming a CI job, read every required check in force on the target branch.** Query them
+   read-only: branch protection (`gh api repos/<owner>/<repo>/branches/<branch>/protection/required_status_checks`)
+   and the rulesets that apply, repository and organization ones included
+   (`gh api repos/<owner>/<repo>/rules/branches/<branch>`, its `required_status_checks` rules). If the job is on
+   either list, or a list cannot be read in full, stop and report: only the user changes branch protection and
+   rulesets, and a missing required check blocks every merge.
 4. **Fingerprint the worktree around read-only reviews.** First stage the whole candidate, new files included, so that
    the staged diff carries all of it. Then, before and after a reviewer runs, record the branch, the full `HEAD`
    commit, hashes of the full staged diff, the full unstaged diff and the submodules' changes, the untracked paths, and
@@ -68,6 +73,9 @@ not to connect to the daemon run in Paseo.
    in a submodule left the hash unchanged.) Untracked files inside a submodule appear in none of these, so the command
    stops with a nonzero exit when a submodule has untracked files: clean them, or stage what belongs to the
    candidate, and fingerprint again. Files marked `assume-unchanged` or `skip-worktree` in the index are not compared.
+   The fingerprint covers the changes Git sees, not the bytes on disk: Git normalizes line endings by `.gitattributes`
+   and `core.autocrlf`, so rewriting a `text eol=lf` script with CRLF endings can leave it unchanged. Where the exact
+   bytes of a file matter, hash that file directly as well (`sha256sum <file>`).
 5. **Create Codex reviewers on Windows in `auto-review` mode.** In the default mode even read-only `git` commands ask
    for approval, and an orchestrating agent cannot always approve them on the user's behalf, so the review stalls.
    Even so, a command that has to run outside the sandbox can still wait for the user's approval. When the

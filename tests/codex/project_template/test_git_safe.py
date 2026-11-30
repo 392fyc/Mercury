@@ -1094,6 +1094,27 @@ class GitSafeMessageFileTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(git(self.repo, "log", "-1", "--format=%s").strip(), "chore(TASK-6): from the work tree")
 
+    @unittest.skipUnless(sys.platform == "win32", "drive-relative paths exist only on Windows")
+    def test_a_drive_relative_path_is_refused(self):
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        for path in ("C:msg.txt", "\\msg.txt"):
+            with self.subTest(path=path):
+                code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", path)
+                self.assertNotEqual(code, 0)
+                self.assertIn("depends on the current drive", out)
+        self.assertEqual(self.commits(), "1")
+
+    def test_the_remotes_default_branch_is_protected_even_when_it_looks_like_a_task_branch(self):
+        # A downstream whose default branch is build/release and whose integration branch is another one (#832).
+        git(self.repo, "update-ref", "refs/remotes/origin/build/release", "HEAD")
+        git(self.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/build/release")
+        git(self.repo, "checkout", "-q", "-b", "build/release")
+        self.run_ps("guard.ps1", "mark-review")
+        code, out = self.run_ps("git-safe.ps1", "commit", "-Message", "build(TASK-6): direct write")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Protected branch 'build/release'", out)
+        self.assertEqual(self.commits(), "1")
+
     def test_an_input_file_in_the_git_directory_is_never_removed(self):
         # The old fixed name of the copy: the input must survive, and the copy must not overwrite it.
         text = "chore(TASK-6): message kept in the Git directory\n"

@@ -120,6 +120,12 @@ if (-not [System.IO.Path]::IsPathRooted($reviewFlag)) {
 }
 # The project's integration branch is protected too, whatever its name (#723).
 $protectedBranches = @(@("develop", "main", "master") + @(Get-IntegrationBranch) | Select-Object -Unique)
+# So is the remote's default branch, when the clone records one: a default branch such as build/release would
+# otherwise pass as a task branch now that the agent suffix is optional (#832).
+$remoteHead = Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+if ($LASTEXITCODE -eq 0 -and "$remoteHead".Trim() -match '^origin/(.+)$') {
+  $protectedBranches = @($protectedBranches + $Matches[1] | Select-Object -Unique)
+}
 # Accept purpose-named task branches: <type>/<purpose> (Issue #703; agent suffix optional since #832).
 # The purpose comes first so people can read what the branch is for; a lane or an agent may be named at the end of
 # the purpose but is not required. Prefixes such

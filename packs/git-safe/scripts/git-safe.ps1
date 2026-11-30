@@ -295,6 +295,12 @@ function Read-CommitMessageFile {
 
   # A relative path is read from the work tree this script guards, like the paths given to add, not from the caller's
   # current directory: a session in another checkout must not commit a same-named file from there.
+  # On Windows "C:msg.txt" and "\msg.txt" count as rooted yet still depend on the caller's current drive or directory,
+  # so they are refused: give a fully qualified path or one relative to the work tree.
+  $onWindows = $PSVersionTable.PSEdition -eq "Desktop" -or $IsWindows
+  if ($onWindows -and ($Path -match '^[A-Za-z]:(?![\\/])' -or $Path -match '^[\\/](?![\\/])')) {
+    throw "Commit message file path depends on the current drive: $Path. Give a full path or one relative to the work tree."
+  }
   $full = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $repoRoot $Path }
   if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
     throw "Commit message file not found: $Path (looked for $full; a relative path is taken from the work tree root)"
