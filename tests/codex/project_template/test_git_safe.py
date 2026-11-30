@@ -1373,7 +1373,7 @@ class PushTargetTest(unittest.TestCase):
     def test_a_push_without_arguments_uses_an_upstream_of_the_same_name_only(self):
         code, out = self.push()
         self.assertEqual(code, 1, out)
-        self.assertIn("no upstream of the same name", out)
+        self.assertIn("Provide explicit push arguments", out)  # PowerShell may wrap the rest of the message
         code, out = self.push("-u", "origin", self.BRANCH)
         self.assertEqual(code, 0, out)
         (self.repo / "more.txt").write_text("more\n")
@@ -1386,7 +1386,7 @@ class PushTargetTest(unittest.TestCase):
         git(self.repo, "config", f"branch.{self.BRANCH}.merge", "refs/heads/master")
         code, out = self.push()
         self.assertEqual(code, 1, out)
-        self.assertIn("no upstream of the same name", out)
+        self.assertIn("Provide explicit push arguments", out)  # PowerShell may wrap the rest of the message
         self.assertEqual(self.remote_ref("master"), self.master)
         # The rewritten push is still checked by the dry run: a push mapping to master is refused.
         git(self.repo, "config", f"branch.{self.BRANCH}.merge", f"refs/heads/{self.BRANCH}")
