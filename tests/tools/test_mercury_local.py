@@ -558,7 +558,7 @@ class ReviewExemptPathsParam(Base):
 
     def test_validation(self):
         for paths in ("tests/", ["tests"], ["/tests/"], ["../tests/"], ["docs/../x/"], [".github/"], ["a//"],
-                      ["tests\\"], ["tests/", "tests/"], [1], ["d%d/" % i for i in range(21)]):
+                      ["tests\\"], ["tests/", "tests/"], [1], [{"a": 1}], [["tests/"]], ["d%d/" % i for i in range(21)]):
             with self.subTest(paths=paths):
                 self.set_params({"review_exempt_paths": paths})
                 code, out = self.apply()

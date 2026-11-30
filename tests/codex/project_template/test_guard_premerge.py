@@ -298,12 +298,26 @@ class GuardPreMergeTests(unittest.TestCase):
     # params.review_exempt_paths (#833): a receipt for an earlier head covers later commits that change only files
     # under the exempt directory prefixes.
     def set_exempt(self, paths):
+        """Commit a configuration and make that commit the reviewed head: the guard reads the list from it."""
+        self.__dict__.setdefault("base_head", self.head)
         config = self.root / ".mercury" / "config.json"
         config.parent.mkdir(parents=True, exist_ok=True)
         doc = {"schema_version": 1, "packs": ["core"]}
         if paths is not None:
             doc["params"] = {"review_exempt_paths": paths}
         config.write_text(json.dumps(doc), encoding="utf-8")
+        self._git("add", "--", ".mercury/config.json")
+        self._git("commit", "-q", "-m", "configuration")
+        self.head = self._git("rev-parse", "HEAD").strip()
+        self.fixture["pr"]["headRefOid"] = self.head
+        self.write_fixture()
+        self.write_receipt()
+
+    def restart(self):
+        """Back to the fixture's first commit, with a receipt for it."""
+        self.head = self.__dict__.setdefault("base_head", self.head)
+        self._git("reset", "-q", "--hard", self.head)
+        self.write_receipt()
 
     def commit_after_review(self, *files):
         """Commit the files on top of the reviewed head; the PR head follows, the receipt still names self.head."""
@@ -339,7 +353,7 @@ class GuardPreMergeTests(unittest.TestCase):
         self.set_exempt(["tests/"])
         for rel in ("tracked.txt", "tests_extra.py", "docs/00-progress/README.md"):
             with self.subTest(changed=rel):
-                self._git("reset", "-q", "--hard", self.head)
+                self._git("reset", "-q", "--hard", self.head)  # the reviewed head, with the configuration
                 self.commit_after_review("tests/fine.py", rel)
                 result = self.assert_rejected()
                 self.assertIn("outside params.review_exempt_paths", result.stderr)
@@ -370,15 +384,43 @@ class GuardPreMergeTests(unittest.TestCase):
     def test_without_exempt_paths_an_earlier_receipt_is_rejected_as_before(self):
         for paths in (None, []):
             with self.subTest(paths=paths):
-                self._git("reset", "-q", "--hard", self.head)
+                self.restart()
                 self.set_exempt(paths)
                 self.commit_after_review("tests/x.py")
                 result = self.assert_rejected()
                 self.assertIn("Native review receipt head does not match the current HEAD.", result.stderr)
                 self.assertNotIn("review_exempt_paths", result.stderr)
-        (self.root / ".mercury" / "config.json").unlink()  # no config at all
+        self.restart()  # no configuration at all
+        self.commit_after_review("tests/x.py")
         result = self.assert_rejected()
         self.assertIn("Native review receipt head does not match the current HEAD.", result.stderr)
+
+    def test_an_uncommitted_configuration_does_not_widen_the_list(self):
+        self.set_exempt(["tests/"])
+        config = self.root / ".mercury" / "config.json"
+        config.write_text(json.dumps({"params": {"review_exempt_paths": ["tests/", "src/"]}}), encoding="utf-8")
+        self.commit_after_review("src/code.py")  # commits only the named file; the widened list stays uncommitted
+        result = self.assert_rejected()
+        self.assertIn("src/code.py", result.stderr)
+
+    def test_a_submodule_pointer_that_gitmodules_ignores_is_still_listed(self):
+        # With `ignore = all`, a plain `git diff --name-only` leaves a submodule pointer change out (Argus on #839).
+        (self.root / ".gitmodules").write_text(
+            '[submodule "x"]\n\tpath = sources/x\n\turl = ./x\n\tignore = all\n', encoding="utf-8")
+        self._git("add", ".gitmodules")
+        self._git("update-index", "--add", "--cacheinfo", f"160000,{self.head},sources/x")
+        self._git("commit", "-q", "-m", "submodule")
+        self.set_exempt(["tests/"])
+        self._git("update-index", "--cacheinfo", "160000," + "1" * 40 + ",sources/x")
+        self.commit_after_review("tests/x.py")
+        result = self.assert_rejected()
+        self.assertIn("sources/x", result.stderr)
+
+    @unittest.skipIf(os.name == "nt", "Windows cannot create a file whose name ends in a space")
+    def test_a_file_name_of_spaces_is_not_dropped(self):
+        self.set_exempt(["tests/"])
+        self.commit_after_review("tests/x.py", "  ")
+        self.assert_rejected()
 
     def test_without_exempt_paths_a_stale_head_is_still_the_first_complaint(self):
         # As before the change: the head is checked right after the pull request number, before verdict and findings.
@@ -389,11 +431,12 @@ class GuardPreMergeTests(unittest.TestCase):
         self.assertNotIn("verdict", result.stderr)
 
     def test_a_malformed_exempt_list_stops_the_check(self):
-        self.commit_after_review("tests/x.py")
         for paths in ("tests/", ["tests"], ["../tests/"], [".github/"], ["/tests/"], [1], ["tests/\n"],
                       ["tests/", "tests/"]):
             with self.subTest(paths=paths):
+                self.restart()
                 self.set_exempt(paths)
+                self.commit_after_review("tests/x.py")
                 result = self.assert_rejected()
                 self.assertIn("review_exempt_paths", result.stderr)
 

@@ -561,8 +561,8 @@ def load_params(params):
         out["verify_runs_on"] = verify_runs_on(params["verify_runs_on"], f"{CONFIG_REL}: params.verify_runs_on")
     if "review_exempt_paths" in params:
         paths = params["review_exempt_paths"]
-        if not isinstance(paths, list) or len(paths) > GUARD_MAX or len(set(paths)) != len(paths) \
-                or not all(isinstance(x, str) and EXEMPT_PATH_RE.match(x) for x in paths):
+        if not isinstance(paths, list) or len(paths) > GUARD_MAX \
+                or not all(isinstance(x, str) and EXEMPT_PATH_RE.match(x) for x in paths) or len(set(paths)) != len(paths):
             raise BuildError(f"{CONFIG_REL}: params.review_exempt_paths must be a list of at most {GUARD_MAX} distinct "
                              "directory prefixes such as \"tests/\" (plain segments, none starting with a dot, each "
                              "ending in /)")

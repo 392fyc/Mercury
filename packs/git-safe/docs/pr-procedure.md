@@ -31,7 +31,8 @@ remove these.
      `params.review_exempt_paths` of `.mercury/config.json` (none by default, which keeps the rule above for every
      commit). Commits made after a passing review that change only files under those prefixes need no new review:
      `pre-merge` accepts the earlier receipt when its head is an ancestor of the current head and every file changed
-     since then (`git diff --name-only --no-renames`) lies under a listed prefix, and prints those files. Anything
+     since then (`git diff --name-only --no-renames`, submodule pointers included) lies under a prefix that the
+     reviewed commit's `.mercury/config.json` lists, and prints those files. Anything
      else, including a sync that brings in the integration branch's changes, needs a review of the new head. List
      only tests and documents that are not rule text; code, scripts, guards, CI workflows and rule text always get
      the review.
