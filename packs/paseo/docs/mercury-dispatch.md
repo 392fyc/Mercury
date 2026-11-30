@@ -14,7 +14,9 @@ an MCP tool call. So the user's Paseo configuration (`paseoTools.disabledTools`)
 let an agent act on the control plane: the permission tools (such as `respond_to_permission`), mode changes,
 schedules and heartbeats, the terminal tools (`create_terminal` with `send_terminal_keys` runs commands in a Paseo
 terminal, outside the host's shell rules), `create_workspace`, `archive_workspace`, `kill_agent` and
-`update_agent`. An agent session confirms that they are not offered before it relies on Paseo.
+`update_agent`. An agent session confirms that they are not offered before it relies on Paseo. After a change to
+that user-level configuration, `paseo daemon reload` does not change the tool list of agents already running; the
+change takes effect after a `paseo daemon restart`, which the user operates.
 `list_pending_permissions` only reads; whether it stays offered is the user's decision. Neither the tool list nor
 the command rules isolate the daemon: any agent with a shell on the same machine, with or without Paseo's MCP
 tools, can still connect to it directly. These measures only close the tool-call and command paths. Isolating the
