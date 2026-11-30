@@ -9,10 +9,12 @@ Each rule gives its reason. Scope, evidence and completion follow `mercury-task-
 dispatching through Paseo needs.
 
 **Before agents get Paseo's MCP tools.** The command rules of this pack check shell commands only and cannot stop
-an MCP tool call. So the user's Paseo configuration must leave out the tools that would let an agent act on the
-control plane, at least `respond_to_permission` (answering permission requests) and `create_workspace`, and an
-agent session must confirm that they are not offered before it relies on Paseo. Listing pending permissions is
-read-only and may stay. Neither the tool list nor the command rules isolate the daemon: any agent with a shell on
+an MCP tool call. So the user's Paseo configuration (`paseoTools.disabledTools`) must leave out the tools that would
+let an agent act on the control plane: the permission tools (such as `respond_to_permission`), mode changes,
+schedules and heartbeats, the terminal tools (`create_terminal` with `send_terminal_keys` runs commands in a Paseo
+terminal, outside the host's shell rules), `create_workspace`, `archive_workspace`, `kill_agent` and
+`update_agent`. An agent session confirms that they are not offered before it relies on Paseo.
+`list_pending_permissions` only reads; whether it stays offered is the user's decision. Neither the tool list nor the command rules isolate the daemon: any agent with a shell on
 the same machine, with or without Paseo's MCP tools, can still connect to it directly. These measures only close
 the tool-call and command paths. Isolating the daemon is not delivered: it needs host-side measures outside this
 pack, verified in a real session. Until the user has them in place, enabling Paseo's MCP tools for agents is the
