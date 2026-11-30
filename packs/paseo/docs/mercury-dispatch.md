@@ -32,9 +32,13 @@ dispatching through Paseo needs.
    ```bash
    ( set -eo pipefail
      git branch --show-current; git rev-parse HEAD
-     git diff --cached | sha256sum; git diff | sha256sum
+     git diff --cached --submodule=diff | sha256sum; git diff --submodule=diff | sha256sum
      git ls-files --others --exclude-standard )
    ```
+
+   `--submodule=diff` puts the changes inside a submodule (for example a generator input under `sources/`) into the
+   diff; a plain `git diff` shows only the submodule's commit with a `-dirty` mark, so a second edit inside an already
+   dirty submodule would leave the hash unchanged.
 5. **Create Codex reviewers on Windows in `auto-review` mode.** In the default mode even read-only `git` commands ask
    for approval, and an orchestrating agent cannot always approve them on the user's behalf, so the review stalls.
    Even so, a command that has to run outside the sandbox can still wait for the user's approval. When the

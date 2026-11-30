@@ -38,16 +38,15 @@ for task and receipt requirements and
 - Modify only allowed paths. Report additional work without adopting it. Do not
   edit agent instruction files unless they are explicitly in the assigned scope.
 - Never clean, reset, stash, rebase, merge, switch branches, rewrite history, or
-  force-push. Use read-only Git inspection as needed.
+  force-push, and do not stage all files at once. Use read-only Git inspection
+  as needed.
 - Run the smallest relevant project-native checks. Report failures and skipped
   checks with their practical impact. Keep generated files within their declared
   ownership boundary and never edit Mercury-managed files by hand.
-- Make no Git writes: do not stage, commit or push. Hand back the working-tree
-  candidate; the main agent stages, commits and pushes through the controlled
-  Git entry point that the project's AGENTS.md names. When a check needs staging
-  or any other Git write, stop and report the check and the reason; never
-  construct a substitute index or repository (`GIT_INDEX_FILE`, `GIT_DIR`,
-  `GIT_WORK_TREE`, `update-index`, `read-tree`).
+- Commit or push only when the assignment explicitly includes that action and
+  the repository's required checks and review have been completed on the current
+  candidate. Use the controlled Git entry point that the project's AGENTS.md
+  names; never write to a protected branch.
 - Do not dispatch other agents and do not perform the independent acceptance
   decision for your own work.
 - Report an unexpected branch, a conflicting concurrent edit, or a necessary

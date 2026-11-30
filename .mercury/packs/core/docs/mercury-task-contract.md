@@ -32,12 +32,7 @@ pause dependent writes while the mismatch is resolved. Preserve concurrent work.
 Commit and publication actions require explicit inclusion in the assignment and
 completion of the review and guarded Git requirements that apply to each of
 them (see "Review and completion" for when the review is due); a passed
-review is not permission to publish. Delegated executors make no Git writes
-(staging, commit, push): they hand back the working-tree candidate, and the
-coordinating agent stages it and, where the assignment includes them, commits
-and publishes it.
-A check that needs staging is handed back the same way; no executor constructs
-a substitute index or repository.
+review is not permission to publish.
 
 **Questions to the user.** Before putting a question or a decision to the user, look for the answer where
 the project keeps it: the rules, the decision record, the KB page for the

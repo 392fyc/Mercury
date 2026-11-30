@@ -9,8 +9,8 @@ remove these.
 - **The main agent** is the session working with the user. Opening a pull request puts it on this procedure: it
   carries the pull request through review, repairs, the Argus review and the merge without asking for a separate
   go-ahead, and reports the result afterwards.
-- **Subagents** implement or review. They make no Git writes and never merge: an implementer hands its working-tree
-  changes and evidence back to the main agent, which stages, commits, pushes and opens the pull request.
+- **Subagents** implement or review. They never merge. A subagent that produced a pull request hands it back to the
+  main agent with its branch, head commit and evidence.
 - **Argus** is an advisory reviewer: it comments, never approves or requests changes, and reviews only when someone
   comments `@argus-review review`. Each run costs money from a monthly budget. Where Argus is not installed on the
   repository, the pull request says so and step 3 is treated as a review that did not come.

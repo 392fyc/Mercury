@@ -34,8 +34,7 @@ Task tool (general-purpose):
     1. Implement the specification
     2. Write tests (follow TDD methodology when required)
     3. Verify everything works
-    4. Leave your changes uncommitted: make no Git writes (no add, commit or push).
-       The controller stages and commits them through the project's guarded Git entry.
+    4. Commit your changes
     5. Self-review your work
     6. Report what you did
 
@@ -90,7 +89,7 @@ Task tool (general-purpose):
     the detail lives in the report file, which keeps it out of the
     controller's context:
     - Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
-    - Files changed (paths)
+    - Commits created (short SHA + subject)
     - One-line test summary (e.g. "14/14 passing, output pristine")
     - Concerns, if any
     - The report file path
