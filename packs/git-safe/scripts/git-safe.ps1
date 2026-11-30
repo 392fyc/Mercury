@@ -293,7 +293,9 @@ function Read-CommitMessageFile {
   # touches it.
   param([string]$Path)
 
-  $full = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path (Get-Location).Path $Path }
+  # A relative path is read from the work tree this script guards, like the paths given to add, not from the caller's
+  # current directory: a session in another checkout must not commit a same-named file from there.
+  $full = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $repoRoot $Path }
   if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
     throw "Commit message file not found: $Path"
   }

@@ -429,7 +429,8 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   (Issue #793; `docs/pr-procedure.md` says how such a release is made); it is protected like `develop`, `main` and
   `master`. Without the parameter the branch is `master`.
 - **Commit message.** `commit` takes exactly one of `-Message <text>` and `-MessageFile <path>`. The file form is
-  for multi-line messages: the file is read as UTF-8 (a byte order mark is dropped) and becomes the message through
+  for multi-line messages: a relative path is taken from the work tree root, like the paths given to `add`, not from
+  the caller's current directory; the file is read as UTF-8 (a byte order mark is dropped) and becomes the message through
   `git commit -F`, with the same check and the same Git whitespace cleanup as `-Message`; a missing, empty or
   whitespace-only file is refused, as is a file that is not valid UTF-8 (for example one saved in a legacy code page) and
   `-MessageFile` on any other action.
@@ -480,7 +481,9 @@ and cleanup of an existing KB are the project's own work.
 Optional (Issues #831, #833). It adapts a project to Paseo, the orchestration layer that runs the hosts' agents side by
 side (`docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md`). It is not part of `core`, so a project
 that does not work through Paseo receives none of it (principle P3); a project selects `paseo` in
-`.mercury/config.json` when it moves to Paseo.
+`.mercury/config.json` when it moves to Paseo. It depends on a controlled Git entry for the main agent's Git writes:
+select `git-safe` with it, or name the project's equivalent. It does not isolate the Paseo daemon from agents; see the
+dispatch rules.
 
 - `docs/mercury-dispatch.md`: how the main agent creates and messages executor and reviewer agents in Paseo while
   the Git, review and cost rules still hold (models named, executors make no Git writes, review fingerprints,

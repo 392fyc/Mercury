@@ -6,7 +6,8 @@ Mercury Issues #831 and #833.
 Paseo is the orchestration layer: the main agent creates executor and reviewer agents in it and exchanges messages
 with them. These rules say how the main agent does that so that the project's Git, review and cost rules still hold.
 Each rule gives its reason. Scope, evidence and completion follow `mercury-task-contract.md`; this page adds only what
-dispatching through Paseo needs.
+dispatching through Paseo needs. It depends on a controlled Git entry for the main agent's Git writes: the `git-safe`
+pack, or an equivalent the project names.
 
 **Before agents get Paseo's MCP tools.** The command rules of this pack check shell commands only and cannot stop
 an MCP tool call. So the user's Paseo configuration (`paseoTools.disabledTools`) must leave out the tools that would
@@ -71,9 +72,10 @@ not to connect to the daemon run in Paseo.
    for approval, and an orchestrating agent cannot always approve them on the user's behalf, so the review stalls.
    Even so, a command that has to run outside the sandbox can still wait for the user's approval. When the
    reviewer's sandbox cannot run Git in the worktree (on Windows the worktree's owner can differ from the sandbox
-   user), export the candidate diff into an ignored file in the worktree (for example `.tmp/<task>/full.diff`) and give
-   its path and fingerprint in the prompt, so that only the opening and closing fingerprint checks run outside the
-   sandbox.
+   user), export the candidate diff with the fingerprint's options (`git diff --cached --binary --no-textconv
+   --no-ext-diff --ignore-submodules=none <base>`) into an ignored file in the worktree (for example
+   `.tmp/<task>/full.diff`) and give its path and fingerprint in the prompt, so that only the opening and closing
+   fingerprint checks run outside the sandbox.
 6. **The main agent may apply a reviewer's exact one-line documentation fix itself.** This holds when the reviewer
    gave the exact text and the main agent verified it; say so in the pull request.
 7. **Keep writes and read-only checks in separate commands.** When a permission check refuses a combined command, it
@@ -155,9 +157,10 @@ Candidate:
 - Issue scope: #<n>: <goal and acceptance criteria>; out of scope: <...>
 
 Review focus: <behaviour, security or permission changes, rule text, cross-references, tests>
-Inspect the artifacts yourself (`git diff --cached <base>` for the candidate, `git diff` to confirm nothing is
-left unstaged, the files, the checks); do not take the implementer's account
-as evidence.
+Inspect the artifacts yourself: the candidate with
+`git diff --cached --no-textconv --no-ext-diff --ignore-submodules=none <base>`, so that no submodule commit change
+is hidden, listing each changed submodule commit; `git diff` to confirm nothing is left unstaged; the files; the
+checks. Do not take the implementer's account as evidence.
 
 Output, each finding with file and line and the evidence:
 - Blocking: violated requirements and concrete reachable defects.

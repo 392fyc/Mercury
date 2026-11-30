@@ -1080,6 +1080,20 @@ class GitSafeMessageFileTest(unittest.TestCase):
         self.assertIn("plain.txt", git(self.repo, "show", "--name-only", "--format=", "HEAD"))
         self.assertEqual(list((self.repo / ".git").glob("mercury-commit-message*")), [])  # the UTF-8 copy is removed
 
+    def test_a_relative_path_is_read_from_the_guarded_work_tree_not_the_callers_directory(self):
+        # A long-lived session calls the task worktree's script from the main checkout: a relative path must name the
+        # file in the guarded work tree, never a same-named file in the caller's directory.
+        (self.repo / ".git/info/exclude").write_text("scripts/\n.tmp/\n")
+        (self.repo / ".tmp").mkdir()
+        (self.repo / ".tmp/msg.txt").write_text("chore(TASK-6): from the work tree\n", encoding="utf-8")
+        caller = self.root / "caller"
+        (caller / ".tmp").mkdir(parents=True)
+        (caller / ".tmp/msg.txt").write_text("chore(TASK-6): from the caller\n", encoding="utf-8")
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        code, out = run_ps(self.scripts / "git-safe.ps1", "commit", "-MessageFile", ".tmp/msg.txt", cwd=caller)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(git(self.repo, "log", "-1", "--format=%s").strip(), "chore(TASK-6): from the work tree")
+
     def test_an_input_file_in_the_git_directory_is_never_removed(self):
         # The old fixed name of the copy: the input must survive, and the copy must not overwrite it.
         text = "chore(TASK-6): message kept in the Git directory\n"

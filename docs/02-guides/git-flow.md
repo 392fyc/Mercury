@@ -244,8 +244,9 @@ change is made; name further Issues with `Refs #<n>`. A squash merge appends the
 pull request number to the title.
 
 Write a multi-line message to a file and commit with
-`powershell -File scripts/codex/git-safe.ps1 commit -MessageFile <file>`; the
-file is read as UTF-8 and goes through the same check as `-Message`. The first
+`powershell -File scripts/codex/git-safe.ps1 commit -MessageFile <file>`; a
+relative path is taken from the worktree root, and the file is read as UTF-8 and
+goes through the same check as `-Message`. The first
 push of a branch names the remote and the branch explicitly:
 `git-safe.ps1 push -u origin <branch>`.
 
