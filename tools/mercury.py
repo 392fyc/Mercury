@@ -165,7 +165,7 @@ def managed_root_of(rel):
     """The root (as a tuple) that bounds deletion for this path, or None when the path is not in the namespace.
 
     Namespace: any file below .mercury/packs/, any file below <skill root>/mercury-*/ where the skill roots
-    are .agents/skills and .claude/skills, and the single files .claude/agents/mercury-*.md,
+    are .agents/skills and .claude/skills, and the single files .claude/agents/mercury-*.md, .claude/rules/mercury-*.md,
     .codex/agents/mercury-*.toml and .codex/rules/mercury-*.rules. Compared exactly (case and dots included)."""
     parts = tuple(rel.split("/"))
     pk = tuple(PACKS_REL.split("/"))
@@ -1769,6 +1769,7 @@ def plan(src, target, selected, chash, extras, external, same, adopt_local=False
     P = Plan()
     P.want, P.writes, P.deletes, P.conflicts = want, writes, deletes, conflicts
     P.lock_text, P.lock_same, P.section_actions = lock_text, lock_same, section_actions
+    P.legacy_entries = [name for name in LEGACY_SECTION_FILES if name in lock_sections]
     P.adopt_same, P.v1_deletes, P.origin = adopt_same, v1_deletes, origin
     P.v1_lock = V1_LOCK_REL if v1 is not None else None
     P.config_create = None
@@ -1910,7 +1911,7 @@ def config_bytes(packs, params=None):
 
 
 def managed_paths(P):
-    return sorted(set(P.want) | {CONFIG_REL, LOCK_REL} | set(SECTION_FILES.values()) | set(LEGACY_SECTION_FILES) | set(P.local_want) | set(P.local_sources))
+    return sorted(set(P.want) | {CONFIG_REL, LOCK_REL} | set(SECTION_FILES.values()) | set(P.legacy_entries) | set(P.local_want) | set(P.local_sources))
 
 
 def report_lines(P):

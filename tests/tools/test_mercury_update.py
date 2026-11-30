@@ -411,13 +411,16 @@ class ManagedSection(unittest.TestCase):
 
     def test_the_retired_claude_section_may_only_be_removed_the_way_apply_removes_it(self):
         old = self.block("old") + "\n\n# mine\n"
-        claude = lambda o, n: U.entry_problem("CLAUDE.md", o.encode(), None if n is None else n.encode(), {})
+        recorded = {"CLAUDE.md": U.inst.digest(self.block("old").encode())}
+        claude = lambda o, n: U.entry_problem("CLAUDE.md", o.encode(), None if n is None else n.encode(), {}, recorded)
         self.assertIsNone(claude(old, "@AGENTS.md\n\n# mine\n"))  # removed; the import takes the block's place
         self.assertIsNone(claude(self.block("old") + "\n@AGENTS.md\n", "@AGENTS.md\n"))  # the rest already imports it
         self.assertIn("other than by removing", claude(old, "\n# mine\n"))  # import missing
         self.assertIn("other than by removing", claude(old, "@AGENTS.md\n\n# mine!\n"))  # project bytes changed
         self.assertIn("other than by removing", claude("# mine\n", "@AGENTS.md\n# mine\n"))  # there was no section
         self.assertIn("deleted", claude(old, None))
+        edited = self.block("edited") + "\n\n# mine\n"  # a block the old lock does not record (edited by hand)
+        self.assertIn("not the one recorded in the old lock", claude(edited, "@AGENTS.md\n\n# mine\n"))
         # while the new lock still records a CLAUDE.md section (an older release), the ordinary rule applies
         h = U.inst.digest(self.block("new").encode())
         self.assertIn("no Mercury section", U.entry_problem("CLAUDE.md", old.encode(), b"@AGENTS.md\n\n# mine\n", {"CLAUDE.md": h}))

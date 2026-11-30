@@ -9,7 +9,7 @@
 # every template becomes uncallable by name under core.autocrlf=true. (Issue #551)
 #
 # Scoped to the directory rather than to *.js because the constraint follows the
-# directory's role as the template host (CLAUDE.md: "模板库宿主在 .claude/workflows/"),
+# directory's role as the template host (a former CLAUDE.md rule: "模板库宿主在 .claude/workflows/"),
 # so a future .mjs/.ts template inherits the protection without another drift incident.
 #
 # `text=auto` rather than a bare `text`: a bare `text` marks EVERY present and future

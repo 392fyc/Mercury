@@ -632,7 +632,8 @@ What is written:
   generated-file comment into `.claude/rules/mercury-claude.md`, an ordinary managed file (hash in the lock, deleted
   when no longer produced). Claude Code loads it beside `AGENTS.md`; Codex does not read `.claude/rules/`.
 - Retired CLAUDE.md section (#833): when the lock records a section in `CLAUDE.md` and the block still has that hash,
-  `apply` removes the two marker lines and everything between them; every other byte stays. Because that section
+  `apply` removes the two marker lines, everything between them and the end line's own line ending; every other
+  byte stays, including the blank line an earlier insertion put below the block. Because that section
   carried the `@AGENTS.md` import, an `@AGENTS.md` line takes the block's place when the rest has no unfenced
   `@AGENTS.md` line. A block edited by hand stops the run; the file is never deleted. Risks for the project are in
   the ownership guide ("Claude Code and AGENTS.md").

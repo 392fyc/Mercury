@@ -334,7 +334,7 @@ def raw_changes(target, old, new):
     return out
 
 
-def entry_problem(name, old, new, sections):
+def entry_problem(name, old, new, sections, old_sections=None):
     """Why a change to AGENTS.md / CLAUDE.md is not a managed-section-only change, or None. Everything outside the
     markers must be byte for byte what it was (a new insertion adds exactly the separator the installer writes)."""
     if new is None:
@@ -355,6 +355,8 @@ def entry_problem(name, old, new, sections):
         # the block's place when the rest does not import AGENTS.md, exactly as `mercury.py apply` writes it.
         if old_span is None or new_text != inst.without_section(old_text, old_span):
             return f"{name}: changed other than by removing the retired Mercury section"
+        if inst.digest(old_text[old_span[0]:old_span[1]].encode("utf-8")) != (old_sections or {}).get(name):
+            return f"{name}: the removed Mercury section is not the one recorded in the old lock"
         return None
     if span is None:
         return f"{name}: no Mercury section after the change"
@@ -384,9 +386,9 @@ def validate_update(target, mercury, base, head):
         raise Stop(f"the proposed head has no {LOCK_REL}")
     new_doc, new_files, new_sections = lock_of(new_raw, "the new lock")
     old_raw = show(target, mb, LOCK_REL)
-    old_doc, old_files = (None, {})
+    old_doc, old_files, old_sections = (None, {}, {})
     if old_raw is not None:
-        old_doc, old_files, _ = lock_of(old_raw, "the old lock")
+        old_doc, old_files, old_sections = lock_of(old_raw, "the old lock")
     v1 = set()
     v1_raw = show(target, mb, V1_LOCK_REL)
     if v1_raw is not None:
@@ -427,7 +429,7 @@ def validate_update(target, mercury, base, head):
                 or inst.fold(path) in local_paths:
             problems.append(f"{path}: belongs to the project area, which an update pull request must not change")
         elif path in ENTRY_FILES:
-            why = entry_problem(path, show(target, mb, path), show(target, head, path), new_sections)
+            why = entry_problem(path, show(target, mb, path), show(target, head, path), new_sections, old_sections)
             if why:
                 problems.append(why)
         elif path not in allowed:

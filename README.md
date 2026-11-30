@@ -68,7 +68,7 @@ Mercury (lightweight core — only builds what no external project provides)
 Configuration lives at the repo root:
 
 - `.claude/rules/` — Claude Code additions to `AGENTS.md` (`mercury-claude.md` generated from the packs, `project.md` project-owned)
-- `AGENTS.md` — instructions for Codex sessions
+- `AGENTS.md` — the shared instructions, read by Claude Code and Codex sessions
 
 ## Getting started
 
@@ -161,8 +161,8 @@ When files from an external project are cherry-picked into Mercury, the upstream
 | Knowledge base entry | [`docs/README.md`](docs/README.md) |
 | Current principles | [`docs/01-rules/principles.md`](docs/01-rules/principles.md) |
 | Current progress | [`docs/00-progress/README.md`](docs/00-progress/README.md) |
-| Claude Code session instructions | [`.claude/rules/`](.claude/rules/) |
-| Codex session instructions | [`AGENTS.md`](AGENTS.md) |
+| Session instructions (Claude Code and Codex) | [`AGENTS.md`](AGENTS.md) |
+| Claude Code additions | [`.claude/rules/`](.claude/rules/) |
 | Git-flow conventions | [`docs/02-guides/git-flow.md`](docs/02-guides/git-flow.md) |
 | Issue-first workflow | [`docs/02-guides/issue-workflow.md`](docs/02-guides/issue-workflow.md) |
 | Lane naming + concurrency cap | [`.mercury/packs/lanes/docs/guides/lane-naming.md`](.mercury/packs/lanes/docs/guides/lane-naming.md) |
