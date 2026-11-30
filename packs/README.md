@@ -449,7 +449,7 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   the `paseo` pack (a reviewer created in Paseo, under the conditions in `docs/pr-procedure.md`).
 - **Push targets.** `push` needs an explicit refspec (`push -u origin <branch>`); without any arguments it pushes the
   current branch to its upstream only when that is a single upstream branch of the same name (it then runs as
-  `push <remote> <branch>` with every check below, and the dry run must name only that branch as the target; `branch.<name>.pushRemote` and `remote.pushDefault` are not consulted). A push with a remote
+  `push <remote> <branch>` with every check below, and the dry run must name only that branch as the target; `branch.<name>.pushRemote` and `remote.pushDefault` are not consulted, and a remote that pushes to more than one address needs explicit arguments). A push with a remote
   but no refspec, a force-update
   refspec (`+<src>:<dst>`) and a pattern refspec (`*`) are refused. Before pushing, `git push --dry-run --porcelain`
   lists every remote ref the push would really update, including through `push.default` or `remote.<name>.push`, and

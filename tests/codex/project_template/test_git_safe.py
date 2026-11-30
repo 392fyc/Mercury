@@ -1401,6 +1401,26 @@ class PushTargetTest(unittest.TestCase):
         self.assertIn("no single upstream", out)
         git(self.repo, "config", "--unset-all", f"branch.{self.BRANCH}.merge")
         git(self.repo, "config", f"branch.{self.BRANCH}.merge", f"refs/heads/{self.BRANCH}")
+        # A tag of the same name: the guard reads the branch as "heads/<name>" and refuses every git-safe write on it
+        # (as before this change), so nothing is pushed, and never the tag.
+        pushed = self.remote_ref(self.BRANCH)
+        git(self.repo, "tag", self.BRANCH, "HEAD~1")
+        (self.repo / "third.txt").write_text("third\n")
+        git(self.repo, "add", "third.txt")
+        git(self.repo, "commit", "-q", "-m", "third")
+        code, out = self.push()
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.remote_ref(self.BRANCH), pushed)
+        git(self.repo, "tag", "-d", self.BRANCH)
+        # A remote that pushes to several addresses needs explicit arguments.
+        mirror = self.origin.parent / "mirror.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(mirror)], check=True)
+        git(self.repo, "config", "--add", "remote.origin.pushurl", self.origin.as_posix())
+        git(self.repo, "config", "--add", "remote.origin.pushurl", mirror.as_posix())
+        code, out = self.push()
+        self.assertEqual(code, 1, out)
+        self.assertIn("more than one address", out)
+        git(self.repo, "config", "--unset-all", "remote.origin.pushurl")
         # The same name is still checked by the dry run: a push mapping to master is refused.
         git(self.repo, "config", "remote.origin.push", f"refs/heads/{self.BRANCH}:refs/heads/master")
         code, out = self.push()

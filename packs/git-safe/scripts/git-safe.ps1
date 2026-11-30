@@ -587,7 +587,9 @@ switch ($Action) {
       # Without arguments, push the current branch to its upstream when that is the branch of the same name on its
       # remote: the push is then spelled out as "<remote> <branch>" and checked like any explicit push, and the dry
       # run must show that branch as the only target (remote.<name>.push could map it elsewhere).
-      $current = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "--short", "HEAD"))".Trim()
+      # The full ref, not --short: --short disambiguates a branch that shares its name with a tag as "heads/<name>".
+      $headRef = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "HEAD"))".Trim()
+      $current = if ($headRef.StartsWith("refs/heads/")) { $headRef.Substring(11) } else { "" }
       $upRemote = @()
       $upMerge = @()
       if ($current) {
@@ -601,7 +603,15 @@ switch ($Action) {
           $upRemote[0] -ceq "." -or $upMerge[0] -cne "refs/heads/$current") {
         throw "Provide explicit push arguments (no single upstream of the same name is set for this branch). Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push -u origin feature/TASK-123"
       }
-      $Arguments = @($upRemote[0], $current)
+      # Git pushes to every pushurl of the remote, or to every url when it has no pushurl; a push to several
+      # repositories is made with explicit arguments only.
+      $pushUrls = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get-all", "remote.$($upRemote[0]).pushurl"))
+      $urls = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get-all", "remote.$($upRemote[0]).url"))
+      if ($pushUrls.Count -gt 1 -or ($pushUrls.Count -eq 0 -and $urls.Count -gt 1)) {
+        throw "Provide explicit push arguments: remote '$($upRemote[0])' pushes to more than one address."
+      }
+      # The full ref as the source, so that a tag of the same name cannot be taken for the branch.
+      $Arguments = @($upRemote[0], "refs/heads/$current")
       $expectedTarget = "refs/heads/$current"
       Write-Output "push: no arguments given; pushing '$current' to its upstream of the same name."
     }
