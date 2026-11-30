@@ -50,8 +50,8 @@ not to connect to the daemon run in Paseo.
      test -z "$u" &&
      git diff --cached --binary --no-textconv --no-ext-diff --ignore-submodules=none | sha256sum &&
      git diff --binary --no-textconv --no-ext-diff --ignore-submodules=none | sha256sum &&
-     git submodule foreach --quiet --recursive 'echo "$displaypath"; git rev-parse HEAD &&
-       git diff --cached --binary --no-textconv --no-ext-diff --ignore-submodules=none &&
+     git submodule foreach --quiet --recursive 'echo "$displaypath"; git rev-parse HEAD && echo staged &&
+       git diff --cached --binary --no-textconv --no-ext-diff --ignore-submodules=none && echo unstaged &&
        git diff --binary --no-textconv --no-ext-diff --ignore-submodules=none' | sha256sum &&
      git ls-files --others --exclude-standard )
    ```
