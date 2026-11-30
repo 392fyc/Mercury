@@ -114,11 +114,14 @@ function Get-ReviewExemptPaths {
   if ($null -eq $value -or $value -isnot [array] -or $value.Count -gt 20) {
     throw "params.review_exempt_paths in .mercury/config.json must be a list of at most 20 directory prefixes."
   }
+  $seen = @{}
   foreach ($prefix in $value) {
-    # Plain segments that do not start with a dot (so no ".", ".." or hidden directory), joined by "/", ending in "/".
-    if ($prefix -isnot [string] -or $prefix -cnotmatch '^([A-Za-z0-9_][A-Za-z0-9._-]*/)+$') {
-      throw "params.review_exempt_paths in .mercury/config.json: '$prefix' is not a directory prefix such as 'tests/'."
+    # Plain segments that do not start with a dot (so no ".", ".." or hidden directory), joined by "/", ending in "/";
+    # distinct, as tools/mercury.py requires.
+    if ($prefix -isnot [string] -or $prefix -cnotmatch '^([A-Za-z0-9_][A-Za-z0-9._-]*/)+\z' -or $seen.ContainsKey($prefix)) {
+      throw "params.review_exempt_paths in .mercury/config.json: '$prefix' is not a distinct directory prefix such as 'tests/'."
     }
+    $seen[$prefix] = $true
   }
   return ,@($value)
 }
@@ -588,7 +591,8 @@ function Assert-NativeReviewReceipt {
   if ([long]$receipt.pull_request -ne $PullRequest) {
     throw "Native review receipt pull_request does not match the requested PR."
   }
-  if ($receipt.head -isnot [string]) {
+  # Without review-exempt paths an earlier head is refused here, in the same place and with the same message as before.
+  if ($receipt.head -isnot [string] -or ($receipt.head -cne $Head -and (Get-ReviewExemptPaths).Count -eq 0)) {
     throw "Native review receipt head does not match the current HEAD."
   }
   if ($receipt.verdict -isnot [string] -or $receipt.verdict -cne "pass") {

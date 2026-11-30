@@ -380,9 +380,18 @@ class GuardPreMergeTests(unittest.TestCase):
         result = self.assert_rejected()
         self.assertIn("Native review receipt head does not match the current HEAD.", result.stderr)
 
+    def test_without_exempt_paths_a_stale_head_is_still_the_first_complaint(self):
+        # As before the change: the head is checked right after the pull request number, before verdict and findings.
+        self.commit_after_review("tests/x.py")
+        self.write_receipt(verdict="fail", findings=[{"issue": "finding"}])
+        result = self.assert_rejected()
+        self.assertIn("Native review receipt head does not match the current HEAD.", result.stderr)
+        self.assertNotIn("verdict", result.stderr)
+
     def test_a_malformed_exempt_list_stops_the_check(self):
         self.commit_after_review("tests/x.py")
-        for paths in ("tests/", ["tests"], ["../tests/"], [".github/"], ["/tests/"], [1]):
+        for paths in ("tests/", ["tests"], ["../tests/"], [".github/"], ["/tests/"], [1], ["tests/\n"],
+                      ["tests/", "tests/"]):
             with self.subTest(paths=paths):
                 self.set_exempt(paths)
                 result = self.assert_rejected()
