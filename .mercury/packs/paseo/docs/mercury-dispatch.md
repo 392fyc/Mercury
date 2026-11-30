@@ -39,8 +39,8 @@ not to connect to the daemon run in Paseo.
    compare the two records; any difference means something changed. Without `HEAD`, a branch that moved from one
    clean commit to another would look unchanged. Untracked files are then not part of the candidate; their path list
    only shows files that appeared or disappeared. Statistics and file counts are not enough: replacing one line keeps
-   both. The reviewer's guards check commands, they do not isolate it. In the task worktree (bash; a nonzero exit
-   means the fingerprint is incomplete and must not be compared):
+   both. The reviewer's guards check commands, they do not isolate it. Run it from the task worktree's root both
+   times (bash; a nonzero exit means the fingerprint is incomplete and must not be compared):
 
    ```bash
    ( set -o pipefail
@@ -51,7 +51,8 @@ not to connect to the daemon run in Paseo.
      git diff --cached --binary --no-textconv --no-ext-diff --ignore-submodules=none | sha256sum &&
      git diff --binary --no-textconv --no-ext-diff --ignore-submodules=none | sha256sum &&
      git submodule foreach --quiet --recursive 'echo "$displaypath"; git rev-parse HEAD &&
-       git diff --binary --no-textconv --no-ext-diff --ignore-submodules=none HEAD' | sha256sum &&
+       git diff --cached --binary --no-textconv --no-ext-diff --ignore-submodules=none &&
+       git diff --binary --no-textconv --no-ext-diff --ignore-submodules=none' | sha256sum &&
      git ls-files --others --exclude-standard )
    ```
 
@@ -61,7 +62,7 @@ not to connect to the daemon run in Paseo.
    external diff driver configured for a file type can show nothing for a real change. `--ignore-submodules=none`
    overrides a submodule's `ignore` setting (for example `ignore = dirty`). The top-level diff shows a submodule only
    as its commit with a `-dirty` mark, so the `submodule foreach` line hashes each initialized submodule, at any depth,
-   in its own directory with the same options: its `HEAD` and its staged and unstaged changes. (Git's
+   in its own directory with the same options: its `HEAD`, its staged diff and its unstaged diff. (Git's
    `--submodule=diff` is not enough: it runs the inner diff without these options, so a second change to a binary file
    in a submodule left the hash unchanged.) Untracked files inside a submodule appear in none of these, so the command
    stops with a nonzero exit when a submodule has untracked files: clean them, or stage what belongs to the
