@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1165,6 +1166,13 @@ class MercuryToolTest(unittest.TestCase):
         self.assertTrue(f("``` a`b\n@AGENTS.md\n"))  # a backtick in the info string: not a fence
         self.assertTrue(f("    ```\n@AGENTS.md\n"))  # indented four spaces: code, not a fence
         self.assertTrue(f("@../AGENTS.md\n", "@../AGENTS.md"))
+
+    def test_an_unreadable_claude_entry_does_not_change_the_result(self):
+        # The note is optional and runs after the writes: a read error must not end the run with a traceback.
+        tool = load_tool()
+        (self.dst / "CLAUDE.md").write_bytes(b"# mine\n")
+        with unittest.mock.patch.object(Path, "read_bytes", side_effect=PermissionError("denied")):
+            self.assertIsNone(tool.claude_entry_note(self.dst))
 
     # linked repositories and params
 

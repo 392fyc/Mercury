@@ -1320,8 +1320,8 @@ def claude_entry_note(target, pending=()):
         found.append(name)
         try:
             text = (pending[name] if name in pending else p.read_bytes()).decode("utf-8")
-        except UnicodeDecodeError:
-            continue
+        except (OSError, UnicodeDecodeError):
+            return None  # only a note: a file it cannot read or judge gets none, and never changes the run's result
         importing = importing or imports_agents(text, line)
     if not found or importing:
         return None
