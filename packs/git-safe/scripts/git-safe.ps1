@@ -297,7 +297,7 @@ function Read-CommitMessageFile {
   # current directory: a session in another checkout must not commit a same-named file from there.
   $full = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $repoRoot $Path }
   if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
-    throw "Commit message file not found: $Path"
+    throw "Commit message file not found: $Path (looked for $full; a relative path is taken from the work tree root)"
   }
   # Read the raw bytes, drop only a UTF-8 byte order mark, and decode strictly: bytes that are not valid UTF-8 (a file
   # saved in a legacy ANSI code page, or UTF-16) are refused instead of being replaced with U+FFFD. ReadAllText is not
