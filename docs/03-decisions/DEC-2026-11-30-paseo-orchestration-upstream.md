@@ -1,6 +1,6 @@
 # DEC-2026-11-30: Paseo is Mercury's one orchestration upstream; no primary host; shared rules name no models
 
-Decided by the user on 2026-11-30 during the Paseo trial (#829, #831, #833).
+Decided by the user on 2026-11-30 during the Paseo trial (#829, #831, #833, #836).
 
 ## Decision
 
@@ -16,6 +16,22 @@ Decided by the user on 2026-11-30 during the Paseo trial (#829, #831, #833).
    a specific model name. A concrete value lives only in the generated or project-owned configuration that needs it,
    for example the frontmatter of `packs/core/roles/*.md`, `.codex/agents/main.toml` or `.codex/config.toml`, so a
    provider update changes configuration and no rule text.
+5. **A Paseo reviewer counts for the merge gate** (decided by the user later the same day, #831, #836) when the main
+   agent created it with the read-only reviewer template of the `paseo` pack's dispatch rules. Its receipt says
+   `reviewer=paseo-agent` and `guard.ps1 pre-merge` checks it like a native one
+   ([git-flow.md](../02-guides/git-flow.md#review-and-repairs)). A first version also required matching worktree
+   fingerprints in the receipt; it was withdrawn in #836 under decision 6, because each review round found new rare
+   cases in it and none of them was a mistake a cooperating agent makes.
+6. **The local guards protect against mistakes, not attacks** (decided by the user on 2026-11-30, #836). `git-safe`,
+   `guard.ps1` and the read-only roles' write guard keep cooperating agents from pushing to protected branches,
+   merging without review, or committing what should not be committed. An agent that sets out to get around them,
+   Git configuration or remotes changed on purpose or with unusual multi-value settings, local untracked or ignored
+   files that change a check, and cases that need several such conditions at once are outside their scope. A review
+   finding only within that scope is answered in its thread as outside the threat model, without code changes
+   ([git-flow.md](../02-guides/git-flow.md#what-the-local-guards-protect-against); general form in
+   `packs/git-safe/docs/pr-procedure.md`). Reason: on
+   #836, three Argus rounds raised eight findings, all such rare cases, and fixing each added code in which the next
+   round found more.
 
 ## Why
 

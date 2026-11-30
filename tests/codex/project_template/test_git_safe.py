@@ -282,8 +282,11 @@ class GitSafeSyncTest(unittest.TestCase):
         code, out = self.sync()
         self.assertNotEqual(code, 0)
         self.assertIn("staged or unstaged changes", out)
+        self.assertIn("[ M] shared.txt", out)  # changed in the work tree only
         git(self.repo, "add", "shared.txt")
-        self.assertIn("staged or unstaged changes", self.sync()[1])
+        out = self.sync()[1]
+        self.assertIn("staged or unstaged changes", out)
+        self.assertIn("[M ] shared.txt", out)  # staged: the re-stage hint does not apply
         git(self.repo, "reset", "-q", "--hard")
         for args in (("origin", "develop"), ("-Message", "x")):
             with self.subTest(args=args):
@@ -1368,6 +1371,32 @@ class PushTargetTest(unittest.TestCase):
         code, out = self.push("origin")
         self.assertEqual(code, 1, out)
         self.assertIn("Name what to push", out)
+
+    def test_a_push_without_arguments_uses_an_upstream_of_the_same_name_only(self):
+        code, out = self.push()
+        self.assertEqual(code, 1, out)
+        self.assertIn("Provide explicit push arguments", out)  # PowerShell may wrap the rest of the message
+        code, out = self.push("-u", "origin", self.BRANCH)
+        self.assertEqual(code, 0, out)
+        (self.repo / "more.txt").write_text("more\n")
+        git(self.repo, "add", "more.txt")
+        git(self.repo, "commit", "-q", "-m", "more")
+        code, out = self.push()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.remote_ref(self.BRANCH), git(self.repo, "rev-parse", "HEAD").strip())
+        # An upstream of another name (here the protected master) is not taken as the push target.
+        git(self.repo, "config", f"branch.{self.BRANCH}.merge", "refs/heads/master")
+        code, out = self.push()
+        self.assertEqual(code, 1, out)
+        self.assertIn("Provide explicit push arguments", out)  # PowerShell may wrap the rest of the message
+        self.assertEqual(self.remote_ref("master"), self.master)
+        # The rewritten push is still checked by the dry run: a push mapping to master is refused.
+        git(self.repo, "config", f"branch.{self.BRANCH}.merge", f"refs/heads/{self.BRANCH}")
+        git(self.repo, "config", "remote.origin.push", f"refs/heads/{self.BRANCH}:refs/heads/master")
+        code, out = self.push()
+        self.assertEqual(code, 1, out)
+        self.assertIn("protected branch", out)
+        self.assertEqual(self.remote_ref("master"), self.master)
 
     def test_force_update_and_pattern_refspecs_are_refused(self):
         for spec, message in ((f"+HEAD:refs/heads/{self.BRANCH}", "Force-update"),

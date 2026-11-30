@@ -502,7 +502,11 @@ function Assert-ReadyToSync {
     throw "Unable to inspect the working tree."
   }
   if (-not [string]::IsNullOrWhiteSpace(($changes -join ""))) {
-    throw "The branch has staged or unstaged changes. Commit them through git-safe, or set them aside, before git-safe $Command."
+    # Where Git cannot refresh the index (for example a sandbox user who does not own the worktree), a file whose
+    # content did not change can still be listed. The hint applies only to a file changed in the work tree alone
+    # (status " M"): for a file with staged changes, git-safe add could undo them (for example a staged removal).
+    $listed = (@($changes) | Select-Object -First 10 | ForEach-Object { "[$("$_".Substring(0, 2))] $("$_".Substring(3))" }) -join "; "
+    throw "The branch has staged or unstaged changes ($listed). Commit them through git-safe, or set them aside, before git-safe $Command. A file marked [ M] (changed in the work tree only) whose git diff shows no content change (only line endings or timestamps) can be staged with git-safe add, then run git-safe $Command again; a file still listed after that has a real change."
   }
 }
 
@@ -577,7 +581,24 @@ switch ($Action) {
   }
   "push" {
     if (-not $Arguments -or $Arguments.Count -eq 0) {
-      throw "Provide explicit push arguments. Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push origin feature/TASK-123"
+      # Without arguments, push the current branch only when its upstream is the branch of the same name on its
+      # remote; the push is then spelled out as "<remote> <branch>" and checked like any explicit push. Anything
+      # else needs explicit arguments.
+      $headRef = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "HEAD"))".Trim()
+      $current = if ($headRef.StartsWith("refs/heads/")) { $headRef.Substring(11) } else { "" }
+      $upRemote = ""
+      $upstream = ""
+      if ($current) {
+        $upRemote = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get", "branch.$current.remote"))".Trim()
+        # The same full name as "git rev-parse --symbolic-full-name @{upstream}", but empty instead of an error on
+        # stderr when there is none (Windows PowerShell 5.1 can stop the script on native stderr).
+        $upstream = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "for-each-ref", "--format=%(upstream)", "refs/heads/$current"))".Trim()
+      }
+      if (-not $upRemote -or $upstream -cne "refs/remotes/$upRemote/$current") {
+        throw "Provide explicit push arguments (this branch has no upstream of the same name). Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push -u origin feature/TASK-123"
+      }
+      $Arguments = @($upRemote, $current)
+      Write-Output "push: no arguments given; pushing '$current' to its upstream of the same name."
     }
 
     $pushCommand = Build-PushCommandText -PushArgs $Arguments

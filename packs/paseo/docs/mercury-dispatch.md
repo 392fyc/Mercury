@@ -83,7 +83,9 @@ daemon or create looser agents run in Paseo.
    user), export the candidate diff with the fingerprint's options (`git diff --cached --binary --no-textconv
    --no-ext-diff --ignore-submodules=none <base>`) into an ignored file in the worktree (for example
    `.tmp/<task>/full.diff`) and give its path and fingerprint in the prompt, so that only the opening and closing
-   fingerprint checks run outside the sandbox.
+   fingerprint checks run outside the sandbox. Record the exported file's `sha256sum` at dispatch and compare it again
+   after the reviewer's final report: the worktree fingerprint does not cover an ignored file, so a changed export
+   would otherwise go unnoticed.
 6. **The main agent may apply a reviewer's exact one-line documentation fix itself.** This holds when the reviewer
    gave the exact text and the main agent verified it; say so in the pull request.
 7. **Keep writes and read-only checks in separate commands.** When a permission check refuses a combined command, it
@@ -179,7 +181,7 @@ End with the requirements you could not cover.
 
 The reviewer prompt does not include the main agent's own conclusions, so the review stays independent.
 
-A reviewer created in Paseo is a separate session, not the host's native subagent. Use it for the review rounds
-during the work. Where the repository's merge gate asks for a native subagent review (the git-safe pack's PR
-procedure and its `reviewer=native-subagent` receipt), run that native review on the exact final head as well, and
-record each review under what it was.
+A reviewer created in Paseo is a separate session, not the host's native subagent. Its review counts for the
+git-safe pack's merge gate when the main agent created it with this template (user decision of 2026-11-30, Mercury
+#831). Record it with `reviewer=paseo-agent` and the Paseo agent's ID as `agent_id`; the PR procedure lists the other
+fields, and `pre-merge` checks the receipt like a native one. Record each review under what it was.

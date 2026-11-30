@@ -84,8 +84,8 @@ an automatic worktree, must rename it before the first commit.
    uncommitted merge, concluded or abandoned the same way. It does not take
    `master` (use `sync`) or the current branch (use `pull`).
 4. The coordinating agent opens the Issue-linked PR into `master` and
-   obtains independent native subagent review as described in
-   [PR Review and Merge](#pr-review-and-merge).
+   obtains independent review (a native subagent, or a Paseo reviewer under the
+   condition below) as described in [PR Review and Merge](#pr-review-and-merge).
 5. Resolve review findings and complete required checks and approvals before the
    coordinating agent merges through the guarded PR flow.
 6. The merge is the release: downstream projects take it through their own
@@ -137,7 +137,8 @@ how Mercury applies it.
 Mentioning a PR that the main agent neither opened nor received from its own
 subagent does not start the procedure or authorize commits, pushes, merges or
 branch deletion. Use the current harness's
-native independent subagents for review.
+native independent subagents for review, or a reviewer agent created in Paseo
+under the condition below (user decision of 2026-11-30, #831).
 
 ### Review and repairs
 
@@ -183,6 +184,29 @@ native independent subagents for review.
   Use `verdict=pass`, `reviewer=native-subagent`, and `findings=[]` only when all
   required criteria are covered and no blocking finding remains. The receipt is
   neither GitHub APPROVED nor an authorization grant.
+- A reviewer agent created in Paseo counts for the merge gate when it was
+  created with the read-only reviewer template in
+  `.mercury/packs/paseo/docs/mercury-dispatch.md`. Its receipt has
+  `reviewer=paseo-agent` and the Paseo agent's ID as `agent_id`, and
+  `guard.ps1 pre-merge` checks it like a native one. Creating the reviewer
+  with the template is the main agent's duty; the guard checks the record only.
+
+### What the local guards protect against
+
+Mercury's local guards (`git-safe.ps1`, `guard.ps1`, the write guard of the
+read-only roles) keep cooperating agents from mistakes: a push to a protected
+branch, a merge without the review, the checks or the Argus step, staging or
+committing what should not be committed. They are not a security boundary
+(user decision of 2026-11-30, #836). Outside their scope: an agent that sets out
+to get around a guard; a local Git configuration or remote changed on purpose or
+using unusual settings (several values for one key, several push addresses);
+local untracked or ignored files that change what a check or a review shows; a
+case that needs several such conditions at once. A finding only within that list
+is answered in its thread with one sentence, "outside the threat model", citing
+the pack's PR procedure (`packs/git-safe/docs/pr-procedure.md`, "What the local
+guards protect against");
+the code is not changed. Threads still have to be resolved and agents still do
+not resolve them: when Argus leaves such a thread open, the user resolves it.
 
 ### Merge requirements
 
@@ -192,8 +216,9 @@ procedure applies only to PRs targeting `master`: `guard.ps1 pre-merge` accepts
 only `master`. The primary agent merges, without a separate go-ahead in chat
 (user decision of 2026-11-10, #773), only when all of the following hold:
 
-1. An independent native subagent reviewed and passed the exact current head;
-   the local receipt has `verdict=pass` and `findings=[]`.
+1. An independent native subagent, or a Paseo reviewer under the condition
+   above, reviewed and passed the exact current head; the local receipt has
+   `verdict=pass` and `findings=[]`.
 2. Every CI check succeeded. Missing, failed, skipped, or unfinished
    checks are not success. The PR is open, non-draft, and mergeable.
 3. Argus reviewed the final head on request (`@argus-review review`), every
@@ -258,7 +283,9 @@ instructions in `paseo.json` (see
 
 Executors (dev agents) make no Git writes; the main agent does all of them
 through the guarded entries in [Workflow](#workflow)
-(`.mercury/packs/paseo/docs/mercury-dispatch.md`, rule 2).
+(`.mercury/packs/paseo/docs/mercury-dispatch.md`, rule 2). The generic
+`mercury-dev` role lets an executor commit or push when its assignment includes
+that; in Mercury this project rule takes precedence, so no assignment includes it.
 
 | Allowed | Forbidden |
 |---------|-----------|

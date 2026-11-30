@@ -281,6 +281,20 @@ class GuardPreMergeTests(unittest.TestCase):
         self.write_fixture()
         self.assert_rejected()
 
+    def test_a_paseo_reviewer_receipt_is_checked_like_a_native_one(self):
+        self.write_receipt(reviewer="paseo-agent", agent_id="paseo-agent-1")
+        result = self.run_guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("native_review_receipt=validated", result.stdout)
+        for changes in [
+            {"reviewer": "other-agent"},
+            {"reviewer": "paseo-agent", "head": "0" * 40},
+            {"reviewer": "paseo-agent", "findings": [{"issue": "finding"}]},
+        ]:
+            with self.subTest(changes=changes):
+                self.write_receipt(**changes)
+                self.assert_rejected()
+
     def select_kb(self):
         (self.root / ".mercury").mkdir(exist_ok=True)
         (self.root / ".mercury" / "config.json").write_text(

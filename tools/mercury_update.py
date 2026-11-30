@@ -642,7 +642,10 @@ def merge_ready_update(a, gh, target, mercury, params, pr, head):
     if (current.get("draft") or current.get("mergeable") is not True
             or current.get("mergeable_state") not in ("clean", "unstable")):
         return False
-    merge_update(a, gh, target, mercury, params, current)
+    try:
+        merge_update(a, gh, target, mercury, params, current)
+    except MergeNotReady:
+        return False  # A required check can restart after the preflight.
     set_output("merged", "true")
     return True
 

@@ -443,8 +443,13 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
 - **PR procedure.** `docs/pr-procedure.md` is the pull request procedure every project with this pack follows, and the
   managed section points to it (#773): the main agent carries its own pull request through independent review, CI,
   one Argus review of the final head and the merge; subagents never merge; agents never resolve review threads, use
-  `--admin` or auto-merge. `pre-merge` with `-NativeReviewReceipt` accepts resolved threads and refuses unresolved ones.
-- **Push targets.** `push` needs an explicit refspec (`push -u origin <branch>`); a push without one, a force-update
+  `--admin` or auto-merge. `pre-merge` with `-NativeReviewReceipt` accepts resolved threads and refuses unresolved ones; the receipt's
+  `reviewer` is `native-subagent` or `paseo-agent` (a reviewer created in Paseo with the paseo pack's read-only
+  template), checked alike. The procedure also says what the local guards protect against and how a finding outside
+  that scope is answered.
+- **Push targets.** `push` needs an explicit refspec (`push -u origin <branch>`); without any arguments it pushes the
+  current branch only when its upstream is the branch of the same name on its remote, and then runs as
+  `push <remote> <branch>` with every check below. A push with a remote but no refspec, a force-update
   refspec (`+<src>:<dst>`) and a pattern refspec (`*`) are refused. Before pushing, `git push --dry-run --porcelain`
   lists every remote ref the push would really update, including through `push.default` or `remote.<name>.push`, and
   the push stops on a protected target, a forced update, a deletion, a rejected update or a refspec that matches no remote ref (#772), and an option that needs a value
