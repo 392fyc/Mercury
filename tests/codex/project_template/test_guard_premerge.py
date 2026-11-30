@@ -283,15 +283,17 @@ class GuardPreMergeTests(unittest.TestCase):
 
     def test_a_paseo_reviewer_receipt_needs_matching_fingerprints_of_the_head(self):
         empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -"
-        fingerprint = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{empty}\nabc  -\n"
+        fingerprint = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{empty}\n{'a' * 64}  -\n"
         self.write_receipt(reviewer="paseo-agent", fingerprint_before=fingerprint, fingerprint_after=fingerprint)
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("native_review_receipt=validated", result.stdout)
         other_head = fingerprint.replace(self.head, "0" * 40)
         staged = fingerprint.replace(empty, "1" * 64 + "  -", 1)
-        unstaged = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{'1' * 64}  -\nabc  -\n"
+        unstaged = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{'1' * 64}  -\n{'a' * 64}  -\n"
+        cut = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{empty}\n"
         for changes in [
+            {"reviewer": "paseo-agent", "fingerprint_before": cut, "fingerprint_after": cut},
             {"reviewer": "paseo-agent", "fingerprint_before": staged, "fingerprint_after": staged},
             {"reviewer": "paseo-agent", "fingerprint_before": unstaged, "fingerprint_after": unstaged},
             {"reviewer": "other-agent"},
@@ -299,7 +301,7 @@ class GuardPreMergeTests(unittest.TestCase):
             {"reviewer": "paseo-agent", "fingerprint_before": fingerprint},
             {"reviewer": "paseo-agent", "fingerprint_before": fingerprint, "fingerprint_after": ""},
             {"reviewer": "paseo-agent", "fingerprint_before": fingerprint,
-             "fingerprint_after": fingerprint.replace("abc  -", "abd  -")},
+             "fingerprint_after": fingerprint.replace("a" * 64, "b" * 64)},
             {"reviewer": "paseo-agent", "fingerprint_before": other_head, "fingerprint_after": other_head},
         ]:
             with self.subTest(changes=changes):

@@ -556,6 +556,12 @@ function Assert-NativeReviewReceipt {
     if ($lines.Count -lt 4 -or $lines[1] -cne $Head) {
       throw "Native review receipt fingerprint does not name the current HEAD on its second line."
     }
+    # The fifth line, the submodules' hash, is always printed (a hash of no input when there are none); a record
+    # without it is cut short and could hide a change. Untracked paths, when any, follow it.
+    $hashLines = if ($lines.Count -ge 5) { @(@($lines[2], $lines[3], $lines[4]) | Where-Object { $_ -cmatch '^[0-9a-f]{64} ' }) } else { @() }
+    if ($hashLines.Count -ne 3) {
+      throw "Native review receipt fingerprint is incomplete: rule 4 prints three hash lines after HEAD."
+    }
     if (-not $lines[2].StartsWith($emptyHash) -or -not $lines[3].StartsWith($emptyHash)) {
       throw "Native review receipt fingerprint shows staged or unstaged changes beside the reviewed HEAD."
     }

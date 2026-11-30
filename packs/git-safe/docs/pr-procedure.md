@@ -27,8 +27,8 @@ remove these.
      template (`mercury-dispatch.md`), and the worktree fingerprint of that page's rule 4, taken before and after the
      review, is the same both times. Its receipt has `reviewer=paseo-agent`, the Paseo agent's ID as `agent_id`, and
      the complete output of both fingerprints as `fingerprint_before` and `fingerprint_after`; `pre-merge` refuses
-     the receipt when they differ, do not name the receipt's head, or show staged or unstaged changes. Otherwise
-     `reviewer=native-subagent`.
+     the receipt when they differ, are cut short, do not name the receipt's head, or show staged or unstaged
+     changes. Otherwise `reviewer=native-subagent`.
 2. **CI.** Every check on the head has succeeded. Missing, skipped, failed or unfinished checks are not success.
 3. **Argus on the final head.** When steps 1 and 2 hold, comment `@argus-review review` once. Wait for Argus's review
    of that head with a deadline (15 minutes); if it does not arrive, or Argus reports that its budget is used up,

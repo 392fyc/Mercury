@@ -1373,7 +1373,7 @@ class PushTargetTest(unittest.TestCase):
     def test_a_push_without_arguments_uses_an_upstream_of_the_same_name_only(self):
         code, out = self.push()
         self.assertEqual(code, 1, out)
-        self.assertIn("no upstream of the same name", out)
+        self.assertIn("no single upstream of the same name", out)
         code, out = self.push("-u", "origin", self.BRANCH)
         self.assertEqual(code, 0, out)
         (self.repo / "more.txt").write_text("more\n")
@@ -1387,13 +1387,25 @@ class PushTargetTest(unittest.TestCase):
         code, out = self.push()
         self.assertEqual(code, 1, out)
         self.assertEqual(self.remote_ref("master"), self.master)
-        # The same name is still checked by the dry run: a push mapping to master is refused.
+        # Several merge values: Git takes the first for the upstream, so the push refuses rather than guess.
+        git(self.repo, "config", "--add", f"branch.{self.BRANCH}.merge", f"refs/heads/{self.BRANCH}")
+        code, out = self.push()
+        self.assertEqual(code, 1, out)
+        self.assertIn("no single upstream", out)
+        git(self.repo, "config", "--unset-all", f"branch.{self.BRANCH}.merge")
         git(self.repo, "config", f"branch.{self.BRANCH}.merge", f"refs/heads/{self.BRANCH}")
+        # The same name is still checked by the dry run: a push mapping to master is refused.
         git(self.repo, "config", "remote.origin.push", f"refs/heads/{self.BRANCH}:refs/heads/master")
         code, out = self.push()
         self.assertEqual(code, 1, out)
         self.assertIn("protected branch", out)
         self.assertEqual(self.remote_ref("master"), self.master)
+        # A mapping to another, unprotected branch is refused too: the target must be the branch of the same name.
+        git(self.repo, "config", "remote.origin.push", f"refs/heads/{self.BRANCH}:refs/heads/feature/OTHER-1")
+        code, out = self.push()
+        self.assertEqual(code, 1, out)
+        self.assertIn("instead of", out)
+        self.assertIsNone(self.remote_ref("feature/OTHER-1"))
 
     def test_force_update_and_pattern_refspecs_are_refused(self):
         for spec, message in ((f"+HEAD:refs/heads/{self.BRANCH}", "Force-update"),

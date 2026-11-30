@@ -108,7 +108,7 @@ function Assert-PushTargets {
   # one "<flag>\t<from>:<to>\t<summary>" line each. Refuse a protected target, a forced update (+) and a deletion (-).
   # The dry run drops -u/--set-upstream so it changes no configuration, -q/--quiet because a quiet push prints no
   # status lines, and runs no pre-push hook (--no-verify): the real push runs it once.
-  param([string[]]$PushArgs)
+  param([string[]]$PushArgs, [string]$ExpectedTarget = "")
 
   # Git parses options left to right and the last one wins, so an argument could switch the dry run back into a real
   # push (--no-dry-run or any abbreviation of it), and after "--" nothing is an option any more. Refuse both.
@@ -166,6 +166,9 @@ function Assert-PushTargets {
     }
     if ($flag -eq "-") {
       throw "Push would delete '$target'; deletions are forbidden."
+    }
+    if ($ExpectedTarget -and $target -cne $ExpectedTarget) {
+      throw "Push would update '$target' instead of '$ExpectedTarget'; give explicit push arguments."
     }
     $updates++
   }
@@ -579,26 +582,31 @@ switch ($Action) {
     exit 0
   }
   "push" {
+    $expectedTarget = ""
     if (-not $Arguments -or $Arguments.Count -eq 0) {
       # Without arguments, push the current branch to its upstream when that is the branch of the same name on its
-      # remote: the push is then spelled out as "<remote> <branch>" and checked like any explicit push.
+      # remote: the push is then spelled out as "<remote> <branch>" and checked like any explicit push, and the dry
+      # run must show that branch as the only target (remote.<name>.push could map it elsewhere).
       $current = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "--short", "HEAD"))".Trim()
-      $upRemote = ""
-      $upMerge = ""
+      $upRemote = @()
+      $upMerge = @()
       if ($current) {
-        $upRemote = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get", "branch.$current.remote"))".Trim()
-        $upMerge = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get", "branch.$current.merge"))".Trim()
+        # --get-all: Git reads the first of several values for the upstream, git config --get the last; refuse both
+        # cases rather than guess.
+        $upRemote = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get-all", "branch.$current.remote") | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+        $upMerge = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get-all", "branch.$current.merge") | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
       }
-      if (-not $upRemote -or $upRemote -eq "." -or $upMerge -cne "refs/heads/$current") {
-        throw "Provide explicit push arguments (no upstream of the same name is set for this branch). Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push -u origin feature/TASK-123"
+      if ($upRemote.Count -ne 1 -or $upMerge.Count -ne 1 -or $upRemote[0] -eq "." -or $upMerge[0] -cne "refs/heads/$current") {
+        throw "Provide explicit push arguments (no single upstream of the same name is set for this branch). Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push -u origin feature/TASK-123"
       }
-      $Arguments = @($upRemote, $current)
+      $Arguments = @($upRemote[0], $current)
+      $expectedTarget = "refs/heads/$current"
       Write-Output "push: no arguments given; pushing '$current' to its upstream of the same name."
     }
 
     $pushCommand = Build-PushCommandText -PushArgs $Arguments
     Invoke-Guard -GuardAction "pre-push" -PushCommandText $pushCommand
-    Assert-PushTargets -PushArgs $Arguments
+    Assert-PushTargets -PushArgs $Arguments -ExpectedTarget $expectedTarget
     $gitArgs = @("-C", $repoRoot, "push") + $Arguments
     Invoke-Git -GitArgs $gitArgs
     exit 0
