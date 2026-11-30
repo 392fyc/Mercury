@@ -12,7 +12,9 @@ dispatching through Paseo needs.
 an MCP tool call. So the user's Paseo configuration must leave out the tools that would let an agent act on the
 control plane, at least `respond_to_permission` (answering permission requests) and `create_workspace`, and an
 agent session must confirm that they are not offered before it relies on Paseo. Listing pending permissions is
-read-only and may stay.
+read-only and may stay. Neither the tool list nor the command rules isolate the daemon: an agent with a shell on
+the same machine can still connect to it directly. Restricting that is host-side work outside this pack; until the
+user has put it in place, give Paseo's MCP tools only to agents the user trusts not to do so.
 
 ## Rules
 
@@ -38,15 +40,17 @@ read-only and may stay.
    ```bash
    ( set -eo pipefail
      git branch --show-current; git rev-parse HEAD
-     git diff --cached --submodule=diff | sha256sum; git diff --submodule=diff | sha256sum
+     git diff --cached --submodule=diff --ignore-submodules=none | sha256sum
+     git diff --submodule=diff --ignore-submodules=none | sha256sum
      git ls-files --others --exclude-standard )
    ```
 
    `--submodule=diff` puts the changes inside a submodule (for example a generator input under `sources/`) into the
    diff; a plain `git diff` shows only the submodule's commit with a `-dirty` mark, so a second edit inside an already
-   dirty submodule would leave the hash unchanged. Untracked files inside a submodule appear in neither the diff nor
-   the top-level untracked list, so a submodule that reports untracked content makes the fingerprint incomplete:
-   clean it, or stage what belongs to the candidate, before fingerprinting.
+   dirty submodule would leave the hash unchanged. `--ignore-submodules=none` overrides a submodule's `ignore`
+   setting (for example `ignore = dirty`), which would otherwise hide those changes. Untracked files inside a
+   submodule appear in neither the diff nor the top-level untracked list, so a submodule that reports untracked
+   content makes the fingerprint incomplete: clean it, or stage what belongs to the candidate, before fingerprinting.
 5. **Create Codex reviewers on Windows in `auto-review` mode.** In the default mode even read-only `git` commands ask
    for approval, and an orchestrating agent cannot always approve them on the user's behalf, so the review stalls.
    Even so, a command that has to run outside the sandbox can still wait for the user's approval. When the

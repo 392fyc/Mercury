@@ -11,44 +11,47 @@
 #
 # Known gaps: a bare `paseo` with no arguments also runs `onboard`, and a prefix rule cannot match "no arguments"
 # without matching every paseo command, so it is not covered here (Claude Code's settings refuse the exact command).
-# These prefix rules match the plain `paseo` spelling only. They do not cover a global option placed before
-# the subcommand (for example `paseo --host x agent mode ...`), a call through Paseo's absolute CLI path, shell
+# These prefix rules match the `paseo` spelling and the Windows wrapper `paseo.cmd`. They do not cover a global
+# option placed before the subcommand (for example `paseo --host x agent mode ...`), a call through Paseo's absolute CLI path, shell
 # trampolines, or a direct connection to the daemon port.
 
 prefix_rule(
-    pattern = ["paseo", "permit"],
+    pattern = [["paseo", "paseo.cmd"], "permit"],
     decision = "forbidden",
     justification = "Paseo control-plane commands are operated only by the user in the Paseo app.",
     match = [
         "paseo permit",
         "paseo permit ls",
         "paseo permit allow abc123",
+        "paseo.cmd permit ls",
     ],
 )
 
 prefix_rule(
-    pattern = ["paseo", "agent", "mode"],
+    pattern = [["paseo", "paseo.cmd"], "agent", "mode"],
     decision = "forbidden",
     justification = "Paseo control-plane commands are operated only by the user in the Paseo app.",
     match = [
         "paseo agent mode",
         "paseo agent mode abc123 bypass",
+        "paseo.cmd agent mode abc123 bypass",
     ],
 )
 
 prefix_rule(
-    pattern = ["paseo", "daemon"],
+    pattern = [["paseo", "paseo.cmd"], "daemon"],
     decision = "forbidden",
     justification = "Paseo control-plane commands are operated only by the user in the Paseo app.",
     match = [
         "paseo daemon",
         "paseo daemon restart",
         "paseo daemon config set daemon.usage.enabled true",
+        "paseo.cmd daemon restart",
     ],
 )
 
 prefix_rule(
-    pattern = ["paseo", ["start", "restart", "reload", "pair"]],
+    pattern = [["paseo", "paseo.cmd"], ["start", "restart", "reload", "pair"]],
     decision = "forbidden",
     justification = "Paseo control-plane commands are operated only by the user in the Paseo app (root aliases of paseo daemon).",
     match = [
@@ -56,6 +59,7 @@ prefix_rule(
         "paseo restart",
         "paseo reload",
         "paseo pair --relay",
+        "paseo.cmd restart",
     ],
     not_match = [
         "paseo status",
@@ -66,13 +70,14 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = ["paseo", ["onboard", "--relay", "--no-relay"]],
+    pattern = [["paseo", "paseo.cmd"], ["onboard", "--relay", "--no-relay"]],
     decision = "forbidden",
     justification = "Paseo control-plane commands are operated only by the user in the Paseo app (onboard configures and starts the daemon).",
     match = [
         "paseo onboard",
         "paseo --relay",
         "paseo --no-relay",
+        "paseo.cmd onboard",
     ],
     not_match = [
         "paseo ls",
