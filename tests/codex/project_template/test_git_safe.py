@@ -1392,6 +1392,15 @@ class PushTargetTest(unittest.TestCase):
         self.assertEqual(self.remote_ref("master"), self.master)
         self.assertEqual(self.remote_ref(self.BRANCH), git(self.repo, "rev-parse", "HEAD").strip())
 
+    def test_a_configured_push_mapping_cannot_reach_the_remotes_default_branch(self):
+        # The default branch looks like a task branch (build/release), so only the protected list stops it (#832).
+        git(self.repo, "config", "remote.origin.push", f"refs/heads/{self.BRANCH}:refs/heads/build/release")
+        git(self.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/build/release")
+        code, out = self.push("origin", self.BRANCH)
+        self.assertEqual(code, 1, out)
+        self.assertIn("protected branch", out)
+        self.assertIsNone(self.remote_ref("build/release"))
+
     def test_arguments_that_could_turn_the_dry_run_into_a_real_push_are_refused(self):
         git(self.repo, "config", "remote.origin.push", f"refs/heads/{self.BRANCH}:refs/heads/master")
         for args in (("--no-dry-run", "origin", self.BRANCH), ("--no-dry", "origin", self.BRANCH),

@@ -143,6 +143,12 @@ function Assert-PushTargets {
   $output = @(Invoke-Utf8Native "git" (@("-C", $repoRoot, "push", "--dry-run", "--porcelain") + $dryArgs + @("--no-verify")) -WithStderr)
   $dryExit = $LASTEXITCODE
   $protected = @(@("develop", "main", "master") + @(Get-IntegrationBranch) | Select-Object -Unique)
+  # The remote's default branch as the clone records it, as guard.ps1 protects it (#832). --quiet keeps a clone
+  # without origin/HEAD silent; stderr output would stop the script under $ErrorActionPreference = Stop.
+  $remoteHead = Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+  if ($LASTEXITCODE -eq 0 -and "$remoteHead".Trim() -match '^origin/(.+)$') {
+    $protected = @($protected + $Matches[1] | Select-Object -Unique)
+  }
   $updates = 0
   foreach ($line in $output) {
     $fields = "$line" -split "`t"
