@@ -14,8 +14,9 @@ control plane, at least `respond_to_permission` (answering permission requests) 
 agent session must confirm that they are not offered before it relies on Paseo. Listing pending permissions is
 read-only and may stay. Neither the tool list nor the command rules isolate the daemon: any agent with a shell on
 the same machine, with or without Paseo's MCP tools, can still connect to it directly. These measures only close
-the tool-call and command paths. Restricting direct access is host-side work outside this pack; until the user has
-put it in place, run in Paseo only agents the user trusts not to connect to the daemon.
+the tool-call and command paths. Isolating the daemon is not delivered: it needs host-side measures outside this
+pack, verified in a real session. Until the user has them in place, enabling Paseo's MCP tools for agents is the
+user's decision, and only agents the user trusts not to connect to the daemon run in Paseo.
 
 ## Rules
 
