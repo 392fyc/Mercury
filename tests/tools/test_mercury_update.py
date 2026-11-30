@@ -509,6 +509,25 @@ class Publish(Fixture):
         self.assertEqual(self.gh.sha(branch), head)
         self.assertEqual(self.gh.named("pr", "edit"), [])
 
+    def test_a_required_check_restarting_after_preflight_allows_publication(self):
+        branch, head, _ = self.published()
+        self.gh.all_green(head)
+        self.release(self.m_commit(3))
+        api = self.gh.api
+
+        def restart_after_read(path):
+            result = api(path)
+            if path.startswith(f"repos/{REPO}/commits/{head}/check-runs?"):
+                self.gh.set_checks(head, {"CI": ("in_progress", None), "Mercury verify": ("completed", "success")})
+            return result
+
+        with unittest.mock.patch.object(self.gh, "api", side_effect=restart_after_read):
+            rc, out, err = self.run_tool("publish", "--required-checks-json", '["CI"]')
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.gh.named("pr", "merge"), [])
+        self.assertNotEqual(self.gh.sha(branch), head)
+        self.assertEqual(len(self.gh.named("pr", "edit")), 1)
+
     def test_a_green_but_nonmergeable_update_can_still_receive_a_new_release(self):
         branch, head, pr = self.published()
         for version, details in enumerate((

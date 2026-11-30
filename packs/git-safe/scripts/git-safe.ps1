@@ -502,7 +502,10 @@ function Assert-ReadyToSync {
     throw "Unable to inspect the working tree."
   }
   if (-not [string]::IsNullOrWhiteSpace(($changes -join ""))) {
-    throw "The branch has staged or unstaged changes. Commit them through git-safe, or set them aside, before git-safe $Command."
+    # Git can list a file whose content did not change, for example after line-ending normalization; staging it with
+    # git-safe add records the file as it is and clears the entry when nothing else changed.
+    $listed = (@($changes) | Select-Object -First 10 | ForEach-Object { "$_".Trim() }) -join "; "
+    throw "The branch has staged or unstaged changes ($listed). Commit them through git-safe, or set them aside, before git-safe $Command. If git diff shows no content change for a file (only line endings or timestamps), stage it with git-safe add and run git-safe $Command again."
   }
 }
 
@@ -577,7 +580,20 @@ switch ($Action) {
   }
   "push" {
     if (-not $Arguments -or $Arguments.Count -eq 0) {
-      throw "Provide explicit push arguments. Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push origin feature/TASK-123"
+      # Without arguments, push the current branch to its upstream when that is the branch of the same name on its
+      # remote: the push is then spelled out as "<remote> <branch>" and checked like any explicit push.
+      $current = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "--short", "HEAD"))".Trim()
+      $upRemote = ""
+      $upMerge = ""
+      if ($current) {
+        $upRemote = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get", "branch.$current.remote"))".Trim()
+        $upMerge = "$(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get", "branch.$current.merge"))".Trim()
+      }
+      if (-not $upRemote -or $upRemote -eq "." -or $upMerge -cne "refs/heads/$current") {
+        throw "Provide explicit push arguments (no upstream of the same name is set for this branch). Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push -u origin feature/TASK-123"
+      }
+      $Arguments = @($upRemote, $current)
+      Write-Output "push: no arguments given; pushing '$current' to its upstream on '$upRemote'."
     }
 
     $pushCommand = Build-PushCommandText -PushArgs $Arguments

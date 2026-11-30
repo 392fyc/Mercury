@@ -281,6 +281,26 @@ class GuardPreMergeTests(unittest.TestCase):
         self.write_fixture()
         self.assert_rejected()
 
+    def test_a_paseo_reviewer_receipt_needs_matching_fingerprints_of_the_head(self):
+        fingerprint = f"fix/621-test-guard-codex\n{self.head}\nabc  -\n"
+        self.write_receipt(reviewer="paseo-agent", fingerprint_before=fingerprint, fingerprint_after=fingerprint)
+        result = self.run_guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("native_review_receipt=validated", result.stdout)
+        other_head = f"fix/621-test-guard-codex\n{'0' * 40}\nabc  -\n"
+        for changes in [
+            {"reviewer": "other-agent"},
+            {"reviewer": "paseo-agent"},
+            {"reviewer": "paseo-agent", "fingerprint_before": fingerprint},
+            {"reviewer": "paseo-agent", "fingerprint_before": fingerprint, "fingerprint_after": ""},
+            {"reviewer": "paseo-agent", "fingerprint_before": fingerprint,
+             "fingerprint_after": fingerprint.replace("abc", "abd")},
+            {"reviewer": "paseo-agent", "fingerprint_before": other_head, "fingerprint_after": other_head},
+        ]:
+            with self.subTest(changes=changes):
+                self.write_receipt(**changes)
+                self.assert_rejected()
+
     def select_kb(self):
         (self.root / ".mercury").mkdir(exist_ok=True)
         (self.root / ".mercury" / "config.json").write_text(

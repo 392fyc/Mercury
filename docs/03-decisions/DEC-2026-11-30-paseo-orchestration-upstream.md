@@ -16,6 +16,11 @@ Decided by the user on 2026-11-30 during the Paseo trial (#829, #831, #833).
    a specific model name. A concrete value lives only in the generated or project-owned configuration that needs it,
    for example the frontmatter of `packs/core/roles/*.md`, `.codex/agents/main.toml` or `.codex/config.toml`, so a
    provider update changes configuration and no rule text.
+5. **A Paseo reviewer counts for the merge gate, on two conditions** (decided by the user later the same day, #831):
+   it was created with the read-only reviewer template of the `paseo` pack's dispatch rules, and the worktree
+   fingerprint taken before and after its review is the same. Its receipt says `reviewer=paseo-agent` and carries
+   both fingerprints, which `guard.ps1 pre-merge` compares
+   ([git-flow.md](../02-guides/git-flow.md#review-and-repairs)).
 
 ## Why
 

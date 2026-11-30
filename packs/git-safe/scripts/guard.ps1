@@ -534,8 +534,24 @@ function Assert-NativeReviewReceipt {
   if ($receipt.verdict -isnot [string] -or $receipt.verdict -cne "pass") {
     throw "Native review receipt verdict must be 'pass'."
   }
-  if ($receipt.reviewer -isnot [string] -or $receipt.reviewer -cne "native-subagent") {
-    throw "Native review receipt reviewer must be 'native-subagent'."
+  if ($receipt.reviewer -isnot [string] -or ($receipt.reviewer -cne "native-subagent" -and $receipt.reviewer -cne "paseo-agent")) {
+    throw "Native review receipt reviewer must be 'native-subagent' or 'paseo-agent'."
+  }
+  if ($receipt.reviewer -ceq "paseo-agent") {
+    # A Paseo reviewer is a separate session that a host guard does not bind to the candidate, so its receipt carries
+    # the worktree fingerprint taken before and after the review; they must match and name the reviewed HEAD.
+    foreach ($field in @("fingerprint_before", "fingerprint_after")) {
+      if (-not $receipt.PSObject.Properties[$field] -or $receipt.$field -isnot [string] -or
+          [string]::IsNullOrWhiteSpace($receipt.$field)) {
+        throw "Native review receipt from a Paseo reviewer needs a non-empty '$field'."
+      }
+    }
+    if ($receipt.fingerprint_before -cne $receipt.fingerprint_after) {
+      throw "Native review receipt fingerprints before and after the Paseo review differ."
+    }
+    if (@(($receipt.fingerprint_before -split "\r?\n") | Where-Object { $_.Trim() -ceq $Head }).Count -eq 0) {
+      throw "Native review receipt fingerprint does not name the current HEAD."
+    }
   }
   if ($receipt.agent_id -isnot [string] -or [string]::IsNullOrWhiteSpace($receipt.agent_id)) {
     throw "Native review receipt agent_id must be non-empty."
