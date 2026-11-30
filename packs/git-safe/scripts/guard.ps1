@@ -142,6 +142,17 @@ function Assert-ReviewExemptChanges {
   if ($LASTEXITCODE -ne 0) {
     throw "$stale The reviewed head $ReviewedHead is not an ancestor of it (a rewritten branch?); review the current HEAD."
   }
+  # A merge (a sync with the integration branch) can bring in or drop the integration branch's changes without them
+  # showing in the diff of the two commits, for example a conflict resolved by keeping the reviewed version (Argus on
+  # #839). Any merge commit since the reviewed head therefore needs a review of the current HEAD.
+  $merges = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "rev-list", "--merges", "${ReviewedHead}..${Head}") |
+    Where-Object { "$_" -ne "" })
+  if ($LASTEXITCODE -ne 0) {
+    throw "Unable to list the merge commits since the reviewed head $ReviewedHead."
+  }
+  if ($merges.Count -gt 0) {
+    throw "$stale A merge commit came in since the reviewed head $ReviewedHead ($($merges[0])), so the current HEAD needs its own review."
+  }
   # NUL-separated names, taken as they are; both sides of a rename; submodule pointers even where .gitmodules says
   # ignore = all (Argus on #839).
   $names = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "diff", "--no-renames", "--ignore-submodules=none",

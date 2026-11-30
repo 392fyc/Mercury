@@ -395,6 +395,21 @@ class GuardPreMergeTests(unittest.TestCase):
         result = self.assert_rejected()
         self.assertIn("Native review receipt head does not match the current HEAD.", result.stderr)
 
+    def test_a_sync_after_the_review_is_rejected_even_when_only_exempt_files_differ(self):
+        # The trunk fixes tracked.txt after the review; the sync keeps the reviewed version (as a conflict resolved
+        # "ours" would), so the two commits differ only under tests/, yet merging would drop the trunk's fix.
+        self.set_exempt(["tests/"])
+        self._git("checkout", "-q", "-b", "trunk")
+        (self.root / "tracked.txt").write_text("fixed on the trunk\n", encoding="utf-8")
+        self._git("add", "tracked.txt")
+        self._git("commit", "-q", "-m", "trunk fix")
+        self._git("checkout", "-q", "fix/621-test-guard-codex")
+        self._git("merge", "-q", "-s", "ours", "--no-edit", "trunk")
+        self.commit_after_review("tests/x.py")
+        self.assertEqual(self._git("diff", "--name-only", self.head, "HEAD").split(), ["tests/x.py"])
+        result = self.assert_rejected()
+        self.assertIn("merge commit came in since the reviewed head", result.stderr)
+
     def test_an_uncommitted_configuration_does_not_widen_the_list(self):
         self.set_exempt(["tests/"])
         config = self.root / ".mercury" / "config.json"
