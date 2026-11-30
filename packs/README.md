@@ -445,7 +445,8 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   one Argus review of the final head and the merge; subagents never merge; agents never resolve review threads, use
   `--admin` or auto-merge. `pre-merge` with `-NativeReviewReceipt` accepts resolved threads and refuses unresolved ones; the receipt's
   `reviewer` is `native-subagent`, or `paseo-agent` with matching `fingerprint_before` and `fingerprint_after` that name
-  its head with nothing staged or unstaged and are not cut short (a reviewer created in Paseo, under the conditions in `docs/pr-procedure.md`).
+  its head with nothing staged, unstaged or untracked and are not cut short, accepted only where the project selects
+  the `paseo` pack (a reviewer created in Paseo, under the conditions in `docs/pr-procedure.md`).
 - **Push targets.** `push` needs an explicit refspec (`push -u origin <branch>`); without any arguments it pushes the
   current branch to its upstream only when that is a single upstream branch of the same name (it then runs as
   `push <remote> <branch>` with every check below, and the dry run must name only that branch as the target; `branch.<name>.pushRemote` and `remote.pushDefault` are not consulted). A push with a remote

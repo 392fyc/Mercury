@@ -285,6 +285,11 @@ class GuardPreMergeTests(unittest.TestCase):
         empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -"
         fingerprint = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{empty}\n{'a' * 64}  -\n"
         self.write_receipt(reviewer="paseo-agent", fingerprint_before=fingerprint, fingerprint_after=fingerprint)
+        # Without the paseo pack the project has not opted in to Paseo reviewers.
+        self.assert_rejected()
+        (self.root / ".mercury").mkdir(exist_ok=True)
+        (self.root / ".mercury" / "config.json").write_text(
+            json.dumps({"schema_version": 1, "packs": ["core", "paseo"]}), encoding="utf-8")
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("native_review_receipt=validated", result.stdout)
@@ -292,7 +297,9 @@ class GuardPreMergeTests(unittest.TestCase):
         staged = fingerprint.replace(empty, "1" * 64 + "  -", 1)
         unstaged = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{'1' * 64}  -\n{'a' * 64}  -\n"
         cut = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{empty}\n"
+        untracked = fingerprint + "conftest.py\n"
         for changes in [
+            {"reviewer": "paseo-agent", "fingerprint_before": untracked, "fingerprint_after": untracked},
             {"reviewer": "paseo-agent", "fingerprint_before": cut, "fingerprint_after": cut},
             {"reviewer": "paseo-agent", "fingerprint_before": staged, "fingerprint_after": staged},
             {"reviewer": "paseo-agent", "fingerprint_before": unstaged, "fingerprint_after": unstaged},

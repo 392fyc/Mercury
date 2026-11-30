@@ -538,6 +538,10 @@ function Assert-NativeReviewReceipt {
     throw "Native review receipt reviewer must be 'native-subagent' or 'paseo-agent'."
   }
   if ($receipt.reviewer -ceq "paseo-agent") {
+    # Only a project that dispatches through Paseo, by selecting the paseo pack, accepts these receipts.
+    if (-not (Test-PackSelected -Pack "paseo")) {
+      throw "Native review receipt reviewer 'paseo-agent' needs the paseo pack in .mercury/config.json."
+    }
     # A Paseo reviewer is a separate session that a host guard does not bind to the candidate, so its receipt carries
     # the worktree fingerprint taken before and after the review; they must match, name the reviewed HEAD and show nothing staged or unstaged.
     foreach ($field in @("fingerprint_before", "fingerprint_after")) {
@@ -561,6 +565,11 @@ function Assert-NativeReviewReceipt {
     $hashLines = if ($lines.Count -ge 5) { @(@($lines[2], $lines[3], $lines[4]) | Where-Object { $_ -cmatch '^[0-9a-f]{64} ' }) } else { @() }
     if ($hashLines.Count -ne 3) {
       throw "Native review receipt fingerprint is incomplete: rule 4 prints three hash lines after HEAD."
+    }
+    # Lines after the hashes are untracked paths, whose content the fingerprint does not cover (a local conftest.py
+    # can change what a test run shows), so the review behind a merge runs in a worktree without any.
+    if (@($lines | Select-Object -Skip 5 | Where-Object { $_ }).Count -gt 0) {
+      throw "Native review receipt fingerprint lists untracked files; review the head in a worktree without them."
     }
     if (-not $lines[2].StartsWith($emptyHash) -or -not $lines[3].StartsWith($emptyHash)) {
       throw "Native review receipt fingerprint shows staged or unstaged changes beside the reviewed HEAD."

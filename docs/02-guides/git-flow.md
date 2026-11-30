@@ -192,7 +192,8 @@ under the two conditions below (user decision of 2026-11-30, #831).
   as `agent_id`, and the complete output of both fingerprints as
   `fingerprint_before` and `fingerprint_after`; `guard.ps1 pre-merge` refuses it
   when they differ, are cut short, do not name the receipt's head, or show
-  staged or unstaged changes (the review must cover the committed head alone). The guard checks the
+  staged or unstaged changes or untracked files (the review must cover the
+  committed head alone), and when the project does not select the `paseo` pack. The guard checks the
   record, not the template: using the template stays the main agent's duty.
 
 ### Merge requirements

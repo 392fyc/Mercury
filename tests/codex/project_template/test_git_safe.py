@@ -1392,6 +1392,13 @@ class PushTargetTest(unittest.TestCase):
         code, out = self.push()
         self.assertEqual(code, 1, out)
         self.assertIn("no single upstream", out)
+        # An empty first value is counted too, not skipped in favour of the second.
+        git(self.repo, "config", "--unset-all", f"branch.{self.BRANCH}.merge")
+        git(self.repo, "config", "--add", f"branch.{self.BRANCH}.merge", "")
+        git(self.repo, "config", "--add", f"branch.{self.BRANCH}.merge", f"refs/heads/{self.BRANCH}")
+        code, out = self.push()
+        self.assertEqual(code, 1, out)
+        self.assertIn("no single upstream", out)
         git(self.repo, "config", "--unset-all", f"branch.{self.BRANCH}.merge")
         git(self.repo, "config", f"branch.{self.BRANCH}.merge", f"refs/heads/{self.BRANCH}")
         # The same name is still checked by the dry run: a push mapping to master is refused.

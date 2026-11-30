@@ -593,10 +593,12 @@ switch ($Action) {
       if ($current) {
         # --get-all: Git reads the first of several values for the upstream, git config --get the last; refuse both
         # cases rather than guess.
-        $upRemote = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get-all", "branch.$current.remote") | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
-        $upMerge = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get-all", "branch.$current.merge") | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+        # Values are counted as Git prints them, empty ones included: an empty first value is not skipped.
+        $upRemote = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get-all", "branch.$current.remote") | ForEach-Object { "$_" })
+        $upMerge = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--get-all", "branch.$current.merge") | ForEach-Object { "$_" })
       }
-      if ($upRemote.Count -ne 1 -or $upMerge.Count -ne 1 -or $upRemote[0] -eq "." -or $upMerge[0] -cne "refs/heads/$current") {
+      if ($upRemote.Count -ne 1 -or $upMerge.Count -ne 1 -or [string]::IsNullOrWhiteSpace($upRemote[0]) -or
+          $upRemote[0] -ceq "." -or $upMerge[0] -cne "refs/heads/$current") {
         throw "Provide explicit push arguments (no single upstream of the same name is set for this branch). Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push -u origin feature/TASK-123"
       }
       $Arguments = @($upRemote[0], $current)
