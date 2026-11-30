@@ -35,7 +35,7 @@ not to connect to the daemon run in Paseo.
    list, stop and report: only the user changes branch protection, and a missing required check blocks every merge.
 4. **Fingerprint the worktree around read-only reviews.** First stage the whole candidate, new files included, so that
    the staged diff carries all of it. Then, before and after a reviewer runs, record the branch, the full `HEAD`
-   commit, a hash of the full staged diff, a hash of the full unstaged diff and the list of untracked paths, and
+   commit, hashes of the full staged diff, the full unstaged diff and the submodules' changes, the untracked paths, and
    compare the two records; any difference means something changed. Without `HEAD`, a branch that moved from one
    clean commit to another would look unchanged. Untracked files are then not part of the candidate; their path list
    only shows files that appeared or disappeared. Statistics and file counts are not enough: replacing one line keeps
@@ -48,21 +48,24 @@ not to connect to the daemon run in Paseo.
      git rev-parse HEAD &&
      u=$(git submodule foreach --quiet --recursive 'git ls-files --others --exclude-standard') &&
      test -z "$u" &&
-     git diff --cached --binary --no-textconv --no-ext-diff --submodule=diff --ignore-submodules=none | sha256sum &&
-     git diff --binary --no-textconv --no-ext-diff --submodule=diff --ignore-submodules=none | sha256sum &&
+     git diff --cached --binary --no-textconv --no-ext-diff --ignore-submodules=none | sha256sum &&
+     git diff --binary --no-textconv --no-ext-diff --ignore-submodules=none | sha256sum &&
+     git submodule foreach --quiet --recursive 'echo "$displaypath"; git rev-parse HEAD &&
+       git diff --binary --no-textconv --no-ext-diff --ignore-submodules=none HEAD' | sha256sum &&
      git ls-files --others --exclude-standard )
    ```
 
    The steps are chained with `&&` instead of relying on `set -e`, which a host can switch off: in Claude Code's Bash
-   tool, `( set -e; false; echo reached )` printed `reached` and exited 0. `--binary`, `--no-textconv` and
-   `--no-ext-diff` hash the raw content: by default a text conversion or an external diff driver configured for a
-   file type can show nothing for a real change to a binary file. `--submodule=diff` puts the changes inside
-   a submodule (for example a generator input under `sources/`) into the diff; a plain `git diff` shows only the
-   submodule's commit with a `-dirty` mark, so a second edit inside an already dirty submodule would leave the hash
-   unchanged. `--ignore-submodules=none` overrides a submodule's `ignore` setting (for example `ignore = dirty`),
-   which would otherwise hide those changes. Untracked files inside a submodule appear in neither the diff nor the
-   top-level untracked list, so the command stops with a nonzero exit when any initialized submodule, at any depth,
-   has untracked files: clean them, or stage what belongs to the candidate, and fingerprint again.
+   tool, `( set -e; false; echo reached )` printed `reached` and exited 0. The diffs hash raw content: without
+   `--binary` a binary file shows only a fixed "Binary files differ" line, and by default a text conversion or an
+   external diff driver configured for a file type can show nothing for a real change. `--ignore-submodules=none`
+   overrides a submodule's `ignore` setting (for example `ignore = dirty`). The top-level diff shows a submodule only
+   as its commit with a `-dirty` mark, so the `submodule foreach` line hashes each initialized submodule, at any depth,
+   in its own directory with the same options: its `HEAD` and its staged and unstaged changes. (Git's
+   `--submodule=diff` is not enough: it runs the inner diff without these options, so a second change to a binary file
+   in a submodule left the hash unchanged.) Untracked files inside a submodule appear in none of these, so the command
+   stops with a nonzero exit when a submodule has untracked files: clean them, or stage what belongs to the
+   candidate, and fingerprint again. Files marked `assume-unchanged` or `skip-worktree` in the index are not compared.
 5. **Create Codex reviewers on Windows in `auto-review` mode.** In the default mode even read-only `git` commands ask
    for approval, and an orchestrating agent cannot always approve them on the user's behalf, so the review stalls.
    Even so, a command that has to run outside the sandbox can still wait for the user's approval. When the
@@ -146,8 +149,8 @@ You are a read-only reviewer: change no file, run no Git write, write nothing to
 Candidate:
 - Paseo workspace: <workspaceId of the task worktree>; worktree: <absolute path>; branch: <branch>
 - Base commit: <full sha>; candidate: <full HEAD sha> plus <the staged diff, or "nothing staged">
-- Fingerprint at dispatch: HEAD <full sha>; staged diff sha256 <hash>; unstaged diff <hash or "empty">; untracked
-  <paths, or "none">. Check it at the start and at the end and report any difference.
+- Fingerprint at dispatch: HEAD <full sha>; staged diff sha256 <hash>; unstaged diff <hash or "empty">; submodules
+  <hash>; untracked <paths, or "none">. Check it at the start and at the end and report any difference.
 - Issue scope: #<n>: <goal and acceptance criteria>; out of scope: <...>
 
 Review focus: <behaviour, security or permission changes, rule text, cross-references, tests>
