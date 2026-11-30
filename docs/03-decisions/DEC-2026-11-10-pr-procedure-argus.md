@@ -31,7 +31,9 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
      new review, and the guard enforces it: `guard.ps1 pre-merge` accepts the earlier receipt when its head is an
      ancestor of the current head and every changed file lies under `params.review_exempt_paths` (none by default;
      Mercury lists `tests/` and `docs/00-progress/`). The user chose to relax the guard over a rule without a guard.
-     Code, scripts, guards, CI workflows and rule text always get a review of the new head.
+     Code, scripts, guards, CI workflows and rule text always get a review of the new head, and so does a head with a
+     merge commit since the review (a sync), because a merge can drop the integration branch's changes without them
+     showing in the diff.
 
 ## What it replaces
 

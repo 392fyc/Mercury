@@ -224,7 +224,8 @@ Mercury's review-exempt paths (`params.review_exempt_paths` in
 2026-12-01, #833) are `tests/` and `docs/00-progress/`: commits after a passing
 review that change only files there need no new independent review, and
 `pre-merge` accepts the earlier receipt and lists those files. Every other path,
-rule text included (see the list below), needs a review of the new head.
+rule text included (see the list below), and any merge commit since the reviewed
+head (a `sync`) needs a review of the new head.
 
 Argus, the merge command and when to stop and ask the user follow the pack's PR
 procedure (steps 3 and 5, "When to stop and ask the user"; #796 for a failed
