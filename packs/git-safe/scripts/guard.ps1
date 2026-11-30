@@ -537,44 +537,8 @@ function Assert-NativeReviewReceipt {
   if ($receipt.reviewer -isnot [string] -or ($receipt.reviewer -cne "native-subagent" -and $receipt.reviewer -cne "paseo-agent")) {
     throw "Native review receipt reviewer must be 'native-subagent' or 'paseo-agent'."
   }
-  if ($receipt.reviewer -ceq "paseo-agent") {
-    # Only a project that dispatches through Paseo, by selecting the paseo pack, accepts these receipts.
-    if (-not (Test-PackSelected -Pack "paseo")) {
-      throw "Native review receipt reviewer 'paseo-agent' needs the paseo pack in .mercury/config.json."
-    }
-    # A Paseo reviewer is a separate session that a host guard does not bind to the candidate, so its receipt carries
-    # the worktree fingerprint taken before and after the review; they must match, name the reviewed HEAD and show nothing staged or unstaged.
-    foreach ($field in @("fingerprint_before", "fingerprint_after")) {
-      if (-not $receipt.PSObject.Properties[$field] -or $receipt.$field -isnot [string] -or
-          [string]::IsNullOrWhiteSpace($receipt.$field)) {
-        throw "Native review receipt from a Paseo reviewer needs a non-empty '$field'."
-      }
-    }
-    if ($receipt.fingerprint_before -cne $receipt.fingerprint_after) {
-      throw "Native review receipt fingerprints before and after the Paseo review differ."
-    }
-    # Rule 4 prints the branch, HEAD, then the hashes of the staged and the unstaged diff. Both diffs must be empty
-    # (the sha256 of no input), so that the review covered the committed head and nothing beside it.
-    $lines = @($receipt.fingerprint_before -split "\r?\n" | ForEach-Object { $_.Trim() })
-    $emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    if ($lines.Count -lt 4 -or $lines[1] -cne $Head) {
-      throw "Native review receipt fingerprint does not name the current HEAD on its second line."
-    }
-    # The fifth line, the submodules' hash, is always printed (a hash of no input when there are none); a record
-    # without it is cut short and could hide a change. Untracked paths, when any, follow it.
-    $hashLines = if ($lines.Count -ge 5) { @(@($lines[2], $lines[3], $lines[4]) | Where-Object { $_ -cmatch '^[0-9a-f]{64} ' }) } else { @() }
-    if ($hashLines.Count -ne 3) {
-      throw "Native review receipt fingerprint is incomplete: rule 4 prints three hash lines after HEAD."
-    }
-    # Lines after the hashes are untracked paths, whose content the fingerprint does not cover (a local conftest.py
-    # can change what a test run shows), so the review behind a merge runs in a worktree without any.
-    if (@($lines | Select-Object -Skip 5 | Where-Object { $_ }).Count -gt 0) {
-      throw "Native review receipt fingerprint lists untracked files; review the head in a worktree without them."
-    }
-    if (-not $lines[2].StartsWith($emptyHash) -or -not $lines[3].StartsWith($emptyHash)) {
-      throw "Native review receipt fingerprint shows staged or unstaged changes beside the reviewed HEAD."
-    }
-  }
+  # A paseo-agent receipt records a reviewer created in Paseo with the dispatch rules' read-only template. The guard
+  # checks the record only; creating the reviewer that way is the main agent's duty.
   if ($receipt.agent_id -isnot [string] -or [string]::IsNullOrWhiteSpace($receipt.agent_id)) {
     throw "Native review receipt agent_id must be non-empty."
   }

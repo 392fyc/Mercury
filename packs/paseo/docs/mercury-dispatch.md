@@ -181,15 +181,7 @@ End with the requirements you could not cover.
 
 The reviewer prompt does not include the main agent's own conclusions, so the review stays independent.
 
-A reviewer created in Paseo is a separate session, not the host's native subagent, and the host's read-only guard
-does not bind it to the candidate. Its review counts for the git-safe pack's merge gate only when it was created
-with this template and the rule 4 fingerprint, taken by the main agent right before dispatch and again after the
-reviewer's final report, is the same both times (user decision of 2026-11-30, Mercury #831). Record it with
-`reviewer=paseo-agent`, the Paseo agent's ID as `agent_id`, and the complete output of the two fingerprints as
-`fingerprint_before` and `fingerprint_after` (the PR procedure lists the other fields); `pre-merge` refuses the
-receipt when they differ, are cut short, do not name its head, or show staged or unstaged changes or untracked
-files (for the merge gate the candidate is the committed head alone, in a worktree without untracked files), and
-in a project that does not select this pack. Files Git ignores are outside the fingerprint: remove a local ignored
-file that can change a check's result (for example a `conftest.py`) before the final review. A review created any
-other way, or with differing fingerprints, needs a new review of the exact head before merging. Record each review
-under what it was.
+A reviewer created in Paseo is a separate session, not the host's native subagent. Its review counts for the
+git-safe pack's merge gate when the main agent created it with this template (user decision of 2026-11-30, Mercury
+#831). Record it with `reviewer=paseo-agent` and the Paseo agent's ID as `agent_id`; the PR procedure lists the other
+fields, and `pre-merge` checks the receipt like a native one. Record each review under what it was.

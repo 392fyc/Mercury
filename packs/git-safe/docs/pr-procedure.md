@@ -23,15 +23,9 @@ remove these.
    `pull_request`, `head`, `verdict`, `reviewer`, `agent_id`, `reviewed_at` and `findings`; `verdict=pass` and
    `findings=[]` only when no blocking finding remains. A receipt is not an approval and grants nothing.
    - Where the project dispatches agents through Paseo (the `paseo` pack), a reviewer agent created in Paseo may
-     give this review instead (Mercury #831), on two conditions: it was created with the pack's read-only reviewer
-     template (`mercury-dispatch.md`), and the worktree fingerprint of that page's rule 4, taken before and after the
-     review, is the same both times. Its receipt has `reviewer=paseo-agent`, the Paseo agent's ID as `agent_id`, and
-     the complete output of both fingerprints as `fingerprint_before` and `fingerprint_after`; `pre-merge` refuses
-     the receipt when they differ, are cut short, do not name the receipt's head, or show staged or unstaged
-     changes or untracked files, and refuses `paseo-agent` in a project that does not select the `paseo` pack.
-     Otherwise `reviewer=native-subagent`. Files Git ignores are outside the fingerprint, for native reviews as well:
-     remove a local ignored file that can change a check's result (for example a `conftest.py`) before the final
-     review.
+     give this review instead (Mercury #831). The main agent creates it with the pack's read-only reviewer template
+     (`mercury-dispatch.md`); its receipt has `reviewer=paseo-agent` and the Paseo agent's ID as `agent_id`, and
+     `pre-merge` checks it like a native one: the guard checks the record only. Otherwise `reviewer=native-subagent`.
 2. **CI.** Every check on the head has succeeded. Missing, skipped, failed or unfinished checks are not success.
 3. **Argus on the final head.** When steps 1 and 2 hold, comment `@argus-review review` once. Wait for Argus's review
    of that head with a deadline (15 minutes); if it does not arrive, or Argus reports that its budget is used up,
@@ -48,7 +42,8 @@ remove these.
      of the budget) or `--config.reasoning_effort=<level>` with a lower level the deployment allows, for example
      `medium`. Use one of them for that rerun and say in the pull request which. Argus refuses any other setting in
      the comment before it calls the model.
-   - Handle every finding: fix it, or reply in its thread with the evidence why it does not apply.
+   - Handle every finding: fix it, or reply in its thread with the evidence why it does not apply. A finding
+     outside the local guards' threat model is answered as "What the local guards protect against" below says.
    - A reply is judged at once: Argus answers in the thread and resolves it if it accepts the reply. Wait for that
      answer (with the same deadline); do not start another review for a reply.
    - A finding fixed by a commit is resolved only when Argus runs again: after any commit that answers a finding,
@@ -69,6 +64,24 @@ remove these.
    is not the integration branch is merged differently, see the next section). Never `--admin`, never auto-merge, never
    a force push, never a change to branch protection to get a merge through. Recheck head, checks and threads right
    before merging. Then clean up the worktree and branch under the project's worktree rules and report.
+
+## What the local guards protect against
+
+The local guards (`git-safe.ps1`, `guard.ps1`, and the write guard of read-only roles where the project installs
+them) keep cooperating agents from mistakes: pushing to a protected branch, merging without the review, the checks or
+the Argus step, staging or committing what should not be committed. They are not a security boundary
+(Mercury #836, user decision of 2026-11-30). Outside their scope:
+
+- an agent that sets out to get around a guard;
+- a local Git configuration or remote that someone changed on purpose, or that uses unusual settings such as several
+  values for one key;
+- local untracked or ignored files that change what a check or a review shows;
+- a case that needs several such abnormal conditions at once.
+
+A review finding (from Argus or any other reviewer) that falls only within this list is answered in its thread with
+one sentence saying it is outside the threat model, citing this section; no code changes. That counts as handling
+the finding. The rules of step 3 still hold: every thread must be resolved, and agents do not resolve threads
+themselves; when Argus does not resolve such a thread after the reply, ask the user to resolve it.
 
 ## Pull requests into a default branch that is not the integration branch
 

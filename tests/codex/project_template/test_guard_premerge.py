@@ -281,35 +281,15 @@ class GuardPreMergeTests(unittest.TestCase):
         self.write_fixture()
         self.assert_rejected()
 
-    def test_a_paseo_reviewer_receipt_needs_matching_fingerprints_of_the_head(self):
-        empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -"
-        fingerprint = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{empty}\n{'a' * 64}  -\n"
-        self.write_receipt(reviewer="paseo-agent", fingerprint_before=fingerprint, fingerprint_after=fingerprint)
-        # Without the paseo pack the project has not opted in to Paseo reviewers.
-        self.assert_rejected()
-        (self.root / ".mercury").mkdir(exist_ok=True)
-        (self.root / ".mercury" / "config.json").write_text(
-            json.dumps({"schema_version": 1, "packs": ["core", "paseo"]}), encoding="utf-8")
+    def test_a_paseo_reviewer_receipt_is_checked_like_a_native_one(self):
+        self.write_receipt(reviewer="paseo-agent", agent_id="paseo-agent-1")
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("native_review_receipt=validated", result.stdout)
-        other_head = fingerprint.replace(self.head, "0" * 40)
-        staged = fingerprint.replace(empty, "1" * 64 + "  -", 1)
-        unstaged = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{'1' * 64}  -\n{'a' * 64}  -\n"
-        cut = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{empty}\n"
-        untracked = fingerprint + "conftest.py\n"
         for changes in [
-            {"reviewer": "paseo-agent", "fingerprint_before": untracked, "fingerprint_after": untracked},
-            {"reviewer": "paseo-agent", "fingerprint_before": cut, "fingerprint_after": cut},
-            {"reviewer": "paseo-agent", "fingerprint_before": staged, "fingerprint_after": staged},
-            {"reviewer": "paseo-agent", "fingerprint_before": unstaged, "fingerprint_after": unstaged},
             {"reviewer": "other-agent"},
-            {"reviewer": "paseo-agent"},
-            {"reviewer": "paseo-agent", "fingerprint_before": fingerprint},
-            {"reviewer": "paseo-agent", "fingerprint_before": fingerprint, "fingerprint_after": ""},
-            {"reviewer": "paseo-agent", "fingerprint_before": fingerprint,
-             "fingerprint_after": fingerprint.replace("a" * 64, "b" * 64)},
-            {"reviewer": "paseo-agent", "fingerprint_before": other_head, "fingerprint_after": other_head},
+            {"reviewer": "paseo-agent", "head": "0" * 40},
+            {"reviewer": "paseo-agent", "findings": [{"issue": "finding"}]},
         ]:
             with self.subTest(changes=changes):
                 self.write_receipt(**changes)
