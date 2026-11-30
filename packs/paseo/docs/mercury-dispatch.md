@@ -48,13 +48,15 @@ not to connect to the daemon run in Paseo.
      git rev-parse HEAD &&
      u=$(git submodule foreach --quiet --recursive 'git ls-files --others --exclude-standard') &&
      test -z "$u" &&
-     git diff --cached --submodule=diff --ignore-submodules=none | sha256sum &&
-     git diff --submodule=diff --ignore-submodules=none | sha256sum &&
+     git diff --cached --binary --no-textconv --no-ext-diff --submodule=diff --ignore-submodules=none | sha256sum &&
+     git diff --binary --no-textconv --no-ext-diff --submodule=diff --ignore-submodules=none | sha256sum &&
      git ls-files --others --exclude-standard )
    ```
 
    The steps are chained with `&&` instead of relying on `set -e`, which a host can switch off: in Claude Code's Bash
-   tool, `( set -e; false; echo reached )` printed `reached` and exited 0. `--submodule=diff` puts the changes inside
+   tool, `( set -e; false; echo reached )` printed `reached` and exited 0. `--binary`, `--no-textconv` and
+   `--no-ext-diff` hash the raw content: by default a text conversion or an external diff driver configured for a
+   file type can show nothing for a real change to a binary file. `--submodule=diff` puts the changes inside
    a submodule (for example a generator input under `sources/`) into the diff; a plain `git diff` shows only the
    submodule's commit with a `-dirty` mark, so a second edit inside an already dirty submodule would leave the hash
    unchanged. `--ignore-submodules=none` overrides a submodule's `ignore` setting (for example `ignore = dirty`),
