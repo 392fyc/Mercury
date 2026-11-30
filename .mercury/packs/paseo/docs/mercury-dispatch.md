@@ -39,19 +39,24 @@ put it in place, run in Paseo only agents the user trusts not to connect to the 
    means the fingerprint is incomplete and must not be compared):
 
    ```bash
-   ( set -eo pipefail
-     git branch --show-current; git rev-parse HEAD
-     git diff --cached --submodule=diff --ignore-submodules=none | sha256sum
-     git diff --submodule=diff --ignore-submodules=none | sha256sum
+   ( set -o pipefail
+     git branch --show-current &&
+     git rev-parse HEAD &&
+     u=$(git submodule foreach --quiet --recursive 'git ls-files --others --exclude-standard') &&
+     test -z "$u" &&
+     git diff --cached --submodule=diff --ignore-submodules=none | sha256sum &&
+     git diff --submodule=diff --ignore-submodules=none | sha256sum &&
      git ls-files --others --exclude-standard )
    ```
 
-   `--submodule=diff` puts the changes inside a submodule (for example a generator input under `sources/`) into the
-   diff; a plain `git diff` shows only the submodule's commit with a `-dirty` mark, so a second edit inside an already
-   dirty submodule would leave the hash unchanged. `--ignore-submodules=none` overrides a submodule's `ignore`
-   setting (for example `ignore = dirty`), which would otherwise hide those changes. Untracked files inside a
-   submodule appear in neither the diff nor the top-level untracked list, so a submodule that reports untracked
-   content makes the fingerprint incomplete: clean it, or stage what belongs to the candidate, before fingerprinting.
+   The steps are chained with `&&` instead of relying on `set -e`, which a host can switch off: in Claude Code's Bash
+   tool, `( set -e; false; echo reached )` printed `reached` and exited 0. `--submodule=diff` puts the changes inside
+   a submodule (for example a generator input under `sources/`) into the diff; a plain `git diff` shows only the
+   submodule's commit with a `-dirty` mark, so a second edit inside an already dirty submodule would leave the hash
+   unchanged. `--ignore-submodules=none` overrides a submodule's `ignore` setting (for example `ignore = dirty`),
+   which would otherwise hide those changes. Untracked files inside a submodule appear in neither the diff nor the
+   top-level untracked list, so the command stops with a nonzero exit when any initialized submodule, at any depth,
+   has untracked files: clean them, or stage what belongs to the candidate, and fingerprint again.
 5. **Create Codex reviewers on Windows in `auto-review` mode.** In the default mode even read-only `git` commands ask
    for approval, and an orchestrating agent cannot always approve them on the user's behalf, so the review stalls.
    Even so, a command that has to run outside the sandbox can still wait for the user's approval. When the
