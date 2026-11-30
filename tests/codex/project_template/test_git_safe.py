@@ -282,9 +282,11 @@ class GitSafeSyncTest(unittest.TestCase):
         code, out = self.sync()
         self.assertNotEqual(code, 0)
         self.assertIn("staged or unstaged changes", out)
-        self.assertIn("shared.txt", out)
+        self.assertIn("[ M] shared.txt", out)  # changed in the work tree only
         git(self.repo, "add", "shared.txt")
-        self.assertIn("staged or unstaged changes", self.sync()[1])
+        out = self.sync()[1]
+        self.assertIn("staged or unstaged changes", out)
+        self.assertIn("[M ] shared.txt", out)  # staged: the re-stage hint does not apply
         git(self.repo, "reset", "-q", "--hard")
         for args in (("origin", "develop"), ("-Message", "x")):
             with self.subTest(args=args):
