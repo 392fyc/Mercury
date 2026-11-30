@@ -282,19 +282,24 @@ class GuardPreMergeTests(unittest.TestCase):
         self.assert_rejected()
 
     def test_a_paseo_reviewer_receipt_needs_matching_fingerprints_of_the_head(self):
-        fingerprint = f"fix/621-test-guard-codex\n{self.head}\nabc  -\n"
+        empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -"
+        fingerprint = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{empty}\nabc  -\n"
         self.write_receipt(reviewer="paseo-agent", fingerprint_before=fingerprint, fingerprint_after=fingerprint)
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("native_review_receipt=validated", result.stdout)
-        other_head = f"fix/621-test-guard-codex\n{'0' * 40}\nabc  -\n"
+        other_head = fingerprint.replace(self.head, "0" * 40)
+        staged = fingerprint.replace(empty, "1" * 64 + "  -", 1)
+        unstaged = f"fix/621-test-guard-codex\n{self.head}\n{empty}\n{'1' * 64}  -\nabc  -\n"
         for changes in [
+            {"reviewer": "paseo-agent", "fingerprint_before": staged, "fingerprint_after": staged},
+            {"reviewer": "paseo-agent", "fingerprint_before": unstaged, "fingerprint_after": unstaged},
             {"reviewer": "other-agent"},
             {"reviewer": "paseo-agent"},
             {"reviewer": "paseo-agent", "fingerprint_before": fingerprint},
             {"reviewer": "paseo-agent", "fingerprint_before": fingerprint, "fingerprint_after": ""},
             {"reviewer": "paseo-agent", "fingerprint_before": fingerprint,
-             "fingerprint_after": fingerprint.replace("abc", "abd")},
+             "fingerprint_after": fingerprint.replace("abc  -", "abd  -")},
             {"reviewer": "paseo-agent", "fingerprint_before": other_head, "fingerprint_after": other_head},
         ]:
             with self.subTest(changes=changes):

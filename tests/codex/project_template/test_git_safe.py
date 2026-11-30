@@ -282,6 +282,7 @@ class GitSafeSyncTest(unittest.TestCase):
         code, out = self.sync()
         self.assertNotEqual(code, 0)
         self.assertIn("staged or unstaged changes", out)
+        self.assertIn("shared.txt", out)
         git(self.repo, "add", "shared.txt")
         self.assertIn("staged or unstaged changes", self.sync()[1])
         git(self.repo, "reset", "-q", "--hard")

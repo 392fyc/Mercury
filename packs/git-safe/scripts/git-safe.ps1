@@ -502,10 +502,10 @@ function Assert-ReadyToSync {
     throw "Unable to inspect the working tree."
   }
   if (-not [string]::IsNullOrWhiteSpace(($changes -join ""))) {
-    # Git can list a file whose content did not change, for example after line-ending normalization; staging it with
-    # git-safe add records the file as it is and clears the entry when nothing else changed.
+    # Where Git cannot refresh the index (for example a sandbox user who does not own the worktree), a file whose
+    # content did not change can still be listed; staging it with git-safe add clears it if the content is the same.
     $listed = (@($changes) | Select-Object -First 10 | ForEach-Object { "$_".Trim() }) -join "; "
-    throw "The branch has staged or unstaged changes ($listed). Commit them through git-safe, or set them aside, before git-safe $Command. If git diff shows no content change for a file (only line endings or timestamps), stage it with git-safe add and run git-safe $Command again."
+    throw "The branch has staged or unstaged changes ($listed). Commit them through git-safe, or set them aside, before git-safe $Command. If git diff shows no content change for a file (only line endings or timestamps), stage it with git-safe add and run git-safe $Command again; a file still listed after that has a real change."
   }
 }
 
@@ -593,7 +593,7 @@ switch ($Action) {
         throw "Provide explicit push arguments (no upstream of the same name is set for this branch). Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath push -u origin feature/TASK-123"
       }
       $Arguments = @($upRemote, $current)
-      Write-Output "push: no arguments given; pushing '$current' to its upstream on '$upRemote'."
+      Write-Output "push: no arguments given; pushing '$current' to its upstream of the same name."
     }
 
     $pushCommand = Build-PushCommandText -PushArgs $Arguments

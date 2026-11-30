@@ -539,7 +539,7 @@ function Assert-NativeReviewReceipt {
   }
   if ($receipt.reviewer -ceq "paseo-agent") {
     # A Paseo reviewer is a separate session that a host guard does not bind to the candidate, so its receipt carries
-    # the worktree fingerprint taken before and after the review; they must match and name the reviewed HEAD.
+    # the worktree fingerprint taken before and after the review; they must match, name the reviewed HEAD and show nothing staged or unstaged.
     foreach ($field in @("fingerprint_before", "fingerprint_after")) {
       if (-not $receipt.PSObject.Properties[$field] -or $receipt.$field -isnot [string] -or
           [string]::IsNullOrWhiteSpace($receipt.$field)) {
@@ -549,8 +549,15 @@ function Assert-NativeReviewReceipt {
     if ($receipt.fingerprint_before -cne $receipt.fingerprint_after) {
       throw "Native review receipt fingerprints before and after the Paseo review differ."
     }
-    if (@(($receipt.fingerprint_before -split "\r?\n") | Where-Object { $_.Trim() -ceq $Head }).Count -eq 0) {
-      throw "Native review receipt fingerprint does not name the current HEAD."
+    # Rule 4 prints the branch, HEAD, then the hashes of the staged and the unstaged diff. Both diffs must be empty
+    # (the sha256 of no input), so that the review covered the committed head and nothing beside it.
+    $lines = @($receipt.fingerprint_before -split "\r?\n" | ForEach-Object { $_.Trim() })
+    $emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    if ($lines.Count -lt 4 -or $lines[1] -cne $Head) {
+      throw "Native review receipt fingerprint does not name the current HEAD on its second line."
+    }
+    if (-not $lines[2].StartsWith($emptyHash) -or -not $lines[3].StartsWith($emptyHash)) {
+      throw "Native review receipt fingerprint shows staged or unstaged changes beside the reviewed HEAD."
     }
   }
   if ($receipt.agent_id -isnot [string] -or [string]::IsNullOrWhiteSpace($receipt.agent_id)) {

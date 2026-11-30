@@ -187,5 +187,6 @@ with this template and the rule 4 fingerprint, taken by the main agent right bef
 reviewer's final report, is the same both times (user decision of 2026-11-30, Mercury #831). Record it with
 `reviewer=paseo-agent`, the Paseo agent's ID as `agent_id`, and the complete output of the two fingerprints as
 `fingerprint_before` and `fingerprint_after` (the PR procedure lists the other fields); `pre-merge` refuses the
-receipt when they differ or do not name its head. A review created any other way, or with differing fingerprints,
+receipt when they differ, do not name its head, or show staged or unstaged changes (for the merge gate the
+candidate is the committed head alone). A review created any other way, or with differing fingerprints,
 needs a new review of the exact head before merging. Record each review under what it was.
