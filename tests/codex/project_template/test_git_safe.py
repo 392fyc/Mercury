@@ -1113,6 +1113,17 @@ class GitSafeMessageFileTest(unittest.TestCase):
                 self.assertIn(expected, bare(out))
         self.assertEqual(self.commits(), "1")
 
+    def test_the_commit_is_recorded_as_utf8_whatever_the_repository_encoding(self):
+        # A repository set to another commit encoding must not get UTF-8 bytes labelled as that encoding.
+        git(self.repo, "config", "i18n.commitEncoding", "GBK")
+        text = "chore(TASK-6): 中文说明\n"
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", self.message_file(text))
+        self.assertEqual(code, 0, out)
+        header, body = git(self.repo, "cat-file", "commit", "HEAD").split("\n\n", 1)
+        self.assertNotIn("\nencoding ", "\n" + header)
+        self.assertEqual(body, text)
+
     def test_a_file_that_is_not_utf8_is_refused(self):
         # Not valid UTF-8, so none of these may be committed with U+FFFD: a GBK file, the same bytes after a UTF-8
         # byte order mark (a reader that honours the mark must not fall back to lenient decoding), and UTF-16.

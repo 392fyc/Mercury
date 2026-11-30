@@ -531,12 +531,14 @@ switch ($Action) {
         } finally {
           $stream.Dispose()
         }
-        Invoke-Git -GitArgs @("-C", $repoRoot, "commit", "-F", $messageCopy)
+        # The bytes are UTF-8, so the commit is recorded as UTF-8 whatever i18n.commitEncoding the repository sets;
+        # otherwise Git would label UTF-8 bytes with another encoding and readers would decode them wrongly.
+        Invoke-Git -GitArgs @("-C", $repoRoot, "-c", "i18n.commitEncoding=UTF-8", "commit", "-F", $messageCopy)
       } finally {
         if ($created) { Remove-Item -LiteralPath $messageCopy -ErrorAction SilentlyContinue }
       }
     } else {
-      Invoke-Git -GitArgs @("-C", $repoRoot, "commit", "-m", $Message)
+      Invoke-Git -GitArgs @("-C", $repoRoot, "-c", "i18n.commitEncoding=UTF-8", "commit", "-m", $Message)
     }
     try {
       if (-not (Test-GitPath -Name "MERGE_HEAD")) {

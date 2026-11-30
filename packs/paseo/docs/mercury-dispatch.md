@@ -8,6 +8,12 @@ with them. These rules say how the main agent does that so that the project's Gi
 Each rule gives its reason. Scope, evidence and completion follow `mercury-task-contract.md`; this page adds only what
 dispatching through Paseo needs.
 
+**Before agents get Paseo's MCP tools.** The command rules of this pack check shell commands only and cannot stop
+an MCP tool call. So the user's Paseo configuration must leave out the tools that would let an agent act on the
+control plane, at least `respond_to_permission` (answering permission requests) and `create_workspace`, and an
+agent session must confirm that they are not offered before it relies on Paseo. Listing pending permissions is
+read-only and may stay.
+
 ## Rules
 
 1. **Name the provider and the model when creating an agent.** Never rely on a provider's default model: the default
@@ -38,7 +44,9 @@ dispatching through Paseo needs.
 
    `--submodule=diff` puts the changes inside a submodule (for example a generator input under `sources/`) into the
    diff; a plain `git diff` shows only the submodule's commit with a `-dirty` mark, so a second edit inside an already
-   dirty submodule would leave the hash unchanged.
+   dirty submodule would leave the hash unchanged. Untracked files inside a submodule appear in neither the diff nor
+   the top-level untracked list, so a submodule that reports untracked content makes the fingerprint incomplete:
+   clean it, or stage what belongs to the candidate, before fingerprinting.
 5. **Create Codex reviewers on Windows in `auto-review` mode.** In the default mode even read-only `git` commands ask
    for approval, and an orchestrating agent cannot always approve them on the user's behalf, so the review stalls.
    Even so, a command that has to run outside the sandbox can still wait for the user's approval. When the
@@ -139,3 +147,8 @@ End with the requirements you could not cover.
 ```
 
 The reviewer prompt does not include the main agent's own conclusions, so the review stays independent.
+
+A reviewer created in Paseo is a separate session, not the host's native subagent. Use it for the review rounds
+during the work. Where the repository's merge gate asks for a native subagent review (the git-safe pack's PR
+procedure and its `reviewer=native-subagent` receipt), run that native review on the exact final head as well, and
+record each review under what it was.
