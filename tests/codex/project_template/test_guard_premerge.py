@@ -359,6 +359,22 @@ class GuardPreMergeTests(unittest.TestCase):
                 self.assertIn("outside params.review_exempt_paths", result.stderr)
                 self.assertIn(rel, result.stderr)
 
+    def test_instruction_files_and_dot_directories_under_an_exempt_path_are_not_exempt(self):
+        # A host reads these as rules wherever they sit, so they need a review of the new head (Argus on #839).
+        self.set_exempt(["tests/"])
+        for rel in ("tests/AGENTS.md", "tests/sub/agents.md", "tests/CLAUDE.md", "tests/CLAUDE.local.md",
+                    "tests/AGENTS.override.md", "tests/.claude/rules/x.md", "tests/.codex/config.toml",
+                    "tests/.gitattributes"):
+            with self.subTest(changed=rel):
+                self._git("reset", "-q", "--hard", self.head)
+                self.commit_after_review("tests/fine.py", rel)
+                result = self.assert_rejected()
+                self.assertIn(rel, result.stderr)
+        self._git("reset", "-q", "--hard", self.head)
+        self.commit_after_review("tests/agents_notes.md", "tests/sub/README.md")  # other names stay exempt
+        result = self.run_guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_a_deletion_or_rename_out_of_an_exempt_path_is_rejected(self):
         self.set_exempt(["tests/"])
         (self.root / "tests").mkdir()

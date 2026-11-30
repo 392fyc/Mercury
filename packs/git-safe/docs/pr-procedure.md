@@ -33,7 +33,9 @@ remove these.
      `pre-merge` accepts the earlier receipt when its head is an ancestor of the current head and every file changed
      since then (`git diff --name-only --no-renames`, submodule pointers included) lies under a prefix that the
      reviewed commit's `.mercury/config.json` lists, with no merge commit in between, and prints those files.
-     Anything else, including any sync with the integration branch, needs a review of the new head. List
+     Anything else, including any sync with the integration branch, needs a review of the new head, and so does an
+     instruction file (`AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`) or a path with a
+     segment that starts with a dot (such as `.claude/` or `.gitattributes`), even under a listed prefix. List
      only tests and documents that are not rule text; code, scripts, guards, CI workflows and rule text always get
      the review.
 2. **CI.** Every check on the head has succeeded. Missing, skipped, failed or unfinished checks are not success.

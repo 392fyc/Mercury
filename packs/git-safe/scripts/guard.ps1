@@ -161,9 +161,17 @@ function Assert-ReviewExemptChanges {
     throw "Unable to list the files changed since the reviewed head $ReviewedHead."
   }
   $files = @((($names -join "`n") -split "`0") | Where-Object { $_ -ne "" })
+  # Instruction files that a host reads (AGENTS.md and the like) and any path with a segment that starts with a dot
+  # (.claude/, .codex/, .gitattributes, ...) are rule text wherever they sit, so they are never exempt, even under a
+  # listed prefix (Argus on #839).
+  $instructionFiles = @("AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md")
   $outside = @($files | Where-Object {
     $file = $_
-    -not @($exempt | Where-Object { $file.StartsWith($_, [StringComparison]::Ordinal) }).Count
+    $segments = @($file -split "/")
+    $underPrefix = @($exempt | Where-Object { $file.StartsWith($_, [StringComparison]::Ordinal) }).Count -gt 0
+    $ruleText = ($instructionFiles -contains $segments[-1]) -or
+      (@($segments | Where-Object { $_.StartsWith(".") }).Count -gt 0)
+    -not $underPrefix -or $ruleText
   })
   if ($outside.Count -gt 0) {
     throw "$stale Files changed since the reviewed head $ReviewedHead lie outside params.review_exempt_paths ($($exempt -join ', ')), so the current HEAD needs its own review: $($outside -join ', ')"
