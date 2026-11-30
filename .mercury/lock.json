@@ -42,7 +42,7 @@
     ".codex/rules/mercury-paseo.rules": "10300b678f0c8d60c13d8ac588297b776231ab5045dafeee71f06cf67898bb88",
     ".mercury/packs/core/agents.md": "5595cb45e787bebd4f1291ccb175e31c28076d3b7da3ab17c0fc7b5a8b46d427",
     ".mercury/packs/core/claude.md": "684908d2aa0353fe3406c993bd6b83b9746b68b77e990a4e41a009ebedc3a649",
-    ".mercury/packs/core/docs/mercury-dispatch.md": "517e7d295b402c8a54fa66f961afc14bab911706265057125937f0b989abb3fa",
+    ".mercury/packs/core/docs/mercury-dispatch.md": "cd69e5e0fc9322c097bd2103124bd98cbc6ea4e3c685f848956295ae1fb7d63e",
     ".mercury/packs/core/docs/mercury-gate.template.json": "92e253fe3f022594e06089b299ae1c8444834f386f7334b0dc25ee527458de39",
     ".mercury/packs/core/docs/mercury-harness-ownership.md": "76d96879d62b77a26cdf770e6e1d1c5a6008f3fb858113c318bc89a0ec295478",
     ".mercury/packs/core/docs/mercury-scenario-gate.md": "e3d3ebe8974849668d219438cfc13d48871042e1a66aaf4607e10d2e09522b19",

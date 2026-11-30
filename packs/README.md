@@ -430,7 +430,8 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
 - **Commit message.** `commit` takes exactly one of `-Message <text>` and `-MessageFile <path>`. The file form is
   for multi-line messages: the file is read as UTF-8 (a byte order mark is dropped) and becomes the message through
   `git commit -F`, with the same check and the same Git whitespace cleanup as `-Message`; a missing, empty or
-  whitespace-only file is refused, and so is `-MessageFile` on any other action.
+  whitespace-only file is refused, as is a file that is not valid UTF-8 (for example one saved in a legacy code page) and
+  `-MessageFile` on any other action.
 - **Review mark.** `mark-review` writes a snapshot of the staged tree to `mercury-review-passed` in the work tree's Git
   directory (`git rev-parse --git-path`), so it is never committed, needs no ignore rule and is separate per worktree.
 - **Branch names and protected branches** are Mercury's: `<type>/<purpose>[-<lane>][-<agent>]`; the lane and

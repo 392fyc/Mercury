@@ -1113,6 +1113,23 @@ class GitSafeMessageFileTest(unittest.TestCase):
                 self.assertIn(expected, bare(out))
         self.assertEqual(self.commits(), "1")
 
+    def test_a_file_that_is_not_utf8_is_refused(self):
+        # Not valid UTF-8, so none of these may be committed with U+FFFD: a GBK file, the same bytes after a UTF-8
+        # byte order mark (a reader that honours the mark must not fall back to lenient decoding), and UTF-16.
+        text = "chore(TASK-6): 中文说明\n"
+        cases = (("gbk.txt", text.encode("gbk")),
+                 ("bom-gbk.txt", b"\xef\xbb\xbf" + text.encode("gbk")),
+                 ("utf16.txt", text.encode("utf-16")))
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        for name, data in cases:
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_bytes(data)
+                code, out = self.run_ps("git-safe.ps1", "commit", "-MessageFile", str(path))
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("CommitmessagefileisnotvalidUTF-8", bare(out))
+        self.assertEqual(self.commits(), "1")
+
     def test_other_actions_refuse_a_message_file(self):
         (self.repo / "other.txt").write_text("y\n")
         path = self.message_file("chore(TASK-6): x\n")

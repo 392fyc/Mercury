@@ -20,24 +20,21 @@ dispatching through Paseo needs.
 3. **Before deleting or renaming a CI job, read the branch protection's required checks.** Query them read-only (for
    example `gh api repos/<owner>/<repo>/branches/<branch>/protection/required_status_checks`). If the job is on the
    list, stop and report: only the user changes branch protection, and a missing required check blocks every merge.
-4. **Fingerprint the worktree around read-only reviews.** Before and after a reviewer runs, record the branch, the full
-   `HEAD` commit, a hash of the full staged diff, a hash of the full unstaged diff and a content hash of every
-   untracked path, and compare the two records; any difference means something changed. Without `HEAD`, a branch that
-   moved from one clean commit to another would look unchanged, and without the content hashes an untracked file
-   edited during the review would too. Statistics and file counts are not enough: replacing one line keeps both.
-   The reviewer's guards check commands, they do not isolate it. In the task worktree (bash; a nonzero exit means the
-   fingerprint is incomplete and must not be compared):
+4. **Fingerprint the worktree around read-only reviews.** First stage the whole candidate, new files included, so that
+   the staged diff carries all of it. Then, before and after a reviewer runs, record the branch, the full `HEAD`
+   commit, a hash of the full staged diff, a hash of the full unstaged diff and the list of untracked paths, and
+   compare the two records; any difference means something changed. Without `HEAD`, a branch that moved from one
+   clean commit to another would look unchanged. Untracked files are then not part of the candidate; their path list
+   only shows files that appeared or disappeared. Statistics and file counts are not enough: replacing one line keeps
+   both. The reviewer's guards check commands, they do not isolate it. In the task worktree (bash; a nonzero exit
+   means the fingerprint is incomplete and must not be compared):
 
    ```bash
    ( set -eo pipefail
      git branch --show-current; git rev-parse HEAD
      git diff --cached | sha256sum; git diff | sha256sum
-     git ls-files -z --others --exclude-standard |
-       while IFS= read -r -d '' p; do sha256sum -- "./$p"; done )
+     git ls-files --others --exclude-standard )
    ```
-
-   Each path is passed after `--` and with a `./` prefix, so a file named like an option (for example `--help`) is
-   still hashed.
 5. **Create Codex reviewers on Windows in `auto-review` mode.** In the default mode even read-only `git` commands ask
    for approval, and an orchestrating agent cannot always approve them on the user's behalf, so the review stalls.
    Even so, a command that has to run outside the sandbox can still wait for the user's approval. When the
@@ -122,7 +119,7 @@ Candidate:
 - Paseo workspace: <workspaceId of the task worktree>; worktree: <absolute path>; branch: <branch>
 - Base commit: <full sha>; candidate: <full HEAD sha> plus <the staged diff, or "nothing staged">
 - Fingerprint at dispatch: HEAD <full sha>; staged diff sha256 <hash>; unstaged diff <hash or "empty">; untracked
-  <path and content hash of each, or "none">. Check it at the start and at the end and report any difference.
+  <paths, or "none">. Check it at the start and at the end and report any difference.
 - Issue scope: #<n>: <goal and acceptance criteria>; out of scope: <...>
 
 Review focus: <behaviour, security or permission changes, rule text, cross-references, tests>

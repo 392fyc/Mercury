@@ -295,7 +295,16 @@ function Read-CommitMessageFile {
   if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
     throw "Commit message file not found: $Path"
   }
-  $text = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $full).Path, [System.Text.UTF8Encoding]::new($false))
+  # Read the raw bytes, drop only a UTF-8 byte order mark, and decode strictly: bytes that are not valid UTF-8 (a file
+  # saved in a legacy ANSI code page, or UTF-16) are refused instead of being replaced with U+FFFD. ReadAllText is not
+  # used because it detects any byte order mark and then decodes with a lenient decoder of its own.
+  $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $full).Path)
+  $start = if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { 3 } else { 0 }
+  try {
+    $text = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes, $start, $bytes.Length - $start)
+  } catch [System.Text.DecoderFallbackException] {
+    throw "Commit message file is not valid UTF-8: $Path. Save it as UTF-8 and retry."
+  }
   if ([string]::IsNullOrWhiteSpace($text)) {
     throw "Commit message file is empty: $Path"
   }
