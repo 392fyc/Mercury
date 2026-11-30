@@ -36,6 +36,12 @@ D=$(fixture missing); rm "$D/$R"; expect "rules file missing" 1 "$D"
 D=$(fixture claudeok); printf '@AGENTS.md\n\n# Project notes\n' > "$D/CLAUDE.md"; expect "a CLAUDE.md that imports AGENTS.md passes" 0 "$D"
 D=$(fixture noimport); printf '# Project notes\n' > "$D/CLAUDE.md"; expect "a CLAUDE.md without the import" 1 "$D"
 D=$(fixture fenced); printf '```\n@AGENTS.md\n```\n' > "$D/CLAUDE.md"; expect "@AGENTS.md inside a code fence" 1 "$D"
+D=$(fixture longfence); printf '````\n```\n@AGENTS.md\n```\n````\n' > "$D/CLAUDE.md"; expect "@AGENTS.md inside a longer fence that holds a shorter one" 1 "$D"
+D=$(fixture tildefence); printf '~~~\n```\n~~~\n@AGENTS.md\n' > "$D/CLAUDE.md"; expect "@AGENTS.md after a closed tilde fence" 0 "$D"
+D=$(fixture dotclaude); mkdir -p "$D/.claude"; printf '# Project notes\n' > "$D/.claude/CLAUDE.md"; expect ".claude/CLAUDE.md without the import" 1 "$D"
+D=$(fixture dotclaudeok); printf '@../AGENTS.md\n' > "$D/.claude/CLAUDE.md"; expect ".claude/CLAUDE.md that imports ../AGENTS.md passes" 0 "$D"
+D=$(fixture localmd); printf '# my notes\n' > "$D/CLAUDE.local.md"; expect "CLAUDE.local.md without the import" 1 "$D"
+D=$(fixture localok); printf '# my notes\n' > "$D/CLAUDE.local.md"; printf '@AGENTS.md\n' > "$D/CLAUDE.md"; expect "CLAUDE.local.md beside a CLAUDE.md that imports AGENTS.md passes" 0 "$D"
 D=$(fixture claudecopy); { printf '@AGENTS.md\n'; sed -n '/lane-receiver-rule:begin/,/lane-receiver-rule:end/p' "$D/AGENTS.md"; } > "$D/CLAUDE.md"; expect "block copied into CLAUDE.md" 1 "$D"
 argcheck() {  # argcheck <label> <args...> — expects exit 2
   local label="$1"; shift

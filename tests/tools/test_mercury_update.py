@@ -1010,6 +1010,16 @@ class Merge(Fixture):
         rc, out, err = self.merge()
         self.assertEqual(rc, 0, out + err)
 
+    def test_a_kept_retired_claude_section_stops(self):
+        # The new lock drops the section's record while the file keeps it: once merged, nothing would remove it any more.
+        self.old_claude_section_on_base()
+        block = "\n".join([U.inst.BEGIN_TEXT, "@AGENTS.md\n\nOld claude fragment.", U.inst.END_TEXT])
+        base_text = block + "\n\n# Project notes\n"  # as old_claude_section_on_base wrote it
+        branch, head, pr = self.ready()
+        new = self.edit_branch(branch, {"CLAUDE.md": base_text})
+        self.gh.all_green(new)
+        self.assertStopped(self.merge(), "CLAUDE.md: the new lock drops the retired Mercury section, but the file still has it")
+
     def test_a_deleted_claude_md_stops(self):
         self.old_claude_section_on_base()
         branch, head, pr = self.ready()

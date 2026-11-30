@@ -438,6 +438,16 @@ def validate_update(target, mercury, base, head):
             problems.append(f"{path}: is no longer shipped (not in the new lock), so it may only be deleted, not changed")
         if mode not in ("000000", "100644", "100755"):
             problems.append(f"{path}: not a regular file (mode {mode})")
+    changed = {path for path, _mode in changes}
+    for name in inst.LEGACY_SECTION_FILES:
+        if name in old_sections and name not in new_sections and name not in changed:
+            # Unchanged file, but the new lock stops recording its section: once merged nothing would remove it any more.
+            try:
+                kept = show(target, head, name)
+                if kept is not None and inst.find_block(kept.decode("utf-8"), name) is not None:
+                    problems.append(f"{name}: the new lock drops the retired Mercury section, but the file still has it")
+            except (UnicodeDecodeError, inst.BuildError) as err:
+                problems.append(f"{name}: {err}")
     commit = new_doc.get("source_commit")
     if not isinstance(commit, str) or not inst.SHA_RE.match(commit):
         problems.append("the new lock has no valid source_commit")

@@ -1098,6 +1098,11 @@ class MercuryToolTest(unittest.TestCase):
             "no import": (lambda b: b + "\n\n# Mine \u4e2d\n", "@AGENTS.md\n\n# Mine \u4e2d\n"),
             "fenced import only": (lambda b: b + "\n```\n@AGENTS.md\n```\n", "@AGENTS.md\n```\n@AGENTS.md\n```\n"),
             "only the section": (lambda b: b + "\n", "@AGENTS.md\n"),
+            # a ``` line inside a ```` fence does not close it, so the inner import is still fenced
+            "import in a nested fence": (lambda b: b + "\n````\n```\n@AGENTS.md\n```\n````\n",
+                                         "@AGENTS.md\n````\n```\n@AGENTS.md\n```\n````\n"),
+            "import after a closed tilde fence": (lambda b: b + "\n~~~\n```\n~~~\n@AGENTS.md\n",
+                                                  "~~~\n```\n~~~\n@AGENTS.md\n"),
             "no final newline": (lambda b: "# Mine\n" + b, "# Mine\n@AGENTS.md\n"),
         }
         for name, (make, want) in cases.items():
@@ -1131,9 +1136,35 @@ class MercuryToolTest(unittest.TestCase):
         self.assertEqual(self.apply()[0], 0)
         own = "@AGENTS.md\n\n<!-- MERCURY:BEGIN not ours -->\nproject text\n<!-- MERCURY:END -->\n"
         (self.dst / "CLAUDE.md").write_bytes(own.encode("utf-8"))
-        self.assertEqual(self.apply()[0], 0)
+        code, out = self.apply()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("does not import AGENTS.md", out)
         self.assertEqual((self.dst / "CLAUDE.md").read_bytes(), own.encode("utf-8"))
         self.assertEqual(self.check()[0], 0)
+
+    def test_a_claude_entry_without_the_import_gets_a_note_and_stays(self):
+        # The project's own entry files hide AGENTS.md from Claude Code; Mercury says so and changes nothing in them.
+        self.assertEqual(self.apply()[0], 0)
+        (self.dst / ".claude").mkdir(exist_ok=True)
+        for name, text, noted in (("CLAUDE.md", "# mine\n", True), (".claude/CLAUDE.md", "@../AGENTS.md\n", False)):
+            with self.subTest(entry=name):
+                (self.dst / name).write_bytes(text.encode("utf-8"))
+                code, out = self.apply()
+                self.assertEqual(code, 0, out)
+                self.assertEqual("does not import AGENTS.md" in out, noted, out)
+                self.assertEqual((self.dst / name).read_bytes(), text.encode("utf-8"))
+
+    def test_imports_agents_matches_fences_as_commonmark_does(self):
+        f = load_tool().imports_agents
+        self.assertTrue(f("x\n@AGENTS.md\n"))
+        self.assertFalse(f("```\n@AGENTS.md\n```\n"))
+        self.assertFalse(f("````\n```\n@AGENTS.md\n````\n"))  # the shorter line does not close the fence
+        self.assertTrue(f("```\n```\n@AGENTS.md\n"))
+        self.assertFalse(f("~~~\n```\n@AGENTS.md\n"))  # another fence character does not close it
+        self.assertFalse(f("```\n``` text\n@AGENTS.md\n"))  # a closing fence has nothing after it
+        self.assertTrue(f("``` a`b\n@AGENTS.md\n"))  # a backtick in the info string: not a fence
+        self.assertTrue(f("    ```\n@AGENTS.md\n"))  # indented four spaces: code, not a fence
+        self.assertTrue(f("@../AGENTS.md\n", "@../AGENTS.md"))
 
     # linked repositories and params
 

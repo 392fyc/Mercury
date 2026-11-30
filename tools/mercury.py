@@ -1282,16 +1282,52 @@ def build_sections(frags, repos):
     return out
 
 
-def imports_agents(text):
-    """True when text has an `@AGENTS.md` line outside fenced code blocks (Claude Code skips imports inside fences)."""
-    fenced = False
+FENCE_RE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+
+
+def imports_agents(text, line_wanted="@AGENTS.md"):
+    """True when text has the import line outside fenced code blocks (Claude Code skips imports inside fences). As in
+    CommonMark, a fence closes only on a line of the same character, at least as long, with nothing after it."""
+    fence = None
     for line in text.split("\n"):
         line = line.rstrip("\r")
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-        elif not fenced and line == "@AGENTS.md":
-            return True
+        m = FENCE_RE.fullmatch(line)
+        if fence is None:
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = m.group(1)
+            elif line == line_wanted:
+                return True
+        elif m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+            fence = None
     return False
+
+
+# The project files that make Claude Code read them instead of AGENTS.md, each with the import line that brings
+# AGENTS.md back (an import resolves relative to the file that holds it).
+CLAUDE_ENTRIES = (("CLAUDE.md", "@AGENTS.md"), (".claude/CLAUDE.md", "@../AGENTS.md"), ("CLAUDE.local.md", "@AGENTS.md"))
+
+
+def claude_entry_note(target, pending=()):
+    """A note when the project keeps a Claude Code entry file and none of them imports AGENTS.md, so Claude Code would
+    not read the Mercury rules; None otherwise. pending maps an entry to the bytes this run is about to write. Mercury
+    never changes these files for this: the project decides."""
+    pending = dict(pending)
+    found, importing = [], False
+    for name, line in CLAUDE_ENTRIES:
+        p = target / name
+        if name not in pending and not p.is_file():
+            continue
+        found.append(name)
+        try:
+            text = (pending[name] if name in pending else p.read_bytes()).decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        importing = importing or imports_agents(text, line)
+    if not found or importing:
+        return None
+    return (f"{', '.join(found)} exists and does not import AGENTS.md, so Claude Code reads it instead of AGENTS.md and "
+            "misses the Mercury rules; add an `@AGENTS.md` line to CLAUDE.md (`@../AGENTS.md` in .claude/CLAUDE.md), "
+            "or set Project instructions to claude-md-and-agents-md in /config")
 
 
 def without_section(text, span):
@@ -1979,6 +2015,9 @@ def dry_report(P, target, hit):
         print(f"  {item}")
     for line in (f"conflict: {c}" for c in P.conflicts):
         print(line)
+    note = claude_entry_note(target, ((n, d) for n, _k, d, _w in P.section_actions))
+    if note:
+        print(f"mercury: note: {note}")
     problems = len(P.conflicts) + len(hit)
     print("mercury: dry run, " + (f"{problems} problem(s), an install would stop with nothing written" if problems else "no conflicts"))
 
@@ -2054,6 +2093,9 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
     if external:
         for name, hits in v1_workflows(target):
             print(f"mercury: note: v1 workflow {name} still refers to the v1 template; the project must retire or change it")
+    note = claude_entry_note(target)
+    if note:
+        print(f"mercury: note: {note}")
     return 0
 
 

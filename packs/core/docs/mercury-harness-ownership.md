@@ -36,7 +36,8 @@ deleted; whether to keep it is the project's decision.
 
 - A `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the project or in a directory above it makes Claude Code
   read that file instead of `AGENTS.md`. Either have it import `@AGENTS.md`, or set **Project instructions** to
-  `claude-md-and-agents-md` in `/config`.
+  `claude-md-and-agents-md` in `/config`. `install` and `apply` print a note when the project has such a file and
+  none of them imports `AGENTS.md` (`@../AGENTS.md` in `.claude/CLAUDE.md`); they do not change it.
 - Claude Code older than v2.1.277 does not read `AGENTS.md`; update it, or keep a `CLAUDE.md` that imports it.
 
 ## Authoring AGENTS.md
