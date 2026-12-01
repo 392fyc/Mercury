@@ -7,8 +7,8 @@ claude:
   permissionMode: plan
   readonly_guard: true
 codex:
-  model: gpt-6-luna
-  model_reasoning_effort: max
+  model: gpt-6.2-sol
+  model_reasoning_effort: medium
   web_search: live
 ---
 

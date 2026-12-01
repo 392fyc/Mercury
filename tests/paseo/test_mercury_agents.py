@@ -395,16 +395,48 @@ class EncodingTests(Base):
         self.assertEqual(self.reg(session="s3")[0], 0)
 
 
+class MessageFormatTests(unittest.TestCase):
+    def test_correlated_and_legacy_envelopes(self):
+        base = {"from": {"harness": "claude", "session": "a"}, "to": {"harness": "codex", "session": "b"},
+                "type": "request", "task": "#42", "body": "work\n"}
+        for version, extra in (("1", {}), ("2", {"request-id": "abc-123"})):
+            msg = dict(base, **{"mercury-message": version}, **extra)
+            self.assertEqual(ma.validate_message(ma.parse_yaml(ma.dump_message(msg))), msg)
+            pointer = ma.validate_message(ma.parse_yaml(ma.dump_pointer(msg, "message.yaml")), pointer=True)
+            self.assertEqual(pointer, {k: v for k, v in msg.items() if k != "body"} | {"file": "message.yaml"})
+        for kind in ("report", "handover"):
+            announcement = dict(base, **{"mercury-message": "2", "type": kind})
+            del announcement["task"]
+            self.assertEqual(ma.validate_message(announcement), announcement)
+
+    def test_invalid_correlation_fields(self):
+        header = "from: {harness: claude, session: a}\nto: {harness: codex, session: b}\nbody: work\n"
+        cases = [
+            ("1", "type: request\ntask: t\nrequest-id: r", "unknown key"),
+            ('"2"', "type: report", "mercury-message"),
+            ("3", "type: report", "mercury-message"),
+            ("2", "type: request\ntask: t", "request-id"),
+            ("2", "type: report\nrequest-id: r", "task"),
+            ("2", "type: handover\ntask: t\nrequest-id: r", "request-id"),
+            ("2", 'type: request\ntask: t\nrequest-id: ""', "request-id"),
+        ]
+        for version, fields, error in cases:
+            with self.subTest(fields=fields, version=version), self.assertRaisesRegex(ma.Invalid, error):
+                ma.validate_message(ma.parse_yaml(f"mercury-message: {version}\n{header}{fields}\n"))
+
+
 class MessageTests(Base):
     def setUp(self):
         super().setUp()
         os.environ["CODEX_THREAD_ID"] = "rcv"
         self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
 
-    def write(self, body="line one\n  indented: yes\n\nlast", to_session="rcv", from_session="snd", kind="request"):
+    def write(self, body="line one\n  indented: yes\n\nlast", to_session="rcv", from_session="snd", kind="request",
+              request_id=None):
+        correlation = ["--request-id", request_id] if request_id is not None else []
         code, out, err = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", from_session,
                                       "--to-harness", "codex", "--to-session", to_session, "--type", kind,
-                                      "--task", "#833", "--body", "-", stdin=body)
+                                      "--task", "#833", *correlation, "--body", "-", stdin=body)
         self.assertEqual(code, 0, err)
         return out.strip()
 
@@ -544,6 +576,26 @@ class MessageTests(Base):
         code, _, err = self.read(pointer.replace("harness: claude", "harness: agy"))
         self.assertEqual(code, 3)
         self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
+
+    def test_out_of_order_reports_and_retry(self):
+        first = self.write(kind="report", body="done", request_id="first")
+        second = self.write(kind="report", body="refused", request_id="second")
+        for pointer, request_id, body in ((second, "second", "refused"), (first, "first", "done"),
+                                          (self.write(kind="report", body="done", request_id="first"), "first", "done")):
+            code, raw, err = self.read(pointer, "--raw")
+            self.assertEqual(code, 0, err)
+            msg = ma.validate_message(ma.parse_yaml(raw))
+            self.assertEqual((msg["task"], msg["request-id"], msg["body"]), ("#833", request_id, body + "\n"))
+
+    def test_correlation_mismatch_preserves_file(self):
+        pointer = self.write(request_id="original")
+        file = Path(ma.parse_yaml(pointer)["file"])
+        wrong_id = pointer.replace('request-id: "original"', 'request-id: "other"')
+        for wrong in (wrong_id, pointer.replace("message: 2", "message: 1").replace(', request-id: "original"', "")):
+            with self.subTest(pointer=wrong):
+                self.assertEqual(self.read(wrong)[0], 3)
+                self.assertTrue(file.is_file())
+        self.assertEqual(self.read(pointer)[0], 0)
 
     def test_symlink_outside(self):
         pointer = self.write()

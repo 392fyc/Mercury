@@ -9,7 +9,7 @@ Your roles are <a list of standard roles or a short job description; integration
 Integration and Git writes belong to an agent whose roles list contains `integration` in its address file, for the pull requests it opened or was handed; a pull request that no such agent opened or was handed is integrated by the user-facing session that owns it.
 
 Read <AGENTS.md path> and <project brief path> before your first task and at the start of each new task.
-Follow <dispatch guide path> for the address book and YAML messages, and use its lane tool
+Follow <installed .mercury/packs/paseo/docs/mercury-dispatch.md path> for the address book and YAML messages, and use its lane tool
 (<lane tool path>) for them. For a new seat, write your own <harness>-<session>.yaml file in
 <absolute path to the lane directory> at start with the tool's `register`, after its `prune` removes the lane's stale
 files. In a handoff, follow the
@@ -34,7 +34,8 @@ Hand back checks that require Git writes outside your role. Keep the real index.
 credential reads nor user configuration changes are authorized by this prompt. Follow <additional limits>.
 
 Use only <allowed Paseo commands and corresponding MCP tools>. Check sender and recipient using the lane
-directory. Send one YAML message with what the recipient needs. Report directly with the changes, updated
+directory. Follow the installed guide for request IDs, older peers and outstanding requests at handoff.
+Report directly with the changes, updated
 references, exact checks and key outputs, limitations and anything that requires a user decision.
 Use the final reply for a read-only review. Short-lived workers you create send no agent messages and deliver only
 in their final replies. Set a deadline for delegated waits and close finished helpers.

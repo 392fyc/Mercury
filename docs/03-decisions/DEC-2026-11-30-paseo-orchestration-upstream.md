@@ -15,7 +15,9 @@ Decided by the user on 2026-11-30 during the Paseo trial (#829, #831, #833, #836
 4. **Shared rules name no models.** Shared rule text (the managed section, the guides, the decisions) does not write
    a specific model name. A concrete value lives only in the generated or project-owned configuration that needs it,
    for example the frontmatter of `packs/core/roles/*.md`, `.codex/agents/main.toml` or `.codex/config.toml`, so a
-   provider update changes configuration and no rule text.
+   provider update changes configuration and no rule text. This includes user-level and project-owned
+   `AGENTS.md`. Downstream guides point to the selected pack's installed contract under `.mercury/packs/`.
+   Each project records its own additions in project-owned guides.
 5. **A Paseo reviewer counts for the merge gate** (decided by the user later the same day, #831, #836) when the
    integrating agent created it with the read-only reviewer template of the `paseo` pack's dispatch rules. Its receipt says
    `reviewer=paseo-agent` and `guard.ps1 pre-merge` checks it like a native one
