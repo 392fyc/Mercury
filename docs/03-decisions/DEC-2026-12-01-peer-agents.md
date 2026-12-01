@@ -10,7 +10,7 @@ Status: current. Decided by the user on 2026-12-01 (#833, phases 3 and 5).
   integration and Git writes, with the lead harness as the default. Asked whether to keep the lead harness,
   the user chose “A. 保留”. For Mercury's own lane registry, the user proposed “Mercury 自己这条 lane 怎么分工？我拟的是：
   Codex 负责实现，核验；Claude 负责设计、整合和 Git 写入。” and directed “按这个模型派下一批”. This assignment
-  applies to Mercury's lane.
+  is Mercury's own lane registry entry, not a shared rule; other projects set their own in their registries.
 - A peer takes instructions from its starting prompt and the named task files in the main checkout's ignored
   `.tmp/<task>/`. Only the user-authorized task-file supplier writes those files. Peers exchange
   task pointers, requests, reports, and handovers with `paseo send --no-wait`.

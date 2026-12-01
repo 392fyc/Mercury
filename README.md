@@ -107,7 +107,7 @@ Skills (1 at time of writing), opt-in:
 |-------|---------|
 | `html-plan-zh` | Interactive Chinese implementation plan as an HTML page |
 
-The core pack installs the `mercury-handoff` skill for Codex and Claude Code. It installs `mercury-web-research` for Codex only.
+The core pack installs `mercury-handoff`, `mercury-image-api` and `mercury-test-file-delivery` for Codex and Claude Code, and `mercury-web-research` for Codex only.
 
 Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`): `mercury-dev`, `mercury-reviewer`, `mercury-acceptance`, `mercury-design`, `mercury-research`. The game-design agents moved out of Mercury (Mercury #586): the Codex copies to Ship of Theseus `.codex/agents/` (392fyc/Ship_of_Theseus#41), and the Claude copies to the user-level `~/.claude/agents/`. The user-facing session is the top-level agent. There is no separate `main` subagent.
 
@@ -119,7 +119,7 @@ Mercury registers no project-level hooks in settings for Claude Code or Codex; t
 
 A **lane** is a work route declared by the user. The project registry names its lead harness, peer lanes, and
 each agent's roles. Long-lived peers share the main checkout's Paseo workspace. The authorized task-file supplier
-writes input under its ignored `.tmp/<task>/`. Task changes belong to task worktrees, with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
+writes task files in the main checkout's ignored `.tmp/<task>/`. Task changes belong to task worktrees, with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
 
 Use the [lane contract](packs/lanes/docs/mercury-lane-contract.md) and [registry template](packs/lanes/docs/mercury-lane-project-template.md)
 to set up the registry. Mercury prints its registry path with `.mercury/packs/lanes/scripts/lane-paths.sh lanes-file`.

@@ -107,7 +107,7 @@ Before dispatching, the integrating agent settles with the user every in-scope i
    input. For an agent created by another agent, the creator supplies them. For a user-created peer, use the
    files supplied by the peer the user names in the starting prompt. Correct the named files, or name a new file
    from one of them, before sending a reminder to reread. Writing these task files is the one exception to the rule that peers never modify the main checkout:
-   only the peer that supplies the task writes them, only inside ignored `.tmp/<task>/`, and only within the user's
+   only the agent that supplies the task files (the creator, or the peer the user names) writes them, only inside ignored `.tmp/<task>/`, and only within the user's
    authorization for that task. Put executor reports in the task worktree's ignored `.tmp/report.md`.
 
    Start every agent message with the provenance tag and label it as a request, report, or handover. Send only
