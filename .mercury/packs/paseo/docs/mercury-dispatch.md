@@ -36,8 +36,7 @@ Before dispatching, the main agent settles with the user every in-scope item tha
 1. **Name the provider, model and thinking setting when creating an agent.** Paseo's [MCP reference](https://paseo.sh/docs/mcp)
    requires a `provider/model` pair for `create_agent` and maps `thinkingOptionId` to `settings.thinkingOptionId`; set
    those fields explicitly rather than relying on a provider default. A provider's default may be a model the user has
-   not approved. In a local observation on 2026-12-01, `list_models` for provider `codex` returned `gpt-6.2-astra`
-   with `isDefault: true`. The CLI reference does not document the exact `--thinking` flag spelling, so that spelling remains
+   not approved: check the current choices with `list_models` and pick the approved configuration. The CLI reference does not document the exact `--thinking` flag spelling, so that spelling remains
    **unverified** until the main agent checks the installed CLI help.
 2. **Executors change only the working tree.** When a check needs staging or any other Git write, the executor stops and
    hands the check back with the reason. It never constructs a substitute index or repository (`GIT_INDEX_FILE`,
