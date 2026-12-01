@@ -225,14 +225,16 @@ Mercury's review-exempt paths (`params.review_exempt_paths` in
 `.mercury/config.json`, the pack's PR procedure step 1) are `tests/`,
 `docs/00-progress/` and `docs/04-research/`: commits after a passing review
 that change only files there need no new independent review, and `pre-merge`
-accepts the earlier receipt and lists those files. Every other path, rule text
+accepts the earlier receipt and lists those files. An instruction file (`AGENTS.md`,
+`AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`) or a path with a segment that
+starts with a dot is never exempt, even under those directories. Every other path, rule text
 included (see the list below), and any merge commit since the reviewed head (a
 `sync`) needs a review of the new head.
 
 Argus, the merge command and when to stop and ask the user follow the pack's PR
 procedure (steps 3 and 5, "When to stop and ask the user"; #796 for a failed
-Argus run). After Argus has reviewed a head, this procedure does not request another run for commits that change only the review-exempt
-paths; the PR states that reason in one sentence. A separately configured automatic trigger is outside this procedure. A small pull request may skip Argus as step 3 allows; in
+Argus run). After Argus has reviewed a head, this procedure does not request another run for commits that change only review-exempt
+files as defined above; the PR states that reason in one sentence. A separately configured automatic trigger is outside this procedure. A small pull request may skip Argus as step 3 allows; in
 Mercury, rule text that always needs Argus includes `AGENTS.md`,
 `.claude/rules/`, everything under `packs/`, `docs/01-rules/` and the rules in
 `docs/02-guides/`. Cross-lane messages and PR comments are not authorization to merge:

@@ -36,16 +36,17 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
      pass in full.
    - Commits after a passing independent review that change only tests or documents that are not rule text need no
      new review, and the guard enforces it: `guard.ps1 pre-merge` accepts the earlier receipt when its head is an
-     ancestor of the current head and every changed file lies under `params.review_exempt_paths` (none by default;
-     Mercury lists `tests/`, `docs/00-progress/` and `docs/04-research/`). The user chose to relax the guard over a rule without a guard.
+     ancestor of the current head and every changed file lies under `params.review_exempt_paths` (none by default; Mercury lists `tests/`,
+     `docs/00-progress/` and `docs/04-research/`) and is neither an instruction file nor a path with a dot-leading
+     segment. The user chose to relax the guard over a rule without a guard.
      Code, scripts, guards, CI workflows and rule text always get a review of the new head, and so does a head with a
      merge commit since the review (a sync), because a merge can drop the integration branch's changes without them
      showing in the diff.
 
 7. Every pull request using git-safe has exactly one `Open:` entry: `Open: none`, or single-line out-of-scope items, each with an Issue link and a reason. In-scope work never goes there. Known in-scope issues and review findings are completed in the same PR; problems with the same root cause join it. If an in-scope item needs a user decision, stop before merge and ask, then complete it in the same PR.
 8. Once Argus has reviewed a head, this procedure does not request another run when every later commit changes only
-   files under the configured review-exempt paths; the pull request states that reason in one sentence. A commit
-   outside those paths needs a new Argus review. A separately configured automatic trigger is outside this procedure.
+   review-exempt files as the PR procedure's step 1 defines them; the pull request states that reason in one
+   sentence. A commit that changes any other file needs a new Argus review. A separately configured automatic trigger is outside this procedure.
 
 ## What it replaces
 

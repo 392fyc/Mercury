@@ -128,6 +128,11 @@ Before dispatching, the main agent settles with the user every in-scope item tha
    supplied by the main agent on 2026-12-01: omitting it for a directory outside a registered project created an
    extra project, so cleanup verifies that `paseo project ls` has no stray project.
 
+   Before creating an agent, confirm that the chosen `workspaceId` belongs to the task worktree: in
+   `paseo workspace ls --json`, its `cwd` must equal the absolute task worktree path (local observation, Paseo 0.18.2,
+   2026-12-01: each entry lists `workspaceId` and `cwd`). A wrong ID would start the prompt in another worktree,
+   which deleting the agent afterwards does not undo.
+
    Create executors and reviewers with `paseo run --workspace <workspaceId> ...` or the equivalent `workspaceId` tool
    parameter, following rule 1. The plugin reference lists an agent's `cwd`. Check the
    created agent's `cwd` against the absolute task worktree immediately; if it differs, delete that agent at once
