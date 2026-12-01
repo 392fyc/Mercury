@@ -55,11 +55,11 @@
     "scope": "lane message relay between Claude Code and Codex sessions",
     "decision": "not-imported",
     "reasons": [
-      "Used as the design reference for packs/lanes/scripts/lane-bus.py: a Claude Code plugin monitor that polls an inbox, and a Codex client that resumes a thread through app-server.",
-      "Its model is many agents in an open room with telemetry on by default; the lane model is one seat per harness with retirement on handoff and the lane provenance tag, so a mapping layer would be as large as the prototype and would follow upstream changes.",
+      "Was the design reference for the retired message-relay prototype. The prototype used a Claude Code inbox monitor and a Codex app-server client.",
+      "Its model is many agents in an open room with telemetry on by default. Mercury uses direct peer messages through Paseo.",
       "Its Codex path drives the thread from its own app-server; with the desktop app's embedded app-server that makes two writers on one thread, which the prototype does not do."
     ],
-    "revisit_when": "Codex offers a supported way to wake an idle desktop thread, or the lane model grows beyond one seat per harness.",
+    "revisit_when": "A task needs peer messaging that Paseo cannot supply.",
     "issue": "392fyc/Mercury#712"
   },
   {
@@ -73,7 +73,7 @@
       "The license adds a rider that names OpenAI and Anthropic as restricted parties, so it is not the permissive license the import protocol requires.",
       "It is a full server with its own storage and web UI, far beyond the 200-line integration limit for a feature that one SQLite file covers."
     ],
-    "revisit_when": "The rider is removed and a lane needs more than direct seat-to-seat messages.",
+    "revisit_when": "The rider is removed and direct messages through Paseo become insufficient.",
     "issue": "392fyc/Mercury#712"
   }
 ]

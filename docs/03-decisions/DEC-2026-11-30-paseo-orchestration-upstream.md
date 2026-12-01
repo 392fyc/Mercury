@@ -16,8 +16,8 @@ Decided by the user on 2026-11-30 during the Paseo trial (#829, #831, #833, #836
    a specific model name. A concrete value lives only in the generated or project-owned configuration that needs it,
    for example the frontmatter of `packs/core/roles/*.md`, `.codex/agents/main.toml` or `.codex/config.toml`, so a
    provider update changes configuration and no rule text.
-5. **A Paseo reviewer counts for the merge gate** (decided by the user later the same day, #831, #836) when the main
-   agent created it with the read-only reviewer template of the `paseo` pack's dispatch rules. Its receipt says
+5. **A Paseo reviewer counts for the merge gate** (decided by the user later the same day, #831, #836) when the
+   integrating agent created it with the read-only reviewer template of the `paseo` pack's dispatch rules. Its receipt says
    `reviewer=paseo-agent` and `guard.ps1 pre-merge` checks it like a native one
    ([git-flow.md](../02-guides/git-flow.md#review-and-repairs)). A first version also required matching worktree
    fingerprints in the receipt; it was withdrawn in #836 under decision 6, because each review round found new rare
@@ -44,8 +44,8 @@ inside an agent keeps working as far as each host supports it. Verified per host
 | Codex | `AGENTS.md` loads; `.codex/rules/` refuses commands (a `git stash` listing), also in a task worktree. |
 | Pi | The worktree's `AGENTS.md` loads (after Pi's global context file). Observed: project skills in `.agents/skills` did not load while the project was untrusted in Pi; loading after the trust is saved was not re-tested. Pi asks no approval per tool call, and there is no evidence that it loads Mercury's native read-only roles. A user-level guard extension refuses commands whose text matches its patterns (a live probe: a `git log` pointed at a substitute Git directory was refused, a plain `git log` ran); it is not a general guarantee against Git writes. |
 
-What Paseo adds is the layer between sessions, which Mercury had
-covered with the lanes pack and lane bus. Keeping both would mean two sources of truth for the same job.
+Paseo supplies direct communication between sessions. The optional Paseo pack defines the address book and message format.
+The [peer-agent decision](DEC-2026-12-01-peer-agents.md) describes how the two fit together.
 
 Fixed model names in shared rules went stale with every provider release and caused follow-up edits in several files
 (#833, "Host and model names"). With three hosts running side by side under Paseo, no single host is the one the
@@ -62,8 +62,8 @@ rules are written for.
   to the Argus and independent reviews of #835.
 - Paseo's project configuration: `paseo.json` at the repository root ([worktree-workflow.md](../02-guides/worktree-workflow.md)).
 - Mercury's own Claude Code deny list for the same Paseo control-plane commands: `.claude/settings.json`.
-- Retiring the lane transport and migrating Ship of Theseus and Pokemon Dungeon Lab follow on #833 (phases 3 and 5,
-  done together later).
+- The [peer-agent decision](DEC-2026-12-01-peer-agents.md) governs Mercury's #833 phases 3 and 5 changes.
+  Migration of Ship of Theseus and Pokemon Dungeon Lab is coordinated with the user separately.
 
 ## Codex enforcement layers (measured 2026-08-14, Codex CLI 0.147.0)
 

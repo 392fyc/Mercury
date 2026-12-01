@@ -2,6 +2,12 @@
   "schema_version": 1,
   "name": "core",
   "skills": {
+    "handoff": {
+      "hosts": [
+        "codex",
+        "claude"
+      ]
+    },
     "image-api": {
       "hosts": [
         "codex",

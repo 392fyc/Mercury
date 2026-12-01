@@ -6,11 +6,14 @@ remove these.
 
 ## Who does what
 
-- **The main agent** is the session working with the user. Opening a pull request puts it on this procedure: it
-  carries the pull request through review, repairs, the Argus review and the merge without asking for a separate
-  go-ahead, and reports the result afterwards.
+- **The integrating agent** is the agent assigned integration and Git writes in its starting prompt. If no agent
+  holds that role, the user-facing session that owns the PR integrates.
+  The integrating agent carries its pull request through review, repairs, Argus, and merge and reports the result.
+  It finishes or closes its open pull requests before handing over the role. If the user explicitly hands an open
+  pull request to the successor, the successor confirms its current head, obtains a fresh independent review
+  receipt for that head, and passes every gate before merging.
 - **Subagents** implement or review. They never merge. A subagent that produced a pull request hands it back to the
-  main agent with its branch, head commit and evidence.
+  integrating agent with its branch, head commit and evidence.
 - **Argus** is advisory: the [Mercury Argus README](https://github.com/392fyc/Argus/blob/master/README.md) says its
   reviews are GitHub comments and never approve or block a merge. It documents on-request reviews with
   `@argus-review review`; opening a PR or pushing starts nothing in that deployment, although a repository setting
@@ -45,7 +48,7 @@ Checking fenced examples or looking up references is outside the local guard's t
    `pull_request`, `head`, `verdict`, `reviewer`, `agent_id`, `reviewed_at` and `findings`; `verdict=pass` and
    `findings=[]` only when no blocking finding remains. A receipt is not an approval and grants nothing.
    - Where the project dispatches agents through Paseo (the `paseo` pack), a reviewer agent created in Paseo may
-     give this review instead (Mercury #831). The main agent creates it with the pack's read-only reviewer template
+     give this review instead (Mercury #831). The integrating agent creates it with the pack's read-only reviewer template
      (`mercury-dispatch.md`); its receipt has `reviewer=paseo-agent` and the Paseo agent's ID as `agent_id`, and
      `pre-merge` checks it like a native one: the guard checks the record only. Otherwise `reviewer=native-subagent`.
    - **Review-exempt paths** (Mercury #833, user decision of 2026-12-01). A project may list directory prefixes in
@@ -163,10 +166,10 @@ apply, with these differences (Mercury #793):
 - A finding needs a product, design or rule decision that the project reserves for the user.
 - The pull request does something the project's rules require explicit authorization for (credentials, external or
   production writes, publication, spending beyond an agreed budget), or a project rule reserves its merge for the
-  user (for example an emergency-escalation pull request under the lanes pack, which the user decides).
+  user.
 - Argus threads stay unresolved after two further review runs, Argus's budget is used up while threads are still
   unresolved, or two repair rounds made no progress.
 
-Commenting `@argus-review review` and replying in Argus threads on a pull request the main agent opened, or one its
-own subagent handed back, are steps of this procedure and need no separate authorization; other external comments
+Commenting `@argus-review review` and replying in Argus threads on a pull request the integrating agent opened,
+received from its own subagent, or received by explicit user handover are steps of this procedure and need no separate authorization; other external comments
 still do.

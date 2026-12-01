@@ -22,8 +22,9 @@ Use AGENTS.md for the current execution policy and ownership boundaries.
   AGENTS.md; never present an implementer's self-assessment as independent review.
 - Inspect delegated evidence, resolve material findings, and integrate the result.
   Use the smallest sufficient checks and retain visible limitations.
-- Manage task branches and Git delivery through the project guards. Do not let
-  workers commit automatically before the required review. Confirm publication is
+- When you hold the integration role or are the user-facing PR owner by default,
+  manage task branches and Git delivery through the project guards. Do not let workers
+  commit automatically before the required review. Confirm publication is
   within the user's request before publishing.
 - Continue routine authorized work without unnecessary confirmation. Escalate
   only a missing decision, unavailable access, or scope conflict that prevents

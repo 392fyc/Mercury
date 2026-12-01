@@ -28,27 +28,11 @@ not delivered by pull request.
 A brief is one short page, `brief.md`, that a project keeps so that it can be injected. It holds what must not be
 forgotten in the middle of work, and nothing else.
 
-| Brief | Location | Injected when |
-|---|---|---|
-| Project brief | the project's bucket in its memory root | on every source |
-| Lane brief | `lanes/<name>/` in that bucket | the transcript's first user message starts with `[LANE=<name>]` (a name of up to 64 letters, digits, `_` or `-`) and that lane has a `brief.md` |
-
-A project that keeps its memory in its own main checkout, as the lanes pack does, uses these locations instead. The
-hook walks up from the working directory to the nearest `.mercury/memory/`; memory is ignored by Git, so from a task
-worktree under `.worktrees/` the walk ends at the main checkout.
-
-| Brief | Location | Injected when |
-|---|---|---|
-| Project brief | `.mercury/memory/brief.md` | on every source |
-| Lane brief | `brief-<name>.md` in the lane directory that `.mercury/memory/lane-home` names, next to that lane's inbox | as above |
-
-Limits of the lane brief as wired today:
-
-- It is wired for those two layouts. Mercury's own lanes get the project brief only.
-- The hook finds the lane in the transcript, so the lane brief arrives on `compact` and `resume`, not on `startup`
-  (nothing has been said yet) or after `/clear` (a new transcript). The starting prompt or handoff of a lane session
-  therefore still names the lane brief as a file to read first; the hook brings it back after each compaction.
-- Only the first message counts. A session whose first message carries no tag, or is a system notice, has no lane.
+The hook reads the project brief from the project's bucket in its memory root. It also supports a project
+brief in the main checkout's ignored `.mercury/memory/brief.md`. The hook walks up from the worktree to find
+`.mercury/memory/`. Long-lived Paseo peers reread the project brief and AGENTS.md at the start of each new task.
+AGENTS.md retention in the Paseo Codex session was not verified in #833.
+The user-level hook can also inject a lane brief for a session whose first message starts with `[LANE=<name>]`, in projects that keep one; Mercury itself keeps none.
 
 Rules for the pages:
 
@@ -64,43 +48,22 @@ Rules for the pages:
   the old one; do not stack dated sections that each claim priority. History stays in Git, Issues and the KB.
 - **Project brief:** the user's standing preferences for the project and the few rules whose breach the user has had
   to correct more than once. Point to the full rule document for the rest.
-- **Lane brief:** what the lane is working on, the decisions in force for that work with their reasons, what is
-  deferred and until when, and the next step.
 - **Say whose words they are.** Mark a line as the user's decision or as the agent's inference. A later session
   cannot tell them apart otherwise.
-- **Update at the moment of the decision.** When the user settles something, the session writes it into the lane
-  brief before going on. After the next compaction, this page is what the session still knows.
+- **Update at the moment of the decision.** Record the settled decision in the KB page that governs it.
+  Update the project brief when the decision changes a standing preference or an instruction the brief already carries.
 - A brief is memory, not authority: design facts and decisions of record stay in the design library and the KB.
 
 A project without a `brief.md` is told where its brief belongs: the hook prints the location it computed for that
-project's layout, says the page is created only when the user asks, and says not to commit it (#816). The same holds
-for a lane brief the hook looks for and does not find.
+project's layout, says the page is created only when the user asks, and says not to commit it (#816).
 
-## The other lane pages
-
-A brief only helps if the pages around it stay readable. A lane's checkpoint and lane page are read at every start, so
-they follow the same rule as a brief: current state only, about a page. Where the start hook knows the lane's
-directory it checks two things and, when one is over, tells the session to tell the user and to tidy up at a natural
-pause:
-
-| Checked | Limit (working values) |
-|---|---|
-| `session-checkpoint.md` and `LANE.md` of the session's own lane | 6,000 characters each, the size of the brief budget |
-| Files directly in the lane's directory | 30; receipts, evidence and review requests belong in the lane's work area |
-
-Both checks run for the layout with one directory per lane under the project bucket, for a session whose first
-message names its lane. In Mercury's own bucket only the project checkpoint's size is checked. In the layout that
-keeps memory in the project's main checkout nothing is checked yet: a lane's pages there sit in places the project
-chooses, so the rule holds by the lane contract alone.
-
-Two rules go with the tidying, and the notice repeats them:
+When the hook reports a page over its size limit, tidy it at a natural pause under this rule:
 
 - **Tidying does not reopen anything.** An old open item is checked against the KB first. What has an answer is
   recorded with where the answer is; what the user said to do later is recorded as deferred, with the user's words
   and the condition for taking it up; what the rules leave to the agent is decided and labeled as inference. None of
   these becomes a question to the user. The first rewrites of long checkpoints did the opposite: they turned every
   old pending line into "please confirm", including matters the KB had settled and matters the user had deferred.
-- **Own lane only.** A session tidies its own lane's pages. Other lanes' pages can be read, never written.
 
 ## Checking that it works
 
@@ -115,19 +78,17 @@ Two rules go with the tidying, and the notice repeats them:
 - It does not re-inject on every turn. The briefs are injected once per start or compaction and drift away again as
   the context grows.
 - It does not replace handoff. A new session for a new batch of work still starts from a handoff; the handoff can be
-  short when the lane brief is current.
+  short when the project brief is current.
 
 ## Codex
 
 The same SessionStart hook script is installed for Codex and injects the same briefs; the two hosts share one
-`brief.md` per project and lane.
+project `brief.md`.
 
 - **Compaction threshold: unchanged.** Codex already compacts at about 95% of the model's window (measured: mostly 237K to
   248K on 258,400-token models and 443K to 452K on 475,000-token models, with a few outliers), so there is nothing to lower.
 - **Injection limit:** Codex measures a hook's `additionalContext` in tokens; the limit for this hook is set to 10,000
   so that 6,000 mostly Chinese characters fit.
-- **Lane:** Codex opens a session with user-role messages the user did not type (the AGENTS.md instructions, tagged
-  notices from the app). The hook skips them and takes the tag from the first message that remains.
 - **Verified, manual:** after a manual `/compact` the hook's message appears again before the next user message (Codex
   0.167).
 - **Verified, automatic in the middle of a turn (#819):** in one long main session, all 52 automatic compactions kept

@@ -59,7 +59,7 @@ CLAUDE.md
 !/packs/*/claude.md
 !/.mercury/packs/*/claude.md
 
-# Git worktrees (transient, managed by Main Agent)
+# Git worktrees (transient, managed by the integrating agent)
 /.worktrees/
 
 # Leftover state files of the retired pr-flow skill (#672); keep ignored
@@ -95,6 +95,9 @@ __pycache__/
 
 # Private active memory (local-only; exclusion must survive cloning)
 /.mercury/memory/
+
+# Local Paseo agent addresses
+/.mercury/agents/
 
 # docs/ is the knowledge base and an Obsidian vault (#718): keep per-machine vault state and
 # plugin data out (the Local REST API plugin stores its key in data.json)

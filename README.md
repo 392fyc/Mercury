@@ -39,7 +39,7 @@ Phase 6 was never in the committed roadmap. The GUI is provided by Paseo, and Me
 
 Recent additions on top of the core phases:
 
-- **Multi-lane development** — multiple isolated work lanes (own worktree + branch + handoff) running in parallel, driven by Claude Code or Codex, with no lane-count cap (see [Multi-lane development](#multi-lane-development))
+- **Paseo peer agents** — agents for a user-defined work route message each other directly and make task changes in per-task worktrees (see [Paseo peer agents](#paseo-peer-agents))
 - **Codex native project layer** — `AGENTS.md`, `.codex/rules/`, and guarded PowerShell wrappers carry branch, review, and task policy (see [Multi-agent runtimes](#multi-agent-runtimes))
 
 ## Architecture at a glance
@@ -59,11 +59,11 @@ Mercury (lightweight core — only builds what no external project provides)
 ├── packs/             installable content: one directory per pack with pack.json, skills/, scripts/, docs/ and a build/ for generators (see packs/README.md)
 ├── mercury.json       master switch: which packs exist and which are enabled
 ├── tools/             mercury.py, the installer (`check` / `apply --target <project>`)
-├── scripts/           maintenance scripts (lane-*, worktree-reaper, mem0 hooks, codex guardrails, ...)
+├── scripts/           maintenance scripts (worktree-reaper, mem0 hooks, codex guardrails, ...)
 └── sources/           external projects exactly as upstream (pinned git submodules — see External project mounts)
 ```
 
-`packs/` holds the packs `core`, `plan`, `subagent-dev`, `lanes` and `kb` (installed into this repository), `deploy` (the update and verify workflows for downstream projects; enabled, not installed here) and `git-safe` (the controlled Git entry; Mercury calls it through `scripts/codex/`, not installed here).
+`packs/` holds the packs `core`, `plan`, `subagent-dev`, `kb` and `paseo` (installed into this repository), `deploy` (the update and verify workflows for downstream projects; enabled, not installed here) and `git-safe` (the controlled Git entry; Mercury calls it through `scripts/codex/`, not installed here).
 
 Configuration lives at the repo root:
 
@@ -107,24 +107,22 @@ Skills (1 at time of writing), opt-in:
 |-------|---------|
 | `html-plan-zh` | Interactive Chinese implementation plan as an HTML page |
 
-`web-research` and `handoff` are provided as user-level skills rather than from this repository.
+The core pack installs `mercury-handoff`, `mercury-image-api` and `mercury-test-file-delivery` for Codex and Claude Code, and `mercury-web-research` for Codex only.
 
-Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`): `mercury-dev`, `mercury-reviewer`, `mercury-acceptance`, `mercury-design`, `mercury-research`. The game-design agents moved out of Mercury (Mercury #586): the Codex copies to Ship of Theseus `.codex/agents/` (392fyc/Ship_of_Theseus#41), and the Claude copies to the user-level `~/.claude/agents/`. The main session acts as the Mercury main agent; there is no separate `main` sub-agent.
+Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`): `mercury-dev`, `mercury-reviewer`, `mercury-acceptance`, `mercury-design`, `mercury-research`. The game-design agents moved out of Mercury (Mercury #586): the Codex copies to Ship of Theseus `.codex/agents/` (392fyc/Ship_of_Theseus#41), and the Claude copies to the user-level `~/.claude/agents/`. The user-facing session is the top-level agent. There is no separate `main` subagent.
 
 ## Hooks
 
 Mercury registers no project-level hooks in settings for Claude Code or Codex; the only hooks are the read-only write guard in the frontmatter of the generated read-only Claude `mercury-*` roles (`.mercury/packs/core/hooks/`, extendable with `params.guard_write_scripts` in `.mercury/config.json`) and the wait guard in every generated Claude role, which blocks a wait loop without a deadline (#706). Git safety is enforced by the permission rules in `.claude/settings.json`, `.codex/rules/`, and the guarded wrappers `scripts/codex/git-safe.ps1` and `scripts/codex/guard.ps1`. Memory location is supplied by a user-level `SessionStart` hook that only returns paths; see [Ecosystem](#ecosystem).
 
-## Multi-lane development
+## Paseo peer agents
 
-Mercury runs multiple **lanes** in parallel — independent work streams that don't step on each other. Each lane owns a git worktree, a branch namespace, and a handoff document, so concurrent sessions (e.g. an architecture lane and a bug-fix lane) stay isolated.
+A **lane** is the group of agents the user starts for one work route. Each agent's starting prompt names its roles.
+Long-lived peers share the main checkout's Paseo workspace, publish their own address in the lane's ignored
+address book, and send task instructions and reports directly as YAML messages. Task changes live in worktrees,
+with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
 
-- **Branch prefix**: `lane/<short>/<N>-<slug>` (≤40 chars; a legacy `feature/lane-<lane>/...` form is still accepted)
-- **No lane-count cap**: open as many lanes as you need; the former Δ7 hard cap was removed in [#605](https://github.com/392fyc/Mercury/issues/605). A lane is driven by Claude Code or Codex (`--harness`) and works solo by default or pairs with another lane (see the cross-harness lane ADR ([`docs/04-research/mercury/issue-599-cross-harness-lane-isolation-2026-09.md`](docs/04-research/mercury/issue-599-cross-harness-lane-isolation-2026-09.md)))
-- **First-time setup**: run `.mercury/packs/lanes/scripts/lane-init.sh` once per project per machine to create that project's lane registry (`LANES.md`)
-- **One lane home per project**: registry and handoff docs are resolved from the project's main checkout, shared by all of its lanes and both harnesses; print them with `.mercury/packs/lanes/scripts/lane-paths.sh memory-dir` and `.mercury/packs/lanes/scripts/lane-paths.sh handoff-dir` ([#613](https://github.com/392fyc/Mercury/issues/613))
-- **Tooling**: `.mercury/packs/lanes/scripts/lane-*.sh` (init / spawn / claim / close / sweep) + `lane-assertion.sh` enforce the protocol mechanically; `lane-cap-check.sh` reports the active-lane count
-- **Lane guides**: [`lane-protocol.md`](.mercury/packs/lanes/docs/guides/lane-protocol.md) (rule index), [`lane-spawn.md`](.mercury/packs/lanes/docs/guides/lane-spawn.md), [`lane-claim.md`](.mercury/packs/lanes/docs/guides/lane-claim.md), [`lane-close.md`](.mercury/packs/lanes/docs/guides/lane-close.md), [`lane-sweep.md`](.mercury/packs/lanes/docs/guides/lane-sweep.md), [`lane-emergency-escalation.md`](.mercury/packs/lanes/docs/guides/lane-emergency-escalation.md)
+See the [dispatch guide](packs/paseo/docs/mercury-dispatch.md) and [starting prompt](packs/paseo/docs/peer-start-prompt.md).
 
 ## Multi-agent runtimes
 
@@ -165,7 +163,7 @@ When files from an external project are cherry-picked into Mercury, the upstream
 | Claude Code additions | [`.claude/rules/`](.claude/rules/) |
 | Git-flow conventions | [`docs/02-guides/git-flow.md`](docs/02-guides/git-flow.md) |
 | Issue-first workflow | [`docs/02-guides/issue-workflow.md`](docs/02-guides/issue-workflow.md) |
-| Lane naming + concurrency cap | [`.mercury/packs/lanes/docs/guides/lane-naming.md`](.mercury/packs/lanes/docs/guides/lane-naming.md) |
+| Agent dispatch and branch naming | [Paseo dispatch guide](packs/paseo/docs/mercury-dispatch.md), [Git workflow](docs/02-guides/git-flow.md) |
 | Architecture evaluation (PR #162) | [`docs/04-research/mercury/issue-158-architecture-evaluation.md`](docs/04-research/mercury/issue-158-architecture-evaluation.md) |
 
 ## Removed legacy components

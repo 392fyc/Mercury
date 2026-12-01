@@ -4,15 +4,7 @@
   "path_filtered": {},
   "conditional": {},
   "not_on": {
-    "windows": {
-      "tests/lanes/test-lane-assertion.sh": "RETRY. Suspected cause, not yet observed: three assertions call the external jq, and the jq manual says a native jq.exe turns LF into CRLF unless run with --binary, so `$(... | jq -r ...)` would keep a stray CR and the string comparison would fail. On the development machine (no jq) the test passes with those 3 assertions skipped, so the jq path has never run under Windows.",
-      "tests/lanes/test-lane-cap-check.sh": "Observed cause: it parses its JSON output with `python3`, and under Git Bash on the development machine `python3` is the Microsoft Store alias stub, which exits non-zero (1 failure, `json no-cap output invalid`). Whether `python3` exists after actions/setup-python on windows-latest is unverified. RETRY if CI shows `python3` resolves.",
-      "tests/lanes/test-lane-claim.sh": "RETRY. The development machine has no jq, so it stops at its own jq check and nothing was observed. The runner has jq 1.8.2, but the same suspected CRLF effect as test-lane-assertion.sh applies to the script under test.",
-      "tests/lanes/test-lane-init.sh": "Observed cause: two cases create a symbolic link with `ln -s`; under Git Bash without symlink privilege the link is not created (2 failures on the development machine: `dangling LANES.md symlink refused`, `symlink to an existing file refused`). The Linux run covers them.",
-      "tests/lanes/test-lane-paths.sh": "Observed cause: it compares against POSIX paths (/tmp/...), while under Git Bash the scripts print the same place as C:/... (cygpath -m): 5 path-form failures, plus a symlink case and a collision case that is derived from the encoded path (7 failures in all on the development machine).",
-      "tests/lanes/test-lane-status.sh": "RETRY. The development machine has no jq, so the first assertions fail with exit 127 and nothing else was observed. The test stubs a CRLF-emitting jq on purpose (case T_REG2), so a real native jq.exe is exactly the situation it models.",
-      "tests/lanes/test-lane-sweep.sh": "RETRY. Without jq it fails 3 cases (`jq required for Issue activity probe`); with jq on the runner the outcome is unobserved, and the CRLF suspicion of test-lane-assertion.sh applies to the probe's output."
-    },
+    "windows": {},
     "linux": {}
   }
 }

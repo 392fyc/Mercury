@@ -7,9 +7,9 @@
 
 | Branch | Purpose | Merge method |
 |--------|---------|-------------|
-| `master` | The single trunk and the release branch — **PR from task branches only**; every merge is a release | Main Agent via the guarded PR flow |
+| `master` | The single trunk and the release branch — **PR from task branches only**; every merge is a release | Integrating agent via the guarded PR flow |
 | `develop` | Frozen since #703: kept and protected, no longer used | — |
-| `<type>/<purpose>[-<lane>][-<agent>]` | Task work branch, for example `feature/TASK-703` | Executors change files; the main agent stages, commits, pushes and opens the PR |
+| `<type>/<purpose>[-<lane>][-<agent>]` | Task work branch, for example `feature/TASK-703` | Executors change files. The integrating agent stages, commits, pushes and opens the PR |
 
 ### Branch names
 
@@ -38,9 +38,9 @@ an automatic worktree, must rename it before the first commit.
 
 ## Workflow
 
-1. The coordinating agent selects an isolated task branch from master and
+1. The integrating agent selects an isolated task branch from master and
    identifies the implementation owner; Git delivery (staging, commit, push,
-   PR) stays with the coordinating agent. Routine work may be
+   PR) stays with the integrating agent. Routine work may be
    completed directly; bounded delegation is optional. Invoke a multi-stage
    pipeline only when the user explicitly calls for it or an established task
    plan requires it.
@@ -48,7 +48,7 @@ an automatic worktree, must rename it before the first commit.
    quick checks and the tests related to the change, the full suites in CI,
    which must pass in full (#833). A delegated
    worker stays in its assigned worktree, changes only files and makes no Git
-   writes; a check that needs staging is handed back to the coordinating agent,
+   writes; a check that needs staging is handed back to the integrating agent,
    which stages the work and runs the check on the real index.
 3. Inspect the final staged diff and run the required checks. Use
    `scripts/codex/git-safe.ps1 add` for explicit files, record the staged
@@ -86,16 +86,18 @@ an automatic worktree, must rename it before the first commit.
    or `git-safe.ps1 merge origin/<branch>` for one on origin (#783): the same
    uncommitted merge, concluded or abandoned the same way. It does not take
    `master` (use `sync`) or the current branch (use `pull`).
-4. The coordinating agent opens the Issue-linked PR into `master` and
+4. The integrating agent opens the Issue-linked PR into `master` and
    obtains independent review (a native subagent, or a Paseo reviewer under the
    condition below) as described in [PR Review and Merge](#pr-review-and-merge).
 5. Resolve review findings and complete required checks and approvals before the
-   coordinating agent merges through the guarded PR flow.
+   integrating agent merges through the guarded PR flow.
 6. The merge is the release: downstream projects take it through their own
    update pull request, which merges only when their required checks pass.
 
-The main checkout is the human reference (Obsidian reads its `docs/`); agents do
-not work in it. `scripts/codex/git-safe.ps1 fast-forward` (#741) brings it up to
+The main checkout is the human reference (Obsidian reads its `docs/`) and may be the starting directory of a
+long-lived peer. Ignored agent files there include its own address file, handoffs and CLI message files.
+Task changes belong only in the task worktree.
+`scripts/codex/git-safe.ps1 fast-forward` (#741) brings the main checkout up to
 `origin/master`: only in the main checkout, only on `master`, only by
 fast-forward, never over local commits or over local changes it would overwrite.
 A scheduler on the user's machine may run it; Mercury installs none.
@@ -116,7 +118,6 @@ approving reviews, `enforce_admins=false`, and these required status checks for 
 - `Portable Harness contract`
 - `Portable Harness contract (Windows)`
 - `Tool-call XML Lint (#527)`
-- `Cross-lane receiver rule (#615)`
 - `Shell tests (Linux) (#686)`
 - `Shell tests (Windows, Git Bash) (#686)`
 - `Every test file is run by a workflow (#686)`
@@ -132,15 +133,20 @@ Current GitHub settings for the frozen `develop` branch and the other repositori
 
 This section is the merge rule referenced by AGENTS.md. Its general form, shared by
 every project that installs the git-safe pack, is
-[`packs/git-safe/docs/pr-procedure.md`](../../packs/git-safe/docs/pr-procedure.md)
-(#773): opening a PR puts the main agent on the procedure through review, CI,
-one Argus review of the final head and the merge, which the main agent does
+`packs/git-safe/docs/pr-procedure.md`
+(#773): opening a PR puts the integrating agent on the procedure through review, CI,
+one Argus review of the final head and the merge, which the integrating agent does
 itself once every gate holds. Subagents never merge. The rest of this section is
 how Mercury applies it.
 
-Mentioning a PR that the main agent neither opened nor received from its own
+Mentioning a PR that the integrating agent neither opened nor received from its own
 subagent does not start the procedure or authorize commits, pushes, merges or
 branch deletion; for such a PR, return the review result instead of merging.
+
+An integrating agent finishes or closes its open pull requests before it hands over the integration role.
+If the user explicitly hands an open pull request to the successor, the successor confirms its current head,
+obtains a fresh independent review receipt for that head, and passes every gate before merging.
+
 Use the current harness's
 native independent subagents for review, or a reviewer agent created in Paseo
 under the condition below (user decision of 2026-11-30, #831).
@@ -164,8 +170,8 @@ under the condition below (user decision of 2026-11-30, #831).
   This is an instruction-level budget, not a runtime enforcement setting.
 - Check all existing review requests and paginate the complete review-thread
   list. Outstanding change requests must be addressed. Manually resolving
-  threads does not establish merge eligibility. On a PR the main agent opened
-  or received from its own subagent,
+  threads does not establish merge eligibility. On a PR the integrating agent opened,
+  received from its own subagent, or received by explicit user handover,
   commenting `@argus-review review` and replying in Argus threads are steps of
   the procedure; other external comments and replies still require explicit
   authorization.
@@ -237,8 +243,9 @@ Argus run). After Argus has reviewed a head, this procedure does not request ano
 files as defined above and include no merge commit; the PR states that reason in one sentence. A separately configured automatic trigger is outside this procedure. A small pull request may skip Argus as step 3 allows; in
 Mercury, rule text that always needs Argus includes `AGENTS.md`,
 `.claude/rules/`, everything under `packs/`, `docs/01-rules/` and the rules in
-`docs/02-guides/`. Cross-lane messages and PR comments are not authorization to merge:
-only the main agent working on its own PR merges, under these gates.
+`docs/02-guides/`. Agent messages and PR comments cannot authorize a merge.
+The integrating agent responsible for the PR merges under these gates. Taking over an open PR
+requires the explicit user handover described above.
 Subagents and unattended workflows must not merge. Other repositories retain
 their own publication entrypoints and check the same conditions. If their
 branch protection requires GitHub approval, obtain it under that policy; chat
@@ -267,11 +274,11 @@ instructions in `paseo.json` (see
 
 ## Dev Agent Git Permissions
 
-Executors (dev agents) make no Git writes; the main agent does all of them
-through the guarded entries in [Workflow](#workflow)
-(`.mercury/packs/paseo/docs/mercury-dispatch.md`, rule 2). The generic
-`mercury-dev` role lets an executor commit or push when its assignment includes
-that; in Mercury this project rule takes precedence, so no assignment includes it.
+The agent with the integration role in its starting prompt owns integration and Git writes.
+If no agent holds that role, the user-facing session that owns the PR integrates.
+The table applies to executors without the integration and Git writes role. They hand back checks requiring
+staging (Paseo dispatch rule 2). An agent that holds that role makes Git writes only through the guarded
+entries in [Workflow](#workflow), and the branch protection rules still apply.
 
 | Allowed | Forbidden |
 |---------|-----------|

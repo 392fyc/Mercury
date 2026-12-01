@@ -1,4 +1,4 @@
-# DEC-2026-11-10: PR procedure with Argus, merged by the main agent
+# DEC-2026-11-10: PR procedure with Argus, merged by the integrating agent
 
 Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
 
@@ -9,8 +9,11 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
    setting can enable a push trigger. The same README describes Argus as advisory and says its owner sets the monthly
    spend cap on the deployment host. These are deployment facts, not a guarantee for every Argus installation.
 2. The PR procedure applies to every project that installs the git-safe pack, with no difference between
-   repositories. Opening a pull request puts the main agent on it; the main agent merges once every gate holds,
-   without a separate go-ahead in chat. Subagents hand their pull requests back and never merge.
+   repositories. The session responsible for integration carries its own pull request through merge once every gate holds,
+   without a separate go-ahead in chat. The starting prompt assigns this role. If no agent holds it, the user-facing PR owner integrates.
+   Subagents hand their pull requests back and never merge. An open pull request passes to a successor only
+   by explicit user handover. The successor confirms its head, obtains a fresh independent review receipt for
+   that head, and passes every gate before merging.
 3. The procedure requests an Argus review of the final head and after a repair that changes logic. The current
    Mercury deployment is on request, so a push does not itself start that review. A human reply is not itself a
    request for another review under this procedure; the trigger and timing of reply judging are unverified (see item

@@ -7,9 +7,7 @@
 # test can neither read nor write the real home of whoever runs it (a developer machine has a real
 # ~/.handoff and ~/.claude/projects; CI has none, and the tests must not depend on either).
 #
-# What a lane or cleanup test can reach, found by reading the scripts (#686):
-#   - .mercury/packs/lanes/scripts/lib/lane-paths.sh: ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/...
-#     (memory dir) and, through .handoff-config, a kb_dir; also MERCURY_MEMORY_DIR as an override
+# What a test can reach, found by reading the scripts (#686):
 #   - git: ~/.gitconfig and ~/.config/git (user identity, init.defaultBranch, safe.directory)
 #   - gh:  ~/.config/gh and GH_TOKEN (a test that forgets to stub gh would talk to the network)
 #   - mktemp / TMPDIR: the system temp directory, and any repository that happens to enclose it
@@ -68,7 +66,7 @@ unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 for name in $(compgen -e | grep -E '^GIT_CONFIG_(KEY|VALUE)_[0-9]+$'); do unset "$name"; done
 # Git finds a repository by walking up from the working directory. A temporary directory that is not a repository
 # must stay "not a repository", as on CI; on a developer machine the system temp dir can sit inside a repository
-# (observed: the user's home directory was one, so lane-spawn resolved its "main checkout" to the home directory).
+# (the user's home directory can itself be a checkout).
 # $ISO is the ceiling: git looks inside it, never above it.
 export GIT_CEILING_DIRECTORIES="$ISO"
 
