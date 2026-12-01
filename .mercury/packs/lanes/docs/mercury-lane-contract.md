@@ -7,7 +7,8 @@ The project names its registry, private state, and work area using the [project 
 
 A lane is a work route the user declares, possibly spanning repositories. It can have one session per harness
 and additional workers such as native subagents. Workers inherit their parent's lane, authorization and write scope, and use the parent's lane in
-the provenance tag.
+the provenance tag. A worker whose harness the registry does not list for that lane sends no agent messages.
+Its parent reads the worker's named report file for execution or its final reply for a read-only review.
 Work that needs a second session of the same harness uses another lane declared by the user. Separate lanes
 collaborate as peers.
 
@@ -25,7 +26,7 @@ the registry and updates its own section. An agent does not infer a reassignment
 - A session starts with `[LANE=<id>]` or works outside any lane. Before writing lane state, know the lane from
   the starting prompt or from the user. Never infer it from the task. A session taking over through handoff inherits the lane.
   Confirm with the user before working in an unregistered, paused, or closed lane. Sessions outside any lane
-  use task files and report files for coordination. Anything else goes through the user.
+  use task files and the reporting method for their role. Anything else goes through the user.
 - One registry serves the project. Each lane edits only its own section and directory. It may read other lanes'
   files. It may not decide, assign, or carry out another lane's work for it. The user or their designated agent
   integrates shared rules and coordinates overlapping work. Put overlaps in an Issue labeled with both lanes
@@ -34,8 +35,10 @@ the registry and updates its own section. An agent does not infer a reassignment
   If it changed, reread and incorporate the intervening change. On a match, replace it atomically and record
   the new hash where the project keeps it.
 - Registry entries, lane pages, briefs, checkpoints, and handoff files describe current state. At each session start and before
-  each new task the lane removes its own obsolete entries and files. Each agent owns its own handoff. When the user
-  closes a lane, move enduring decisions and evidence to the KB, an Issue, or a PR, then delete its section
+  each new task the lane removes its own obsolete entries and files. Each agent owns its own handoff. When a successor takes
+  over through handoff, the lane replaces the old agent's registry entry with the successor's. The old agent's
+  handoff files stay until the successor has completed its acceptance check, then only the files the successor
+  still needs remain. When the user closes a lane, move enduring decisions and evidence to the KB, an Issue, or a PR, then delete its section
   and directory. Git, Issues, and the KB hold the history.
 - Use the project's ignored work area for drafts, raw data, and review notes. A task worktree serves work
   delivered or reviewed through a PR. Move material worth keeping to the work area before cleanup.
@@ -66,7 +69,7 @@ the registry and updates its own section. An agent does not infer a reassignment
 The user creates long-lived peers (with the optional Paseo pack, in the main checkout's Paseo workspace).
 The registry assigns their roles. Peers use task files in the main checkout's ignored `.tmp/<task>/` and
 send messages through the transport the project names. With the optional Paseo pack that is `paseo send --no-wait`.
-An agent reads the task files it was given and writes its report in the task worktree's ignored `.tmp/`.
+An executor reads the task files it was given and writes its report in the task worktree's ignored `.tmp/`.
 The project's [starting-prompt template](../../paseo/docs/peer-start-prompt.md), when installed with the
 optional Paseo pack, sets the paths and authority for each peer.
 

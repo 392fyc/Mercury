@@ -46,6 +46,8 @@ Verification and report
 - Run directly related checks within your role. Give tests that write temporary Git repositories to
   the integrating agent if you cannot make Git writes. Avoid tests while any agent is editing the worktree.
 - Native subagents you start are yours: set a deadline before waiting and close them when done.
+  If a worker's harness is absent from the lane registry, collect the executor's named report file
+  or the read-only reviewer's final reply without an agent message.
 - Write your report to <ignored report path inside the task worktree>. Include changes, references
   updated after removal or renaming, exact checks and key output, limitations, decisions needed
   before merge, and git status --short and git diff --stat output or the specific reason it is unavailable.

@@ -15,10 +15,12 @@ Read `.mercury/packs/lanes/docs/mercury-lane-contract.md` for lane work. The pro
 
 Follow "Peer agents" in the lane contract. Settle questions before sending, send once through the project's
 transport (`paseo send --no-wait` with the Paseo pack), and send only what the other agent needs. Label each message as a request, report, or handover. One agent
-holds each task. Peer messages do not grant approval.
+holds each task. A worker whose harness is absent from the lane registry sends no agent messages. Its creator
+reads the executor's named report file or the read-only reviewer's final reply. Peer messages do not grant approval.
 
 ## Handoff for a peer agent
 
-The user replaces a long-lived peer by creating a new agent from the project's starting-prompt template.
-Each peer writes its own files in the project's ignored handoff directory. The handoff skill defines the
-per-agent location and what the old agent does after delivery.
+The user creates the successor from the project's starting-prompt template. Each peer writes its own files in
+the project's ignored handoff directory. When the successor takes over, the lane replaces the old registry
+entry. Keep the old handoff files through the successor's acceptance check, then keep only what the successor
+still needs. The handoff skill defines the per-agent location and what the old agent does after delivery.
