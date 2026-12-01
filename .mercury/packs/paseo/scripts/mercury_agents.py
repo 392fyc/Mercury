@@ -487,12 +487,21 @@ def _own(a):
     return root, session, path
 
 
+def read_own(path, a, session):
+    """Read your own file and check the identity recorded in it: file names ignore case on Windows, session IDs do not."""
+    if not path.is_file():
+        raise Refused(f"{path.name} does not exist; only your own file can be changed")
+    d = read_address(path)
+    if (d["lane"], d["harness"], d["session"]) != (a.lane, a.harness, session):
+        raise Refused(f"{path.name} records lane {d['lane']}, {d['harness']} session {d['session']}, not you; "
+                      "only your own file can be changed")
+    return d
+
+
 def cmd_step_down(a):
-    root, _, path = _own(a)
+    root, session, path = _own(a)
     with lane_lock(root, a.lane):
-        if not path.is_file():
-            raise Refused(f"{path.name} does not exist; only your own file can be changed")
-        d = read_address(path)
+        d = read_own(path, a, session)
         d["stepped-down"] = True
         write_file(path, dump_address(d))
     print(f"stepped down: {path}")
@@ -500,12 +509,10 @@ def cmd_step_down(a):
 
 def cmd_set_model(a):
     """The model is the user's choice for the session: record the current one in your own file."""
-    root, _, path = _own(a)
+    root, session, path = _own(a)
     _check_str("model", a.model)
     with lane_lock(root, a.lane):
-        if not path.is_file():
-            raise Refused(f"{path.name} does not exist; only your own file can be changed")
-        d = read_address(path)
+        d = read_own(path, a, session)
         if d["model"] == a.model:
             print(f"model unchanged: {a.model}")
             return
@@ -526,9 +533,14 @@ def cmd_seat(a):
         if os.path.normcase(str(pre)) == os.path.normcase(str(path)):
             raise Invalid("--predecessor names your own file")
         pd = read_address(pre)
+        if (pd["lane"], f"{pd['harness']}-{pd['session']}") != (a.lane, a.predecessor):
+            raise Refused(f"{pre.name} records lane {pd['lane']}, {pd['harness']}-{pd['session']}, not "
+                          f"{a.predecessor}; name the predecessor exactly")
         if not pd.get("stepped-down"):
             raise Refused(f"predecessor {pre.name} has not set stepped-down: true")
         old_text = read_text(path) if path.is_file() else None  # an agent already seated in the lane takes over too
+        if old_text is not None:
+            read_own(path, a, session)
         roles = parse_roles(a.roles) if a.roles else pd["roles"]
         if old_text is not None and not a.roles:
             mine = read_address(path)["roles"]
@@ -595,10 +607,9 @@ def cmd_prune(a):
 
 
 def cmd_remove(a):
-    root, _, path = _own(a)
+    root, session, path = _own(a)
     with lane_lock(root, a.lane):
-        if not path.is_file():
-            raise Refused(f"{path.name} does not exist")
+        read_own(path, a, session)
         path.unlink()
     print(f"removed {path}")
 

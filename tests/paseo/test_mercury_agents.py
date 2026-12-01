@@ -305,6 +305,20 @@ class ArgusTests(Base):
         self.assertTrue((self.lane() / "codex-new.yaml").exists())
         self.assertEqual(counter.read_text(), "2")
 
+    def test_other_case_session_cannot_change_a_file(self):
+        self.assertEqual(self.reg(session="snd")[0], 0)
+        before = (self.lane() / "codex-snd.yaml").read_text(encoding="utf-8")
+        for cmd, extra in (("step-down", ()), ("set-model", ("--model", "x")), ("remove", ())):
+            code, _, err = self.run_cli(cmd, "--lane", "main", "--harness", "codex", "--session", "SND", *extra)
+            self.assertEqual(code, 3, cmd)  # Windows: same file, other identity; elsewhere: no such file
+        self.assertEqual((self.lane() / "codex-snd.yaml").read_text(encoding="utf-8"), before)
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "snd")[0], 0)
+        code, _, _ = self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "new",
+                                  "--predecessor", "codex-SND", "--model", "m", "--paseo-agent", "pa-2")
+        self.assertEqual(code, 3)
+        self.assertTrue((self.lane() / "codex-snd.yaml").exists())
+        self.assertFalse((self.lane() / "claude-new.yaml").exists())
+
     def test_unrecognized_paseo_output_is_unreadable(self):
         self.reg(session="a", paseo="pa-a")
         for shape in ('{"agents":[{"id":"pa-a","status":"idle"}]}', '[{"agentId":"pa-a","state":"idle"}]',
