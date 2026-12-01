@@ -102,7 +102,8 @@ Two rules go with the tidying, and the notice repeats them:
   these becomes a question to the user. The first rewrites of long checkpoints did the opposite: they turned every
   old pending line into "please confirm", including matters the KB had settled and matters the user had deferred.
 - **Own lane only.** At each session start and before each new task, the lane removes its own obsolete registry entries, pages, checkpoints,
-  and handoffs. Other lanes' pages can be read, never written.
+  and handoffs. The lane contract `packs/lanes/docs/mercury-lane-contract.md` ("Session identity and state")
+  defines when those records are obsolete. Other lanes' pages can be read, never written.
 
 ## Checking that it works
 

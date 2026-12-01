@@ -41,10 +41,14 @@ the registry and updates its own section. An agent does not infer a reassignment
   and let the user decide.
 - Before changing a shared file, record its hash when reading it and compare it immediately before writing.
   If it changed, reread and incorporate the intervening change. On a match, replace it atomically and record
-  the new hash where the project keeps it.
+  the new hash where the project keeps it. A project script or lock that performs the check and the
+  replacement as one step is preferred over doing them by hand.
 - Registry entries, lane pages, briefs, checkpoints, and handoff files describe current state. At each session start and before
-  each new task the lane removes its own obsolete entries and files. Each agent owns its own handoff. When a successor takes
-  over through handoff, the lane replaces the old agent's entry and all registry references to it in one update,
+  each new task the lane removes its own obsolete entries and files. An agent entry is obsolete when the user
+  has closed or replaced that agent or the host shows it no longer exists. When unsure, ask the user.
+  A checkpoint, brief, or lane page is obsolete when its task has merged or been abandoned. Handoff files awaiting
+  the successor's acceptance check stay. Each agent owns its own handoff. When a successor takes over through
+  handoff, the lane replaces the old agent's entry and all registry references to it in one update,
   including `Integration and Git writes`. The successor starts Git writes only after that update. The old agent's
   handoff files stay until the successor has completed its acceptance check, then the successor
   owns them and removes those it no longer needs. When the user closes a lane, move enduring decisions and

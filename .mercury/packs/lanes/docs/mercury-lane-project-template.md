@@ -5,7 +5,8 @@ an ignored work area. It also names the transport for peer messages. Mercury res
 Use the registry named by the project. When using the Mercury resolver's default path, keep the canonical
 main checkout path in the `main` entry so the resolver can distinguish colliding project names.
 
-In the registry, give each lane one section under a heading containing its id. Keep only current entries.
+In the registry, give each lane one section under a heading containing its id. Follow the
+[lane contract](mercury-lane-contract.md#session-identity-and-state) to identify obsolete entries.
 This example uses placeholders for all project values.
 
 ~~~markdown
