@@ -234,6 +234,25 @@ class GitSafeSyncTest(unittest.TestCase):
         self.assertFalse(self.merging())
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), head)
 
+    def test_empty_params_object_uses_default_integration_branch_under_strict_mode(self):
+        config = self.repo / ".mercury" / "config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('{"params": {}}', encoding="utf-8")
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn("sync=up-to-date", out)
+
+    def test_config_whose_top_level_is_not_an_object_is_refused(self):
+        # null or a list must not silently fall back to master (Argus on #840).
+        config = self.repo / ".mercury" / "config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        for text in ("null", "[]", "[{}]"):
+            with self.subTest(text=text):
+                config.write_text(text, encoding="utf-8")
+                code, out = self.sync()
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("not a JSON object", out)
+
     def test_a_clean_merge_is_staged_then_concluded_with_git_safe_commit(self):
         self.commit_on_branch("mine.txt", "mine\n")
         self.land_on_master("theirs.txt", "theirs\n")

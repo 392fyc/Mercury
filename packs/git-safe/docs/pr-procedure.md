@@ -11,9 +11,30 @@ remove these.
   go-ahead, and reports the result afterwards.
 - **Subagents** implement or review. They never merge. A subagent that produced a pull request hands it back to the
   main agent with its branch, head commit and evidence.
-- **Argus** is an advisory reviewer: it comments, never approves or requests changes, and reviews only when someone
-  comments `@argus-review review`. Each run costs money from a monthly budget. Where Argus is not installed on the
-  repository, the pull request says so and step 3 is treated as a review that did not come.
+- **Argus** is advisory: the [Mercury Argus README](https://github.com/392fyc/Argus/blob/master/README.md) says its
+  reviews are GitHub comments and never approve or block a merge. It documents on-request reviews with
+  `@argus-review review`; opening a PR or pushing starts nothing in that deployment, although a repository setting
+  can enable a push trigger. The same README says every run costs money and describes a monthly spend cap set by the
+  deployment owner. These details describe the documented Mercury deployment, not every
+  Argus installation. Where Argus is not installed on the repository, the pull request says so and step 3 is treated
+  as a review that did not come.
+
+## PR description and scope
+
+Every pull request using this pack has exactly one `Open:` entry. Use either `Open: none`, or put `Open:` on its own line followed by one or more single-line bullets in this form:
+
+```text
+Open:
+- <item> — <Issue reference>; out of scope because <reason>.
+```
+
+An Issue reference is `#<number>`, `owner/repo#<number>`, or a full `https://github.com/owner/repo/issues/<number>` URL. In-scope items never go in `Open:`. Finish known in-scope issues and in-scope review findings in the same PR; join problems with the same root cause to that PR. If an in-scope item needs a user decision, stop before merge and ask; after the decision, finish the item in the same PR. `Open:` is only for genuinely out-of-scope items, each with an Issue reference and the reason it is out of scope.
+
+Blank lines between `Open:` list items are ignored; the list ends at the first nonblank line that is not a `- ` item. Every item before that boundary is checked.
+
+The guard strips HTML comments and matches `Open:` at the start of a line. A matching line inside a fenced code
+block also counts. The guard accepts `#<number>` without looking up whether it names an Issue or a pull request.
+Checking fenced examples or looking up references is outside the local guard's threat model.
 
 ## Steps
 
@@ -42,9 +63,16 @@ remove these.
    - Locally, run the project's quick checks and the tests related to the change; the full suites run in CI, which
      must pass in full (Mercury #833, user decision of 2026-12-01). Run a full suite locally only for what CI does
      not cover.
-3. **Argus on the final head.** When steps 1 and 2 hold, comment `@argus-review review` once. Wait for Argus's review
-   of that head with a deadline (15 minutes); if it does not arrive, or Argus reports that its budget is used up,
-   say so in the pull request and continue: Argus is advisory.
+3. **Argus on the final head.** When steps 1 and 2 hold, request a review using the configured Argus trigger (in the
+   documented Mercury deployment, comment `@argus-review review`) once. Wait for Argus's review of that head with a
+   deadline (15 minutes); if it does not arrive, or Argus reports that its budget is used up,
+   say so in the pull request and continue: Argus is advisory. After Argus has reviewed a head, do not run it again
+   for later commits when every file those commits change is review-exempt as step 1 defines it (an instruction
+   file or a path with a segment that starts with a dot never is); state in one sentence in
+   the pull request that this procedure did not request another Argus run because those commits changed only
+   review-exempt files. This procedure cannot prevent a separately configured Argus automatic trigger. Any later commit
+   that changes a file that is not review-exempt, and any merge commit since the Argus-reviewed head (a sync), needs
+   an Argus review of the new head.
    - **A small pull request may skip Argus** (Mercury #833, user decision of 2026-11-30): one that changes only the
      progress page, indexes or typos, or only documentation without changing what any rule says. Its body says in
      one sentence that Argus was skipped and why. A pull request that changes code, scripts, guards or CI workflows,
@@ -64,19 +92,27 @@ remove these.
      the comment before it calls the model.
    - Handle every finding: fix it, or reply in its thread with the evidence why it does not apply. A finding
      outside the local guards' threat model is answered as "What the local guards protect against" below says.
-   - A reply is judged at once: Argus answers in the thread and resolves it if it accepts the reply. Wait for that
-     answer (with the same deadline); do not start another review for a reply.
-   - A finding fixed by a commit is resolved only when Argus runs again: after any commit that answers a finding,
-     comment `@argus-review review` once more on the new head. A commit that changes logic first goes back to
-     step 1 for an independent review of the new head.
+   - A human reply is not itself a request for another review under this procedure. The Argus README says a prior
+     finding is not repeated when a person replies or Argus judges a reply; the public documentation does not say
+     whether a reply alone starts that judging path or how quickly it responds. Those trigger and timing details are
+     **unverified**.
+     Wait with the stated deadline; if no answer arrives, the thread stays subject to the merge gate and the stop rules.
+   - This procedure treats a finding fixed by a commit as handled after Argus reviews the resulting head, unless every
+     changed file is review-exempt as step 1 defines it and no merge commit follows the Argus-reviewed head; for an exempt commit, do not request another Argus run and state
+     the reason in one sentence in the pull request. The merge gate still requires no unresolved thread; if one stays
+     open, stop before merge and ask the user to resolve it or authorize its resolution. A commit that changes logic
+     first goes back to step 1 for an independent review of the new head.
    - Never resolve a review thread yourself. The only exceptions: you verified that Argus is malfunctioning and
      wrote the evidence in the pull request, or a person allowed it.
 4. **Merge gates.** All of these hold on the head to be merged:
    - the receipt from step 1 is for this exact head, or for an earlier one under the review-exempt paths of step 1,
      with `verdict=pass` and `findings=[]`;
-   - Argus reviewed this exact head, or the pull request says why it did not (deadline passed, budget used up,
-     the run failed, not installed, or a small pull request that step 3 lets skip Argus). Any change of head after step 3, for whatever reason (a repair, a sync with
-     the integration branch), goes back to step 3;
+   - Argus reviewed this exact head, or reviewed an earlier head and the pull request states in one sentence that every
+     later commit changed only review-exempt files, or the pull request says why Argus did not review (deadline passed,
+     budget used up, the run failed, not installed, or a small pull request that step 3 lets skip Argus). A later commit
+     that changes a file that is not review-exempt as step 1 defines it, or any merge commit since the Argus-reviewed
+     head, needs an Argus review of the new head;
+   - the pull request description has the `Open:` entry and every listed item meets the format and scope rule above;
    - every CI check succeeded;
    - no review thread is unresolved, and no `CHANGES_REQUESTED` review is in effect;
    - `guard.ps1 pre-merge -PullRequestNumber <n> -NativeReviewReceipt <absolute path>` passes;

@@ -1321,18 +1321,19 @@ CLAUDE_ENTRIES = (("CLAUDE.md", "@AGENTS.md"), (".claude/CLAUDE.md", "@../AGENTS
 def claude_entry_note(target, pending=()):
     """A note when the project keeps a Claude Code entry file and none of them imports AGENTS.md, so Claude Code would
     not read the Mercury rules; None otherwise. pending maps an entry to the bytes this run is about to write. Mercury
-    never changes these files for this: the project decides."""
+    never changes these files for this: the project decides. Entries that cannot be read or decoded are skipped and
+    count neither as found nor as importing."""
     pending = dict(pending)
     found, importing = [], False
     for name, line in CLAUDE_ENTRIES:
         p = target / name
         if name not in pending and not p.is_file():
             continue
-        found.append(name)
         try:
             text = (pending[name] if name in pending else p.read_bytes()).decode("utf-8")
         except (OSError, UnicodeDecodeError):
-            return None  # only a note: a file it cannot read or judge gets none, and never changes the run's result
+            continue  # this optional note does not change the run's result
+        found.append(name)
         importing = importing or imports_agents(text, line)
     if not found or importing:
         return None

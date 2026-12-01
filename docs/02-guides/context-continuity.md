@@ -3,8 +3,11 @@
 How rules and settled decisions stay in effect through compaction (#777). The measurements and sources behind the
 numbers are in [context-compaction-2026-11.md](../04-research/mercury/context-compaction-2026-11.md).
 
-Compaction replaces the conversation with a summary. Afterwards Claude Code reloads the project instruction files (in Mercury `AGENTS.md` and `.claude/rules/`), but
-a file the agent read earlier comes back only if it is among the five most recently modified and under 5,000 tokens.
+Compaction replaces the conversation with a summary. Claude Code's [context-window documentation](https://code.claude.com/docs/en/context-window)
+says the root `CLAUDE.md` and unscoped rules are re-injected from disk, and up to five previously read files are
+re-read; a file over 5,000 tokens comes back as a path reference. Whether `AGENTS.md` discovered through the Project
+instructions setting is restored after compaction is **unverified** here. A previously read file therefore returns
+with its content only when it meets the documented recency and size limits.
 A rule table or a preferences file read at session start is therefore gone after the first compaction, and on this
 setup most compactions are idle compactions: by default Claude Code compacts a session over 200K tokens that has
 been left for about an hour.

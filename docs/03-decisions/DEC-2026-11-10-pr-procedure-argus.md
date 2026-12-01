@@ -4,24 +4,31 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
 
 ## Decision
 
-1. Argus reviews only when someone comments `@argus-review review`; opening a pull request or pushing to it starts
-   nothing, because every run costs money from a monthly budget.
+1. The documented Mercury Argus deployment reviews on request with `@argus-review review`; its
+   [README](https://github.com/392fyc/Argus) says opening a PR or pushing does not start a review, while a repository
+   setting can enable a push trigger. The same README describes Argus as advisory and says its owner sets the monthly
+   spend cap on the deployment host. These are deployment facts, not a guarantee for every Argus installation.
 2. The PR procedure applies to every project that installs the git-safe pack, with no difference between
    repositories. Opening a pull request puts the main agent on it; the main agent merges once every gate holds,
    without a separate go-ahead in chat. Subagents hand their pull requests back and never merge.
-3. Argus reviews the final head once before the merge; after a repair that changes logic it reviews again. Because
-   Argus closes a thread answered by a commit only when it reviews again, the procedure asks for another review after
-   any commit that answers a finding; a reply alone is judged at once and needs none. A small pull request (only the
+3. The procedure requests an Argus review of the final head and after a repair that changes logic. The current
+   Mercury deployment is on request, so a push does not itself start that review. A human reply is not itself a
+   request for another review under this procedure; the trigger and timing of reply judging are unverified (see item
+   4). A small pull request (only the
    progress page, indexes or typos, or documentation whose rules mean the same) may skip Argus and says why in its
    body; code, scripts, guards, CI workflows and rule text always get Argus (decided by the user on 2026-11-30, #833:
    every run costs budget, the documentation-only #837 drew no Argus finding, and rule text keeps the one reviewer
    from another model family).
-4. Argus resolves its own review threads. Agents do not resolve them unless they verified that Argus is
-   malfunctioning or a person allowed it. `guard.ps1 pre-merge` counts only unresolved threads.
-5. On GitHub, the default and integration branches of Mercury, Argus, Ship of Theseus, the SoT design library and
-   Pokemon Dungeon Lab block force pushes and deletion, require a pull request (zero approvals) and require the CI
-   checks that run on every pull request. Administrators are not bound (`enforce_admins` off); agents never use
-   `--admin`.
+4. The [Argus README](https://github.com/392fyc/Argus/blob/master/README.md) says it does not repeat a finding when a person replies in its thread or Argus judges a reply;
+   it also says Argus closes its own threads when fix-detection or outdated-line rules apply. The public documentation
+   does not specify whether a human reply alone starts reply judging or how quickly it happens, so that trigger and
+   timing are **unverified**. Agents do not resolve threads unless they verified that Argus is malfunctioning or a
+   person allowed it. `guard.ps1 pre-merge` counts only unresolved threads.
+5. On 2026-12-01, authenticated GitHub API queries verified that Mercury's `master` required zero approving reviews
+   and seven status checks, set `enforce_admins=false`, and had applicable `deletion` and `non_fast_forward` rules.
+   The [Git flow guide](../02-guides/git-flow.md#branch-protection-github) lists the checks and query commands.
+   Current settings for Mercury's `develop` and the other repositories recorded in #773 are **unverified**.
+   Agents never use `--admin`.
 6. Speeding up a pull request (decided by the user on 2026-12-01, #833, after #838 took about an hour of fixed
    per-PR cost: two local full test runs of over ten minutes each, a new review after every change, then CI and
    Argus):
@@ -29,11 +36,17 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
      pass in full.
    - Commits after a passing independent review that change only tests or documents that are not rule text need no
      new review, and the guard enforces it: `guard.ps1 pre-merge` accepts the earlier receipt when its head is an
-     ancestor of the current head and every changed file lies under `params.review_exempt_paths` (none by default;
-     Mercury lists `tests/` and `docs/00-progress/`). The user chose to relax the guard over a rule without a guard.
+     ancestor of the current head and every changed file lies under `params.review_exempt_paths` (none by default; Mercury lists `tests/`,
+     `docs/00-progress/` and `docs/04-research/`) and is neither an instruction file nor a path with a dot-leading
+     segment. The user chose to relax the guard over a rule without a guard.
      Code, scripts, guards, CI workflows and rule text always get a review of the new head, and so does a head with a
      merge commit since the review (a sync), because a merge can drop the integration branch's changes without them
      showing in the diff.
+
+7. Every pull request using git-safe has exactly one `Open:` entry: `Open: none`, or single-line out-of-scope items, each with an Issue link and a reason. In-scope work never goes there. Known in-scope issues and review findings are completed in the same PR; problems with the same root cause join it. If an in-scope item needs a user decision, stop before merge and ask, then complete it in the same PR.
+8. Once Argus has reviewed a head, this procedure does not request another run when every later commit changes only
+   review-exempt files as the PR procedure's step 1 defines them; the pull request states that reason in one
+   sentence. A commit that changes any other file, or a merge commit since the reviewed head, needs a new Argus review. A separately configured automatic trigger is outside this procedure.
 
 ## What it replaces
 
@@ -43,5 +56,5 @@ a native-review merge that required zero review threads, resolved ones included.
 ## Where it lives
 
 The procedure is `packs/git-safe/docs/pr-procedure.md`; Mercury applies it in
-[git-flow.md](../02-guides/git-flow.md#pr-review-and-merge). Argus's side (comment-triggered reviews, thread
-resolution) is described in the Argus repository's README.
+[git-flow.md](../02-guides/git-flow.md#pr-review-and-merge). Argus's side (comment-triggered reviews, spend cap,
+reply judgement and thread resolution) is described in the [Mercury Argus repository](https://github.com/392fyc/Argus).

@@ -505,7 +505,7 @@ class Publish(Fixture):
         self.assertEqual(self.gh.sha(branch), head)
         self.assertEqual(self.gh.named("pr", "edit"), [])
 
-    def test_a_head_that_becomes_ready_during_build_merges_even_with_an_optional_failure(self):
+    def test_an_unstable_mergeable_state_is_accepted_when_required_checks_pass(self):
         branch, head, pr = self.published()
         self.release(self.m_commit(3))
         pr["mergeable_state"] = "unstable"
@@ -1007,6 +1007,21 @@ class Merge(Fixture):
         self.assertEqual(git(self.target, "show", f"{head}:CLAUDE.md").replace("\r\n", "\n").rstrip("\n"),
                          "@AGENTS.md\n\n# Project notes")
         self.assertIn(".claude/rules/mercury-claude.md", json.loads(git(self.target, "show", f"{head}:{LOCK}"))["files"])
+        rc, out, err = self.merge()
+        self.assertEqual(rc, 0, out + err)
+
+    def test_an_update_merges_when_retired_section_markers_are_already_gone(self):
+        self.old_claude_section_on_base()
+        write(self.target / "CLAUDE.md", "# Project notes\n")
+        recorded = json.loads((self.target / LOCK).read_text(encoding="utf-8"))
+        self.assertIn("CLAUDE.md", recorded["sections"])
+        git(self.target, "add", "CLAUDE.md")
+        git(self.target, "commit", "-q", "-m", "project removed retired CLAUDE.md markers")
+        git(self.target, "push", "-q", "origin", BASE)
+
+        branch, head, pr = self.ready()
+        changed = set(git(self.target, "diff", "--name-only", BASE, branch).split())
+        self.assertNotIn("CLAUDE.md", changed)
         rc, out, err = self.merge()
         self.assertEqual(rc, 0, out + err)
 

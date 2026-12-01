@@ -1,5 +1,10 @@
 Refs #
 
+Open:
+<!-- Complete the line as "Open: none" if no independent items remain. Otherwise keep "Open:" on its own line
+     and add one bullet per item below this comment: "- item — Issue reference; out of scope because reason."
+     In-scope issues and review findings stay in this PR. -->
+
 ## Acceptance evidence
 
 <!-- One line per acceptance criterion of the Issue: the command, observation or file that shows it holds. -->

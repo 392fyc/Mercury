@@ -27,18 +27,22 @@ from a Mercury checkout.
 
 ## Claude Code and AGENTS.md
 
-Mercury writes no CLAUDE.md (Mercury #833). Claude Code v2.1.277 and later reads `AGENTS.md` when there is no
-`CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the working directory or any directory above it, and loads
-`.claude/rules/` files (without `paths` frontmatter) at startup beside it. An update removes the managed section that
-earlier releases wrote into `CLAUDE.md` and leaves the rest of that file as it is; because that section carried the
-`@AGENTS.md` import, an `@AGENTS.md` line takes its place when the rest does not import `AGENTS.md`. The file is never
-deleted; whether to keep it is the project's decision.
+Mercury writes no CLAUDE.md (Mercury #833). With its built-in AGENTS plugin enabled and the default **Project
+instructions** setting `claude-md-or-agents-md`, Claude Code v2.1.277 and later reads `AGENTS.md` when it does not
+discover a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the working directory or above it. Settings can
+request both instruction types or exclude project instructions. Under that default setting, Claude Code loads
+unscoped `.claude/rules/` files at startup and loads path-scoped files when their paths apply. These conditions and settings are documented in the
+[Claude Code memory documentation](https://code.claude.com/docs/en/memory). An update removes the managed section
+that earlier releases wrote into `CLAUDE.md` and leaves the rest of that file as it is; because that section carried
+the `@AGENTS.md` import, an `@AGENTS.md` line takes its place when the remaining file does not import `AGENTS.md`.
+The file is never deleted; whether to keep it is the project's decision.
 
-- A `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the project or in a directory above it makes Claude Code
-  read that file instead of `AGENTS.md`. Either have it import `@AGENTS.md`, or set **Project instructions** to
+- Under the default setting, a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the project or above it can
+  take precedence over `AGENTS.md`. Have it import `@AGENTS.md`, or set **Project instructions** to
   `claude-md-and-agents-md` in `/config`. `install`, `apply` and the dry run print a note when the project root has
   such a file and none of them imports `AGENTS.md` (`@../AGENTS.md` in `.claude/CLAUDE.md`); they do not change it.
-- Claude Code older than v2.1.277 does not read `AGENTS.md`; update it, or keep a `CLAUDE.md` that imports it.
+- Claude Code supports direct `AGENTS.md` reading from v2.1.277 when its built-in AGENTS plugin is enabled, but some sessions before v2.1.281 read only
+  `CLAUDE.md`; import `AGENTS.md` there or update the session as the official documentation advises.
 
 ## Authoring AGENTS.md
 
