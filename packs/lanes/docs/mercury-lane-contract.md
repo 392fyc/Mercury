@@ -49,8 +49,8 @@ the registry and updates its own section. An agent does not infer a reassignment
   A checkpoint or brief is obsolete when its task has merged, been abandoned, or, for a task without a pull request
   (design, research, review), been completed and accepted; a lane page drops the parts about such tasks.
   Numbered handoff files are obsolete when the user cancels that handoff or a newer handoff by the same agent replaces them,
-  unless a successor started from them has not completed its acceptance check. During cleanup, keep `session-handoff.md`
-  and ensure its highest recorded number is at least the number of each snapshot being removed.
+  unless a successor started from them has not completed its acceptance check. During cleanup, keep `session-handoff.md` and ensure its highest recorded number is at least the number of each snapshot being removed;
+  if it points to a removed snapshot, repoint it to the newest remaining valid snapshot or clear the pointer without lowering that number.
   Keep the files for a handoff still awaiting the successor's acceptance check. Each agent owns its own handoff.
   When a successor takes over through handoff, the lane replaces the old agent's entry and all registry references
   to it in one update, including `Integration and Git writes`. The successor starts Git writes only after that update.
