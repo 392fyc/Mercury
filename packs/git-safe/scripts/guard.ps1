@@ -219,7 +219,7 @@ function Assert-OpenPullRequestBody {
     $items += $lines[$i]
   }
   if ($items.Count -eq 0) {
-    throw "PR #$Number has an empty 'Open:' list. Use 'Open: none' or add one or more '- <item> — <Issue reference>; out of scope because <reason>.' lines."
+    throw "PR #$Number has an empty 'Open:' list. Use 'Open: none' or add one or more '- <item> - <Issue reference>; out of scope because <reason>.' lines."
   }
   foreach ($item in $items) {
     if ($item -notmatch '(?i)(?:https?://github\.com/[^\s/]+/[^\s/]+/issues/\d+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+|(?<![\w/])#\d+)') {

@@ -756,5 +756,17 @@ class GuardPreMergeTests(unittest.TestCase):
         self.assert_rejected()
 
 
+class ScriptEncodingTest(unittest.TestCase):
+    def test_bomless_pack_scripts_are_ascii(self):
+        # Windows PowerShell 5.1 reads a BOM-less script in the ANSI code page; a UTF-8 em dash there ends in byte
+        # 0x94, which Windows-1252 maps to a closing double quote and cuts a double-quoted string (Argus on #840).
+        for script in sorted(GUARD.parent.glob("*.ps1")):
+            data = script.read_bytes()
+            if data.startswith(b"\xef\xbb\xbf"):
+                continue
+            with self.subTest(script=script.name):
+                self.assertTrue(data.isascii(), f"{script.name} has non-ASCII bytes and no BOM")
+
+
 if __name__ == "__main__":
     unittest.main()
