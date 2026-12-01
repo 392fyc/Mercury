@@ -26,8 +26,9 @@ This example uses placeholders for all project values.
 
 Assign one or more roles per agent from design, implementation, verification, integration and Git writes,
 or review. The `Integration and Git writes` field and role assignments must agree. Only the owning lane updates this section,
-with the version precondition in the [lane contract](mercury-lane-contract.md). Replace the old agent's entry
-when its successor takes over. Keep the old handoff files through the successor's acceptance check, then the
+with the version precondition in the [lane contract](mercury-lane-contract.md). When a successor takes over, replace the old
+agent's entry and every registry reference to it in one update, including `Integration and Git writes`.
+The successor starts Git writes only after that update. Keep the old handoff files through the successor's acceptance check, then the
 successor owns them and removes those it no longer needs. On closure, preserve
 enduring material in Git, the KB, Issues, or PRs. Remove the lane's private directory.
 Remove its registry section unless the resolver still uses it. In that case, a closed `main` section keeps

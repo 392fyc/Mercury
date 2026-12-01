@@ -109,8 +109,10 @@ Before dispatching, the integrating agent settles with the user every in-scope i
    from one of them, before sending a reminder to reread. Writing these task files is an exception to the rule that peers
    never modify the main checkout (the lane contract names the other, an agent's own handoff files). Only
    the agent that supplies task files (the creator or the user-named peer) writes them, in ignored
-   `.tmp/<task>/` and within the user's authorization for that task. Put executor reports at their named ignored paths
-   in the task worktree. The default is `.tmp/report.md`. A read-only review is delivered in the reviewer's final reply.
+   `.tmp/<task>/` and within the user's authorization for that task. The dispatcher names an ignored report path in the task worktree
+   for each executor. When executors share a worktree, assign each a distinct path, such as `.tmp/report-<agent>.md`.
+   Use `.tmp/report.md` as the default only when one executor works there. A read-only review is delivered in the
+   reviewer's final reply.
 
    Start every agent message with the provenance tag and label it as a request, report, or handover. An agent
    created by another agent uses its creator's lane in the tag. When the lane registry does not list the created
@@ -224,7 +226,7 @@ Acceptance checks (run them and report the output): <commands; only the test fil
 your change, never the full slow suites. If a related test fixture creates or commits a throwaway Git repository,
 the integrating agent runs that test file after executor delivery; the no-Git-write constraint remains in force.>
 
-Report file: <absolute path to the ignored executor report file>.
+Report file: <absolute path to this executor's assigned ignored report file, unique if the worktree is shared>.
 Include what changed, grouped by goal; how every reference to deleted or renamed content was handled; each check
 with its command and key output; what you could not do and what needs a user decision before merge; `git status
 --short` and `git diff --stat`.

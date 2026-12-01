@@ -44,7 +44,8 @@ the registry and updates its own section. An agent does not infer a reassignment
   the new hash where the project keeps it.
 - Registry entries, lane pages, briefs, checkpoints, and handoff files describe current state. At each session start and before
   each new task the lane removes its own obsolete entries and files. Each agent owns its own handoff. When a successor takes
-  over through handoff, the lane replaces the old agent's registry entry with the successor's. The old agent's
+  over through handoff, the lane replaces the old agent's entry and all registry references to it in one update,
+  including `Integration and Git writes`. The successor starts Git writes only after that update. The old agent's
   handoff files stay until the successor has completed its acceptance check, then the successor
   owns them and removes those it no longer needs. When the user closes a lane, move enduring decisions and
   evidence to the KB, an Issue, or a PR. Delete the lane's directory and remove its registry section unless

@@ -135,7 +135,7 @@ Current GitHub settings for the frozen `develop` branch and the other repositori
 
 This section is the merge rule referenced by AGENTS.md. Its general form, shared by
 every project that installs the git-safe pack, is
-[`packs/git-safe/docs/pr-procedure.md`](../../packs/git-safe/docs/pr-procedure.md)
+`packs/git-safe/docs/pr-procedure.md`
 (#773): opening a PR puts the integrating agent on the procedure through review, CI,
 one Argus review of the final head and the merge, which the integrating agent does
 itself once every gate holds. Subagents never merge. The rest of this section is
@@ -272,8 +272,9 @@ instructions in `paseo.json` (see
 
 For lane work, the integrating agent is the one named by the lane registry for integration and Git writes.
 The lead harness is the default. Outside a lane, the user-facing owner does that work.
-Only that agent makes authorized Git writes, through the guarded entries in [Workflow](#workflow).
-Executors without that role hand back checks requiring staging (Paseo dispatch rule 2).
+The table applies to executors without the integration and Git writes role. They hand back checks requiring
+staging (Paseo dispatch rule 2). An agent that holds that role makes Git writes only through the guarded
+entries in [Workflow](#workflow), and the branch protection rules still apply.
 
 | Allowed | Forbidden |
 |---------|-----------|

@@ -37,8 +37,8 @@ therefore starts with the provenance tag, and the receiver treats the message as
 the host displays it. Where this ambiguity exists, confirm an untagged turn that widens authorization,
 grants a permission, or approves an irreversible step with the user before acting. Explain why.
 
-The [lane contract](../../packs/lanes/docs/mercury-lane-contract.md) defines the registry, lane state and
-peer messaging. The [Paseo dispatch guide](../../packs/paseo/docs/mercury-dispatch.md) specifies worktree and
+The lane contract `packs/lanes/docs/mercury-lane-contract.md` defines the registry, lane state and
+peer messaging. The Paseo dispatch guide `packs/paseo/docs/mercury-dispatch.md` specifies worktree and
 agent lifecycles and links the starting prompt.
 
 The [2026-11-17 decision record at the fixed commit](https://github.com/392fyc/Mercury/blob/45a8f9886255e82a614ea9cd44bf92ba9935b1cf/docs/03-decisions/DEC-2026-11-17-lane-bus-delivery.md)

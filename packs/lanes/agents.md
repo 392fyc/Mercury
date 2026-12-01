@@ -21,6 +21,7 @@ reads the executor's named report file or the read-only reviewer's final reply. 
 ## Handoff for a peer agent
 
 The user creates the successor from the project's starting-prompt template. Each peer writes its own files in
-the project's ignored handoff directory. When the successor takes over, the lane replaces the old registry
-entry. Keep the old handoff files through the successor's acceptance check, then the successor
+the project's ignored handoff directory. When the successor takes over, the lane replaces the old agent's entry and all
+registry references to it in one update, including `Integration and Git writes`. The successor starts Git writes
+only after that update. Keep the old handoff files through the successor's acceptance check, then the successor
 owns them and removes those it no longer needs. The handoff skill defines the per-agent location and what the old agent does after delivery.

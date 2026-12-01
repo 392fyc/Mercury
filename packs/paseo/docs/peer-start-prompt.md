@@ -48,7 +48,7 @@ Verification and report
 - Native subagents you start are yours: set a deadline before waiting and close them when done.
   If a worker's harness is absent from the lane registry, collect the executor's named report file
   or the read-only reviewer's final reply without an agent message.
-- Write your report to <ignored report path inside the task worktree>. Include changes, references
+- Write your report to <assigned ignored report path inside the task worktree, unique if shared by executors>. Include changes, references
   updated after removal or renaming, exact checks and key output, limitations, decisions needed
   before merge, and git status --short and git diff --stat output or the specific reason it is unavailable.
   Include any context loss that affects the work. List follow-ups only when independent of this task,

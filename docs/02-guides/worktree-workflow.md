@@ -85,7 +85,7 @@ worktrees are transient and must not be committed.
 
 The task file names the absolute worktree path, writable paths and required checks. Enter that path before
 every command. Executors without the integration and Git writes role hand back checks that need staging. User-created
-Paseo peers use the [starting-prompt template](../../packs/paseo/docs/peer-start-prompt.md).
+Paseo peers use the starting-prompt template `packs/paseo/docs/peer-start-prompt.md`.
 
 ## paseo.json
 
@@ -94,7 +94,7 @@ uses only its `metadataGeneration` instructions, which make Paseo draft branch
 names, commit messages and pull request text in the form
 [git-flow.md](git-flow.md) prescribes. `worktree.setup` and `worktree.teardown`
 are empty because the integrating agent creates task worktrees through Git. Peers share the main checkout's
-Paseo workspace for all tasks. See rule 9 in the [dispatch guide](../../packs/paseo/docs/mercury-dispatch.md). Paseo reads this file from the committed version of the base branch, so a
+Paseo workspace for all tasks. See rule 9 in the dispatch guide `packs/paseo/docs/mercury-dispatch.md`. Paseo reads this file from the committed version of the base branch, so a
 change takes effect once it is in the base branch Paseo uses.
 
 ---
