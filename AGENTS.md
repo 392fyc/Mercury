@@ -64,7 +64,7 @@ The user creates the successor from the project's starting-prompt template. Each
 the project's ignored handoff directory and its own lane's registry section and lane state in the project's
 ignored lane-state location. When the successor takes over, the lane replaces the old agent's entry and all
 registry references to it in one update, including `Integration and Git writes`. The successor starts Git writes
-only after that update. Keep the old handoff files through the successor's acceptance check, then the successor
+only after that update. Keep that handoff's files through the successor's acceptance check, then the successor
 owns them and removes those it no longer needs. The handoff skill defines the per-agent location and what the old agent does after delivery.
 
 ## Knowledge base

@@ -47,12 +47,13 @@ the registry and updates its own section. An agent does not infer a reassignment
   each new task the lane removes its own obsolete entries and files. An agent entry is obsolete when the user
   has closed or replaced that agent or the host shows it no longer exists. When unsure, ask the user.
   A checkpoint or brief is obsolete when its task has merged, been abandoned, or, for a task without a pull request
-  (design, research, review), been completed and accepted; a lane page drops the parts about such tasks. Handoff
-  files awaiting the successor's acceptance check stay. Each agent owns its own handoff. When a successor takes
-  over through handoff, the lane replaces the old agent's entry and all registry references to it in one update,
-  including `Integration and Git writes`. The successor starts Git writes only after that update. The old agent's
-  handoff files stay until the successor has completed its acceptance check, then the successor
-  owns them and removes those it no longer needs. When the user closes a lane, move enduring decisions and
+  (design, research, review), been completed and accepted; a lane page drops the parts about such tasks.
+  Handoff files are obsolete when the user cancels that handoff or a newer handoff by the same agent replaces them.
+  Keep the files for a handoff still awaiting the successor's acceptance check. Each agent owns its own handoff.
+  When a successor takes over through handoff, the lane replaces the old agent's entry and all registry references
+  to it in one update, including `Integration and Git writes`. The successor starts Git writes only after that update.
+  After the acceptance check, the successor owns the files for that handoff and removes those it no longer needs.
+  When the user closes a lane, move enduring decisions and
   evidence to the KB, an Issue, or a PR. Delete the lane's directory and remove its registry section unless
   the project's path resolver still needs fields from it. Mercury's `lane-paths.sh` reads
   the `main` section's `Worktree path`. A closed `main` lane leaves only that field in its section while the
