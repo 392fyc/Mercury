@@ -166,7 +166,7 @@ paseo-agent: "<id>"         # required Paseo transport address
 name: Codex-dev             # optional display name
 roles: [implementation, verification]  # required; or a short string
 started: "2026-12-01"       # required start date
-stepped-down: true         # optional; set before sending a handover
+stepped-down: true          # optional; set before sending a handover
 ```
 
 Record the model alias or ID as reported by the host. Enter the session ID from `CLAUDE_CODE_SESSION_ID` for
@@ -175,7 +175,7 @@ environment variable is unverified. Never guess the session ID.
 
 Roles are a list of `design`, `implementation`, `verification`, `review` and `integration`, or a short
 description of the job in one or two sentences. Only a list containing `integration` gives the integration and
-Git-write role. At most one agent in a lane holds it. If none does, the user-facing session that owns the PR integrates.
+Git-write role. At most one agent in a lane holds it. If none does, the user-facing session that owns the PR integrates. A file marked stepped-down: true holds no role; until the successor's report, integration waits or goes to the user.
 
 1. The user names the lane and roles in the starting prompt. An agent in a new seat writes its file at start.
    Each agent updates only its own file. For handoff, follow step 3.
