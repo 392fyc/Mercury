@@ -23,12 +23,14 @@ session that owns the PR integrates. The agents share one Paseo workspace and us
 The Paseo pack defines a small address book. Each long-lived agent keeps one YAML file with its lane, harness,
 session ID, host-reported model, Paseo agent ID, roles and start date. The harness is `claude`, `codex` or `agy`.
 The default is the main checkout's ignored `.mercury/agents/` directory. An agent writes its own file at start and
-removes it at stop. Other corrections belong to the user. Short-lived workers report to their creator.
+removes it on an ordinary stop. Use only files whose agent Paseo still lists for addressing and counting roles.
+Other corrections belong to the user. Short-lived workers report to their creator.
 
-In a handoff, the outgoing agent stops writing, deals with running operations, sends one handover message and
-steps down by removing its file and stopping messages. The successor completes acceptance, writes its own file
-before sending or writing in the handed-over scope, and sends one report announcing itself. In the gap, peers
-hold messages for that role or take them to the user.
+In a handoff, the outgoing agent stops writing, deals with running operations and sends a handover message.
+It steps down, keeps its address file and sends no further messages. After acceptance, the successor removes
+the predecessor's file and writes its own in the same step before sending or writing in the handed-over scope,
+then sends a report announcing itself. Peers who received the handover treat the seat as vacant until that
+report, holding messages for that role or taking them to the user.
 
 Peers send task instructions, corrections and reports directly using the fixed YAML message format. The receiver
 checks the sender's harness and session against the address book and checks that the message is addressed to

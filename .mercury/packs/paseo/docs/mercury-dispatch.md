@@ -181,13 +181,17 @@ Git-write role. At most one agent in a lane holds it. If none does, the user-fac
 2. For a message, read the lane directory and use the target's harness and session in `to`. Deliver to its `paseo-agent`.
    The receiver checks that `from` matches a file in its own lane directory and that `to` identifies itself.
    If either check fails, tell the user and take no action on the message.
-3. An agent deletes its own file when it stops. The user removes other inaccurate files. Ask the user when unsure.
+3. An agent deletes its own file on an ordinary stop. The user removes other inaccurate files. Ask the user when unsure.
+   Before addressing a peer or counting its roles, verify that `paseo ls --global --json` lists its `paseo-agent`.
+   If a successful list omits that agent, treat its file as stale, skip its address and roles (including `integration`),
+   and tell the user so they can remove it.
    For handoff, the old agent stops writing in the handed-over scope and finishes or hands over running operations.
    It sends one `handover` to each lane peer naming the successor's harness and session (or `pending` if unknown),
-   then steps down by deleting its own file and sends no further messages. The successor completes the acceptance
-   check, then takes the seat by writing its own file with the roles from its starting prompt or the old agent's roles.
-   It does so before any message or write in the handed-over scope, then sends one `report` announcing itself to
-   its peers. Between step-down and takeover, peers hold messages for that role or take them to the user.
+   then steps down, keeps its address file in place, and sends no further messages. After the acceptance check,
+   the successor takes the seat by deleting the predecessor's file and writing its own in the same step, with the
+   roles from its starting prompt or the predecessor's roles. It does so before any message or write in the
+   handed-over scope, then sends one `report` announcing itself to its peers. Peers that received the `handover`
+   treat the seat as vacant until that `report`, holding messages for that role or taking them to the user.
 
 Short-lived workers (native subagents, reviewers and executors created by an agent) are unregistered. An executor
 reports to its creator in its final reply or via the direct reporting destination and sender identity agreed in its
