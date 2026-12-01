@@ -64,7 +64,7 @@
     ".mercury/packs/kb/templates/pull_request_template.md": "f7fcb55fdaafd742b13e7b6443889058cb7ff0743090a18d2538375223c135ce",
     ".mercury/packs/lanes/agents.md": "11fba90c362a3f176599daeb1c2e2b84133423fcba810251d104dc16c3e24f33",
     ".mercury/packs/lanes/claude.md": "48900bc662ada9353856b6ce6181a352ce1222e9e43831230e12e92b5c029ee4",
-    ".mercury/packs/lanes/docs/mercury-lane-contract.md": "4bcee8e8678e3193a2fd6f053fa6745eeb231e191b3e7a44249e4272dbf4ca10",
+    ".mercury/packs/lanes/docs/mercury-lane-contract.md": "1404f37fff2e29cf3256dcfc03d29354dbe0e722d44cafc12dbbe08aa4afeb63",
     ".mercury/packs/lanes/docs/mercury-lane-project-template.md": "91142de7dda6557c894706ca1d0020be88beb5e94d3255a2ee376777e1df8af1",
     ".mercury/packs/lanes/pack.json": "67e34381607416a00df032ba028b874bdd7a1eace9547ccb24165bd860014186",
     ".mercury/packs/lanes/scripts/check-lane-receiver-rule.sh": "0c15ed77580e135e28e5856123f58d71addfd5b1088b2d2cbbe316470fbee33d",

@@ -491,8 +491,9 @@ Optional (Issues #831, #833). It adapts a project to Paseo, the orchestration la
 side (`docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md`). It is not part of `core`, so a project
 that does not work through Paseo receives none of it (principle P3); a project selects `paseo` in
 `.mercury/config.json` when it moves to Paseo. It depends on a controlled Git entry for the integrating agent's Git writes:
-select `git-safe` with it, or name the project's equivalent. It does not isolate the Paseo daemon from agents; see the
-dispatch rules.
+select `git-safe` with it, or name the project's equivalent. Long-lived peers with registry-assigned roles also need
+the `lanes` pack (registry template and receiver rule) or equivalent project rules; Paseo use outside a lane does not.
+It does not isolate the Paseo daemon from agents; see the dispatch rules.
 
 - [Dispatch guide](paseo/docs/mercury-dispatch.md): registry roles, task worktrees, peer messages, independent
   review fingerprints, and short-lived agent cleanup.

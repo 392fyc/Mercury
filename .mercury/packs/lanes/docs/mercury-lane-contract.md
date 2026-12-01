@@ -46,9 +46,10 @@ the registry and updates its own section. An agent does not infer a reassignment
 - Registry entries, lane pages, briefs, checkpoints, and handoff files describe current state. At each session start and before
   each new task the lane removes its own obsolete entries and files. An agent entry is obsolete when the user
   has closed or replaced that agent or the host shows it no longer exists. When unsure, ask the user.
-  A checkpoint or brief is obsolete when its task has merged or been abandoned; a lane page drops the parts about such tasks. Handoff files awaiting
-  the successor's acceptance check stay. Each agent owns its own handoff. When a successor takes over through
-  handoff, the lane replaces the old agent's entry and all registry references to it in one update,
+  A checkpoint or brief is obsolete when its task has merged, been abandoned, or, for a task without a pull request
+  (design, research, review), been completed and accepted; a lane page drops the parts about such tasks. Handoff
+  files awaiting the successor's acceptance check stay. Each agent owns its own handoff. When a successor takes
+  over through handoff, the lane replaces the old agent's entry and all registry references to it in one update,
   including `Integration and Git writes`. The successor starts Git writes only after that update. The old agent's
   handoff files stay until the successor has completed its acceptance check, then the successor
   owns them and removes those it no longer needs. When the user closes a lane, move enduring decisions and
