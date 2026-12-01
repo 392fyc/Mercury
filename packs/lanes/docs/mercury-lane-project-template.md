@@ -1,7 +1,7 @@
 # Project lane registry template
 
 Installed by Mercury (pack `lanes`). The project names one registry, one private lane directory per lane, and
-an ignored work area. Mercury resolves the registry with `.mercury/packs/lanes/scripts/lane-paths.sh lanes-file`.
+an ignored work area. It also names the transport for peer messages. Mercury resolves the registry with `.mercury/packs/lanes/scripts/lane-paths.sh lanes-file`.
 Use the registry named by the project. When using the Mercury resolver's default path, keep the canonical
 main checkout path in the `main` entry so the resolver can distinguish colliding project names.
 
@@ -21,7 +21,7 @@ This example uses placeholders for all project values.
 - **Worktree path**: <main checkout path for the main lane when the resolver uses it>
 - **Short name**: <optional suffix for task branches>
 - **Agents**:
-  - <agent name> | Harness: <harness> | Paseo agent ID: <optional id> | Roles: <roles>
+  - <agent name> | Harness: <harness> | Transport agent ID: <optional id, e.g. Paseo agent ID> | Roles: <roles>
 ~~~
 
 Assign one or more roles per agent from design, implementation, verification, integration and Git writes,

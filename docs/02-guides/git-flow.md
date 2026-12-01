@@ -95,8 +95,9 @@ an automatic worktree, must rename it before the first commit.
    update pull request, which merges only when their required checks pass.
 
 The main checkout is the human reference (Obsidian reads its `docs/`). Long-lived peers may have
-it as their working directory. Only the user-authorized task-file supplier may write there, and only to task
-files inside ignored `.tmp/<task>/`. Task changes belong only in the task worktree.
+it as their working directory. Peers write only ignored agent files there. The user-authorized task-file supplier writes task
+files in `.tmp/<task>/`, and each peer writes its own handoff files in the project's handoff directory.
+Task changes belong only in the task worktree.
 `scripts/codex/git-safe.ps1 fast-forward` (#741) brings the main checkout up to
 `origin/master`: only in the main checkout, only on `master`, only by
 fast-forward, never over local commits or over local changes it would overwrite.

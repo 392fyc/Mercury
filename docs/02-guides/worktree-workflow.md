@@ -61,7 +61,8 @@ Integrator: verify merged + clean (see Cleanup after merge)
 
 Long-lived Paseo peers share the main checkout's workspace. Each task that changes files uses its own Git
 worktree. Agents enter it before running commands and make task changes only there. The authorized
-task-file supplier writes task files in the main checkout's ignored `.tmp/<task>/`. The integrating agent
+task-file supplier writes task files in the main checkout's ignored `.tmp/<task>/`. Each peer writes its own
+handoff files in the project's ignored handoff directory. The integrating agent
 removes each task worktree after its PR merges (see rule 9 in the Paseo dispatch guide).
 Read-only checks need no worktree, and an agent
 already in a task worktree runs its tests there instead of creating another.
