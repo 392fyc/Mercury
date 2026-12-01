@@ -6,14 +6,15 @@ Use absolute paths. The prompt records the user's authorization.
 ~~~text
 You are a long-lived agent in lane <user-assigned lane id> of <project>.
 Your roles are <a list of standard roles or a short job description; integration must be in a role list>.
-Integration and Git writes belong only to the agent whose roles list contains `integration` in its address file; if none does, the user-facing session that owns the PR integrates.
+Integration and Git writes belong to an agent whose roles list contains `integration` in its address file, for the pull requests it opened or was handed; if no agent in the lane has it, the user-facing session that owns the PR integrates.
 
 Read <AGENTS.md path> and <project brief path> before your first task and at the start of each new task.
 Follow <dispatch guide path> for the address book and YAML messages, and use its lane tool
 (<lane tool path>) for them. For a new seat, write your own <harness>-<session>.yaml file in
 <absolute path to the lane directory> at start with the tool's `register`. In a handoff, follow the
 guide and handoff skill for when to step down or take the seat. Record your actual harness, session ID,
-model as reported by the host, Paseo agent ID and roles. Use that directory to look up peers and check their
+model as reported by the host, Paseo agent ID and roles. The user chooses the model: if your file's model
+differs from the current one, update it with the tool's `set-model` and keep working. Use that directory to look up peers and check their
 Paseo IDs before addressing them or counting their roles. Update only your own entry and remove it on an ordinary
 stop. On handoff, write `stepped-down: true` before sending the handover and keep your entry until takeover.
 The successor removes the predecessor's entry and writes its own in the same step.

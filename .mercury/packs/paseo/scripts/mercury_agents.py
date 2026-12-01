@@ -8,6 +8,7 @@ only the fixed YAML subset the guide shows; it never edits another agent's file 
 Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule, conflict).
 """
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -17,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HARNESSES = ("claude", "codex", "agy")
@@ -25,6 +27,7 @@ TYPES = ("request", "report", "handover")
 ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 ENV_SESSION = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+LOCK_WAIT = 10  # seconds to wait for another command on the same lane
 
 
 class Invalid(Exception):  # exit 2
@@ -225,6 +228,8 @@ def validate_message(d, pointer=False):
     _check_party("from", d["from"])
     _check_party("to", d["to"])
     _check_enum("type", d["type"], TYPES)
+    if d["type"] == "request" and "task" not in d:
+        raise Invalid("message: a request must name its task (the receiver answers it with a report on that task)")
     for k in ("task", "file"):
         if k in d:
             _check_str(k, d[k])
@@ -260,8 +265,9 @@ def dump_message(m):
 
 def dump_pointer(m, path):
     f, t = m["from"], m["to"]
+    task = f", task: {q(m['task'])}" if m.get("task") else ""
     return (f"{{mercury-message: 1, from: {{harness: {f['harness']}, session: {q(f['session'])}}}, "
-            f"to: {{harness: {t['harness']}, session: {q(t['session'])}}}, type: {m['type']}, file: {q(path)}}}")
+            f"to: {{harness: {t['harness']}, session: {q(t['session'])}}}, type: {m['type']}{task}, file: {q(path)}}}")
 
 
 # ------------------------------------------------------------------ locations
@@ -340,22 +346,36 @@ def write_file(path, text, exclusive=False):
         raise
 
 
+@contextlib.contextmanager
+def lane_lock(root, lane):
+    """Hold `<lane dir>/.lock` while one command checks and changes the lane's files, so that a seat change
+    (write the successor, delete the predecessor) is not interleaved with another command on the same lane."""
+    folder = lane_dir(root, lane)
+    folder.mkdir(parents=True, exist_ok=True)
+    lock = folder / ".lock"
+    require_ignored(root, lock, "/.mercury/agents/")
+    deadline = time.monotonic() + LOCK_WAIT
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:  # never taken over automatically: two takers could both end up holding it
+            if time.monotonic() > deadline:
+                raise Refused(f"lane {lane} is busy ({lock}, held by another command); retry. If no lane tool command "
+                              f"is running, a command that died left it: ask the user to remove it")
+            time.sleep(0.1)
+    try:
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            lock.unlink()
+
+
 def parse_roles(text):
     parts = [p.strip() for p in text.split(",")]
     return parts if all(p in ROLES for p in parts) else text.strip()
-
-
-def check_integration(root, d, exclude):
-    if isinstance(d["roles"], list) and "integration" in d["roles"]:
-        for p in sorted(lane_dir(root, d["lane"]).glob("*.yaml")):
-            if p.name in exclude:
-                continue
-            try:
-                o = read_address(p)
-            except (Invalid, OSError) as e:  # an unreadable file could hold the role: do not guess
-                raise Refused(f"cannot check the integration role: {p.name} is invalid ({e}); fix or remove it first")
-            if isinstance(o["roles"], list) and "integration" in o["roles"] and not o.get("stepped-down"):
-                raise Refused(f"lane {d['lane']} already has an integration holder: {p.name}")
 
 
 def paseo_status():
@@ -401,8 +421,8 @@ def cmd_register(a):
     d = new_address(a, session, parse_roles(a.roles))
     path = addr_path(root, a.lane, a.harness, session)
     require_ignored(root, path, "/.mercury/agents/")
-    check_integration(root, d, exclude=(path.name,))
-    write_file(path, dump_address(d), exclusive=True)
+    with lane_lock(root, a.lane):
+        write_file(path, dump_address(d), exclusive=True)
     print(f"registered {path}")
 
 
@@ -437,19 +457,39 @@ def cmd_list(a):
 
 
 def _own(a):
+    """Your own address file, after checking that Git ignores it: a tracked file is never changed or deleted."""
     root = main_root(a.root)
     session = resolve_session(a.harness, a.session)
-    return root, session, addr_path(root, a.lane, a.harness, session)
+    path = addr_path(root, a.lane, a.harness, session)
+    require_ignored(root, path, "/.mercury/agents/")
+    return root, session, path
 
 
 def cmd_step_down(a):
-    _, _, path = _own(a)
-    if not path.is_file():
-        raise Refused(f"{path.name} does not exist; only your own file can be changed")
-    d = read_address(path)
-    d["stepped-down"] = True
-    write_file(path, dump_address(d))
+    root, _, path = _own(a)
+    with lane_lock(root, a.lane):
+        if not path.is_file():
+            raise Refused(f"{path.name} does not exist; only your own file can be changed")
+        d = read_address(path)
+        d["stepped-down"] = True
+        write_file(path, dump_address(d))
     print(f"stepped down: {path}")
+
+
+def cmd_set_model(a):
+    """The model is the user's choice for the session: record the current one in your own file."""
+    root, _, path = _own(a)
+    _check_str("model", a.model)
+    with lane_lock(root, a.lane):
+        if not path.is_file():
+            raise Refused(f"{path.name} does not exist; only your own file can be changed")
+        d = read_address(path)
+        if d["model"] == a.model:
+            print(f"model unchanged: {a.model}")
+            return
+        old, d["model"] = d["model"], a.model
+        write_file(path, dump_address(validate_address(d)))
+    print(f"model updated: {old} -> {a.model} in {path}")
 
 
 def cmd_seat(a):
@@ -457,24 +497,25 @@ def cmd_seat(a):
     if not re.fullmatch(r"(claude|codex|agy)-[A-Za-z0-9_.-]{1,128}", a.predecessor) or ".." in a.predecessor:
         raise Invalid("--predecessor must look like <harness>-<session>")
     pre = lane_dir(root, a.lane) / f"{a.predecessor}.yaml"
-    if not pre.is_file():
-        raise Refused(f"predecessor file {pre.name} does not exist")
-    pd = read_address(pre)
-    if not pd.get("stepped-down"):
-        raise Refused(f"predecessor {pre.name} has not set stepped-down: true")
-    d = new_address(a, session, parse_roles(a.roles) if a.roles else pd["roles"])
-    require_ignored(root, path, "/.mercury/agents/")
-    check_integration(root, d, exclude=(path.name, pre.name))
-    write_file(path, dump_address(d), exclusive=True)
-    pre.unlink()
+    require_ignored(root, pre, "/.mercury/agents/")
+    with lane_lock(root, a.lane):
+        if not pre.is_file():
+            raise Refused(f"predecessor file {pre.name} does not exist")
+        pd = read_address(pre)
+        if not pd.get("stepped-down"):
+            raise Refused(f"predecessor {pre.name} has not set stepped-down: true")
+        d = new_address(a, session, parse_roles(a.roles) if a.roles else pd["roles"])
+        write_file(path, dump_address(d), exclusive=True)
+        pre.unlink()
     print(f"seated {path}; removed {pre.name}")
 
 
 def cmd_remove(a):
-    _, _, path = _own(a)
-    if not path.is_file():
-        raise Refused(f"{path.name} does not exist")
-    path.unlink()
+    root, _, path = _own(a)
+    with lane_lock(root, a.lane):
+        if not path.is_file():
+            raise Refused(f"{path.name} does not exist")
+        path.unlink()
     print(f"removed {path}")
 
 
@@ -511,6 +552,8 @@ def cmd_msg_read(a):
         raise Refused(f"sender has no valid address file in lane {a.lane}; take no action and tell the user")
     if sd.get("stepped-down") and ptr["type"] != "handover":
         raise Refused("sender has stepped down and can only send a handover; take no action and tell the user")
+    if a.sender_paseo_agent is not None and a.sender_paseo_agent != sd["paseo-agent"]:
+        raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
     base = os.path.normcase(os.path.realpath(msg_dir(root)))
     real = os.path.realpath(ptr["file"])
     try:
@@ -523,12 +566,16 @@ def cmd_msg_read(a):
         raise Refused("the message directory is not ignored by Git; leaving the file in place")
     text = read_text(real)
     msg = validate_message(parse_yaml(text))
-    for k in ("from", "to", "type"):
-        if msg[k] != ptr[k]:
+    for k in ("from", "to", "type", "task"):
+        if msg.get(k) != ptr.get(k):
             raise Refused(f"message {k} differs from the pointer; leaving the file in place")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    print(text if a.raw else msg.get("body", ""), end="")
+    try:  # the body must reach the reader before the only copy is deleted
+        print(text if a.raw else msg.get("body", ""), end="")
+        sys.stdout.flush()
+    except (OSError, ValueError) as e:
+        raise Refused(f"could not write the message out ({e}); leaving the file in place")
     os.unlink(real)
 
 
@@ -563,6 +610,8 @@ def build_parser():
     s.add_argument("--check-paseo", action="store_true")
     s.add_argument("--json", action="store_true")
     add("step-down", cmd_step_down)
+    s = add("set-model", cmd_set_model)
+    s.add_argument("--model", required=True, help="the model the host reports for this session now")
     s = add("seat", cmd_seat)
     s.add_argument("--predecessor", required=True, help="<harness>-<session> of the stepped-down agent")
     s.add_argument("--model", required=True)
@@ -582,6 +631,7 @@ def build_parser():
     g.add_argument("--body", choices=["-"], help="'-' reads the body from stdin")
     s = add("msg-read", cmd_msg_read)
     s.add_argument("--pointer", required=True)
+    s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
     s.add_argument("--raw", action="store_true")
     s = add("msg-check", cmd_msg_check, lane=False, harness=False, session=False)
     s.add_argument("file")
