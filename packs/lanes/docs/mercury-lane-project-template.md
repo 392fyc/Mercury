@@ -25,7 +25,7 @@ This example uses placeholders for all project values.
 ~~~
 
 Assign one or more roles per agent from design, implementation, verification, integration and Git writes,
-or review. Treat an agent entry without `Harness` as `claude`. The `Integration and Git writes` field and role assignments must agree. Only the owning lane updates this section,
+or review. Treat a missing `Harness`, on a lane or an agent entry, as `claude`. The `Integration and Git writes` field and role assignments must agree. Only the owning lane updates this section,
 with the version precondition in the [lane contract](mercury-lane-contract.md). When a successor takes over, replace the old
 agent's entry and every registry reference to it in one update, including `Integration and Git writes`.
 The successor starts Git writes only after that update. Keep the old handoff files through the successor's acceptance check, then the
