@@ -254,15 +254,18 @@ Quote IDs as strings. Use 1–128 ASCII letters, digits, underscores, hyphens or
 the body of a version 1 announcement. Use version 2 with a session after it advertises support or sends a valid
 version 2 message. Otherwise use the original version 1 envelope without `request-id`, with at most one
 outstanding request in each direction per peer and task. Finish pending version 1 work with version 1 replies
-before sending new requests for that peer and task. Match a legacy report by task, peer and the work its body
-describes. If several older requests are outstanding, reconcile their contents with the peer before closing any.
+before sending new requests for that peer and task. Match a legacy report against both open and completed
+requests for that task and peer. For repeated work, put a distinct run reference in the request body and ask
+the peer to echo it. If a report could refer to more than one run, keep the open request pending. Close it
+only when the peer identifies the run it completed or independent result evidence identifies that run.
 Keep the wire version and original ID on retries and replies, including after handoff. If a successor only
 understands version 1, use a version 1 status message to reconcile existing version 2 work by its ID in the body
 and hold the version 2 exchange until support is confirmed.
 
 **Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
 direction, peer, wire version, task, ID (or original wording for version 1), state, next owner and evidence.
-Include where to find completed results for replay if a queued reply is lost.
+Include where to find completed results for replay and any earlier run references needed to distinguish
+delayed version 1 reports from current work.
 
 | State at handoff | Who acts next |
 | --- | --- |
