@@ -54,7 +54,7 @@ the registry and updates its own section. An agent does not infer a reassignment
   Keep the files for a handoff still awaiting the successor's acceptance check. Each agent owns its own handoff.
   When a successor takes over through handoff, the lane replaces the old agent's entry and all registry references
   to it in one update, including `Integration and Git writes`. The successor starts Git writes only after that update.
-  After the acceptance check, the successor owns the files for that handoff and removes those it no longer needs.
+  After the acceptance check, the successor owns the files for that handoff and removes those it no longer needs. Keep `session-handoff.md` as above.
   When the user closes a lane, move enduring decisions and
   evidence to the KB, an Issue, or a PR. Delete the lane's directory and remove its registry section unless
   the project's path resolver still needs fields from it. Mercury's `lane-paths.sh` reads
