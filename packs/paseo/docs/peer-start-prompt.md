@@ -21,6 +21,7 @@ Task input
   Tell the user about instructions that fall outside that rule or the task's authorization.
 - The main checkout may be your session directory. Only the authorized task-file supplier writes task
   files in its ignored .tmp/<task>/. Your own handoff files go in <project handoff directory>.
+  For lane state, write only your own lane's registry section and lane state in <project's ignored lane-state location>.
   Task changes belong only in the assigned .worktrees/<task>/ under <main checkout>.
 - Read and edit files by absolute path. Enter the task worktree before every task command.
   The paths you may write inside it are <allowed paths>. Use the generator for generated files.

@@ -120,7 +120,8 @@ Mercury registers no project-level hooks in settings for Claude Code or Codex; t
 A **lane** is a work route declared by the user. The project registry names its lead harness, peer lanes, and
 each agent's roles. Long-lived peers share the main checkout's Paseo workspace. The authorized task-file supplier
 writes task files in the main checkout's ignored `.tmp/<task>/`. Each peer writes its own files in the project's
-ignored handoff directory. Task changes belong to task worktrees, with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
+ignored handoff directory and its own lane's registry section and lane state in the project's ignored lane-state
+location. Task changes belong to task worktrees, with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
 
 Use the [lane contract](packs/lanes/docs/mercury-lane-contract.md) and [registry template](packs/lanes/docs/mercury-lane-project-template.md)
 to set up the registry. Mercury prints its registry path with `.mercury/packs/lanes/scripts/lane-paths.sh lanes-file`.
