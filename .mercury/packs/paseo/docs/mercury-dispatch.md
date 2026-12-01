@@ -182,9 +182,11 @@ Git-write role. At most one agent in a lane holds it. If none does, the user-fac
    The receiver checks that `from` matches a file in its own lane directory and that `to` identifies itself.
    If either check fails, tell the user and take no action on the message.
 3. An agent deletes its own file on an ordinary stop. The user removes other inaccurate files. Ask the user when unsure.
-   Before addressing a peer or counting its roles, verify that `paseo ls --global --json` lists its `paseo-agent`.
-   If a successful list omits that agent, treat its file as stale, skip its address and roles (including `integration`),
-   and tell the user so they can remove it.
+   Before addressing a peer or counting its roles, verify that `paseo ls --global --background --json` lists its
+   `paseo-agent` with a status other than `closed` (statuses seen in Paseo 0.18.2: `running`, `idle`, `closed`).
+   If a successful list omits that agent or shows it `closed`, treat its file as stale, skip its address and roles
+   (including `integration`), and tell the user so they can remove it. If the list fails, do not address the peer and
+   ask the user.
    For handoff, the old agent stops writing in the handed-over scope and finishes or hands over running operations.
    It sends one `handover` to each lane peer naming the successor's harness and session (or `pending` if unknown),
    then steps down, keeps its address file in place, and sends no further messages. After the acceptance check,
