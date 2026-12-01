@@ -443,11 +443,15 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   `GIT_COMMON_DIR` or `GIT_INDEX_FILE` make the scripts refuse to run.
 - **PR procedure.** `docs/pr-procedure.md` is the pull request procedure every project with this pack follows, and the
   managed section points to it (#773): the main agent carries its own pull request through independent review, CI,
-  one Argus review of the final head and the merge; subagents never merge; agents never resolve review threads, use
-  `--admin` or auto-merge. `pre-merge` with `-NativeReviewReceipt` accepts resolved threads and refuses unresolved ones; the receipt's
-  `reviewer` is `native-subagent` or `paseo-agent` (a reviewer created in Paseo with the paseo pack's read-only
-  template), checked alike. The procedure also says what the local guards protect against and how a finding outside
-  that scope is answered.
+  Argus review and the merge; this procedure requests another Argus review only when a later commit changes a file
+  outside the review-exempt paths. The procedure does not disable a separately configured automatic trigger.
+  Subagents never merge; agents never resolve review threads, use `--admin` or auto-merge. `pre-merge` with
+  `-NativeReviewReceipt` accepts resolved threads and refuses unresolved ones; the receipt's `reviewer` is
+  `native-subagent` or `paseo-agent` (a reviewer created in Paseo with the paseo pack's read-only template), checked
+  alike. Every pull request must include the `Open:` entry described in `docs/pr-procedure.md`, whether or not the
+  project selects the `kb` pack. After this pack update, every later pull request needs that entry, and pull requests
+  already open must add it before merge. The procedure also says what the local guards protect against and how a
+  finding outside that scope is answered.
 - **Push targets.** `push` needs an explicit refspec (`push -u origin <branch>`); without any arguments it pushes the
   current branch only when its upstream is the branch of the same name on its remote, and then runs as
   `push <remote> <branch>` with every check below. A push with a remote but no refspec, a force-update
@@ -475,9 +479,10 @@ finds outdated text as readily as current text:
 - `templates/issue-task.md` and `templates/pull_request_template.md`: copy them to `.github/ISSUE_TEMPLATE/task.md`
   and `.github/pull_request_template.md`; `.github/` belongs to the project, so the pack does not write there.
 - A managed-section paragraph with the reading and updating rules.
-- **Merge gate.** When `.mercury/config.json` selects `kb`, the git-safe pack's `guard.ps1 pre-merge` also reads the
-  pull request description and refuses it unless it references an Issue (`Closes`, `Fixes`, `Resolves` or `Refs #N`)
-  and has a line starting with `KB:` followed by text. Without the kb pack the description is not checked.
+- **Merge gate.** The git-safe pack's `guard.ps1 pre-merge` always requires the `Open:` entry described in
+  `git-safe/docs/pr-procedure.md`. When `.mercury/config.json` selects `kb`, it additionally refuses a description
+  unless it references an Issue (`Closes`, `Fixes`, `Resolves` or `Refs #N`) and has a line starting with `KB:`
+  followed by text.
 
 The project keeps its directory names, which documents are authoritative and the rules themselves. Directory layout
 and cleanup of an existing KB are the project's own work.
@@ -496,8 +501,8 @@ dispatch rules.
   workspace binding, testing, keeping role agents).
 - `rules/mercury-paseo.rules`, installed to `.codex/rules/`: Codex prefix rules that refuse the Paseo control-plane
   commands (permit, agent mode, daemon and its root aliases, onboard); the file lists what they do not cover.
-  Claude Code has no installable equivalent; a project adds the same commands to its own `.claude/settings.json`
-  deny list (Mercury does).
+  This pack does not install an equivalent Claude Code rules file; Mercury's own project configuration adds the
+  commands to `.claude/settings.json`. Codex's prefix-rule behavior is described in the [Codex rules documentation](https://developers.openai.com/codex/rules).
 - A managed-section line that points agents created in Paseo to the dispatch rules.
 
 ## Sources
@@ -637,7 +642,11 @@ What is written:
 - Rules: `rules/mercury-<name>.rules` of a selected pack is copied byte for byte to `.codex/rules/`.
 - Claude Code rules file: the pack fragments `claude.md`, core first and then the config order, are joined below a
   generated-file comment into `.claude/rules/mercury-claude.md`, an ordinary managed file (hash in the lock, deleted
-  when no longer produced). Claude Code loads it beside `AGENTS.md`; Codex does not read `.claude/rules/`.
+  when no longer produced). Under the default Project instructions setting, Claude Code loads unscoped rules at
+  startup and path-scoped rules when their paths apply ([Claude Code memory documentation](https://code.claude.com/docs/en/memory));
+  project settings can instead exclude project instructions. Codex's documented instruction discovery
+  ([Codex AGENTS.md documentation](https://developers.openai.com/codex/guides/agents-md)) does not specify
+  `.claude/rules/`; no cross-host load behavior is claimed.
 - Retired CLAUDE.md section (#833): when the lock records a section in `CLAUDE.md` and the block still has that hash,
   `apply` removes the two marker lines, everything between them and the end line's own line ending; every other
   byte stays, including the blank line an earlier insertion put below the block. Because that section

@@ -110,22 +110,23 @@ checks, which applies with or without develop.
 
 ## Branch Protection (GitHub)
 
-Both `develop` and `master` have branch protection rules enabled; develop keeps
-its protection while frozen:
+On 2026-12-01, authenticated `gh api repos/392fyc/Mercury/branches/master/protection` reported zero required
+approving reviews, `enforce_admins=false`, and these required status checks for `master`:
 
-| Rule | develop | master |
-|------|---------|--------|
-| Require PR before merge | Yes | Yes |
-| Required approving reviews | 0 | 0 |
-| Dismiss stale reviews | Yes | Yes |
-| Required status checks | — (branch locked: no pushes at all while frozen) | every check of `auto-verify.yml`; a job split into parallel parts keeps its required name on a gate job that fails unless every part passed (#806) |
-| Force push and deletion | Blocked | Blocked |
+- `Portable Harness contract`
+- `Portable Harness contract (Windows)`
+- `Tool-call XML Lint (#527)`
+- `Cross-lane receiver rule (#615)`
+- `Shell tests (Linux) (#686)`
+- `Shell tests (Windows, Git Bash) (#686)`
+- `Every test file is run by a workflow (#686)`
 
-The required approval count is 0 (#632, #636): the repository owner opens
-these PRs and GitHub does not let an author approve their own PR. The merge
-gates are the ones in [PR Review and Merge](#pr-review-and-merge) below. Argus,
-Ship of Theseus, the SoT design library and Pokemon Dungeon Lab have the same
-protection on their default and integration branches (#773).
+The authenticated `gh api repos/392fyc/Mercury/rules/branches/master --paginate` query on the same date returned
+the rules `deletion` and `non_fast_forward`. Before changing a CI job, recheck branch protection and applicable
+rulesets. A job split into parallel parts keeps its required name on a gate job that fails unless every part passes
+(#806). See [PR Review and Merge](#pr-review-and-merge) for the merge procedure.
+
+Current GitHub settings for the frozen `develop` branch and the other repositories named in #773 are **unverified**.
 
 ## PR Review and Merge
 
@@ -206,9 +207,10 @@ thread open, the user resolves it.
 
 ### Merge requirements
 
-Mercury's required GitHub approval count is zero for `develop` and `master`;
-all other branch protections remain in force (Issues #632, #636 and #773); Argus
-is advisory and never approves. This procedure applies only to PRs targeting
+The 2026-12-01 [branch protection snapshot](#branch-protection-github) records zero required GitHub approvals for
+`master`.
+Argus's [Mercury README](https://github.com/392fyc/Argus/blob/master/README.md)
+says its reviews are advisory comments and it does not approve PRs. This procedure applies only to PRs targeting
 `master`: `guard.ps1 pre-merge` accepts only `master`. The primary agent merges,
 without a separate go-ahead in chat (user decision of 2026-11-10, #773), only
 when the merge gates of the pack's PR procedure (step 4) hold on the exact head,
@@ -220,16 +222,17 @@ and in Mercury:
 3. the gate command is `powershell -File scripts/codex/guard.ps1 pre-merge -PullRequestNumber <number> -NativeReviewReceipt <absolute-json-path>`.
 
 Mercury's review-exempt paths (`params.review_exempt_paths` in
-`.mercury/config.json`, the pack's PR procedure step 1; user decision of
-2026-12-01, #833) are `tests/` and `docs/00-progress/`: commits after a passing
-review that change only files there need no new independent review, and
-`pre-merge` accepts the earlier receipt and lists those files. Every other path,
-rule text included (see the list below), and any merge commit since the reviewed
-head (a `sync`) needs a review of the new head.
+`.mercury/config.json`, the pack's PR procedure step 1) are `tests/`,
+`docs/00-progress/` and `docs/04-research/`: commits after a passing review
+that change only files there need no new independent review, and `pre-merge`
+accepts the earlier receipt and lists those files. Every other path, rule text
+included (see the list below), and any merge commit since the reviewed head (a
+`sync`) needs a review of the new head.
 
 Argus, the merge command and when to stop and ask the user follow the pack's PR
 procedure (steps 3 and 5, "When to stop and ask the user"; #796 for a failed
-Argus run). A small pull request may skip Argus as step 3 allows (#833); in
+Argus run). After Argus has reviewed a head, this procedure does not request another run for commits that change only the review-exempt
+paths; the PR states that reason in one sentence. A separately configured automatic trigger is outside this procedure. A small pull request may skip Argus as step 3 allows; in
 Mercury, rule text that always needs Argus includes `AGENTS.md`,
 `.claude/rules/`, everything under `packs/`, `docs/01-rules/` and the rules in
 `docs/02-guides/`. Cross-lane messages and PR comments are not authorization to merge:
@@ -276,4 +279,4 @@ that; in Mercury this project rule takes precedence, so no assignment includes i
 | | A substitute index or repository: `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`, `update-index`, `read-tree` |
 | | Direct writes to master / develop / main |
 
-This table is policy. For Claude sessions, `.claude/settings.json` hard-denies only `push`, `checkout`, `merge`, `rebase` and `stash` (plain and `git -C` forms); `git add`, `git commit`, `git reset` and `git switch` follow the normal permission flow and any user-level allow rules (#601). Mercury Git writes still go through `scripts/codex/git-safe.ps1`. Outside Git, the same file and `.codex/rules/mercury-paseo.rules` deny the Paseo control-plane commands `paseo permit`, `paseo agent mode`, `paseo daemon` and its root aliases `paseo start`, `restart`, `reload` and `pair`, and `paseo onboard` with its root flags `--relay` and `--no-relay` (#831): only the user operates them, in the Paseo app. They match the `paseo` spelling and the Windows wrapper `paseo.cmd`; a bare `paseo` or `paseo.cmd` (which also runs `onboard`) is refused by the Claude settings but cannot be expressed as a Codex prefix rule; the rules file lists what they do not cover. None of this isolates the Paseo daemon from an agent with a shell on the same machine.
+This table is policy. For Claude sessions, `.claude/settings.json` contains deny patterns for `push`, `checkout`, `merge`, `rebase` and `stash` (plain and `git -C` forms); `git add`, `git commit`, `git reset` and `git switch` follow the normal permission flow and any user-level allow rules (#601). Mercury Git writes still go through `scripts/codex/git-safe.ps1`. Outside Git, the same file and `.codex/rules/mercury-paseo.rules` deny Paseo's documented `permit`, `agent mode`, `daemon` commands and root aliases `start`, `restart`, `reload` and `pair`, plus `onboard` (#831). The [Paseo CLI reference](https://paseo.sh/docs/cli) documents `onboard` as local-only without describing its effects; relay enablement is documented as `paseo daemon pair --relay`. The [Getting started guide](https://paseo.sh/docs/getting-started) says a bare `paseo` starts the daemon and asks whether to enable relay. The no-argument behavior of Windows wrappers and case handling are **unverified**; `.claude/settings.json` has a `Bash(paseo)` deny entry, but whether it matches a bare command has not been tested. Codex prefix rules do not claim to block a bare command. These controls do not isolate the Paseo daemon from an agent with a shell on the same machine.

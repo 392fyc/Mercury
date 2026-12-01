@@ -97,10 +97,12 @@ need staging.
 uses only its `metadataGeneration` instructions, which make Paseo draft branch
 names, commit messages and pull request text in the form
 [git-flow.md](git-flow.md) prescribes. `worktree.setup` and `worktree.teardown`
-are empty because Mercury does not let Paseo create worktrees: sessions open the
-main checkout or an existing `.worktrees/<task>` folder, and Paseo's "New
-worktree" is not used. Paseo reads the file from the committed version of the base
-branch, so a change takes effect once it is in the base branch Paseo uses.
+are empty because Paseo does not create task worktrees. After creating a task
+worktree, the main agent creates a local Paseo workspace for that exact path and
+starts agents with that workspace; see rule 9 in
+`.mercury/packs/paseo/docs/mercury-dispatch.md`. Paseo's "New worktree" is not
+used. Paseo reads this file from the committed version of the base branch, so a
+change takes effect once it is in the base branch Paseo uses.
 
 ---
 

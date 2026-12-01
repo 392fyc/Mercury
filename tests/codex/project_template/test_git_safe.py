@@ -234,6 +234,14 @@ class GitSafeSyncTest(unittest.TestCase):
         self.assertFalse(self.merging())
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), head)
 
+    def test_empty_params_object_uses_default_integration_branch_under_strict_mode(self):
+        config = self.repo / ".mercury" / "config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('{"params": {}}', encoding="utf-8")
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn("sync=up-to-date", out)
+
     def test_a_clean_merge_is_staged_then_concluded_with_git_safe_commit(self):
         self.commit_on_branch("mine.txt", "mine\n")
         self.land_on_master("theirs.txt", "theirs\n")

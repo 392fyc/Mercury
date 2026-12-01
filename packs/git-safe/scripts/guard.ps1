@@ -62,7 +62,7 @@ $repoRoot = (Resolve-Path -LiteralPath ("$repoRoot".Trim())).Path
 
 function Get-IntegrationBranch {
   # The project's trunk: params.integration_branch in .mercury/config.json, else master (Mercury's single trunk).
-  $configPath = Join-Path $repoRoot ".mercury\\config.json"
+  $configPath = Join-Path $repoRoot ".mercury\config.json"
   $branch = "master"
   if (Test-Path -LiteralPath $configPath) {
     try {
@@ -70,9 +70,10 @@ function Get-IntegrationBranch {
     } catch {
       throw "Unable to read .mercury/config.json."
     }
-    if ($config.PSObject.Properties.Name -contains "params" -and $null -ne $config.params -and
-        $config.params.PSObject.Properties.Name -contains "integration_branch") {
-      $branch = [string]$config.params.integration_branch
+    $paramsProperty = if ($null -ne $config -and $config -isnot [array]) { $config.PSObject.Properties["params"] } else { $null }
+    if ($null -ne $paramsProperty -and $paramsProperty.Value -is [pscustomobject]) {
+      $branchProperty = $paramsProperty.Value.PSObject.Properties["integration_branch"]
+      if ($null -ne $branchProperty) { $branch = [string]$branchProperty.Value }
     }
   }
   if ($branch -notmatch '^[A-Za-z0-9][A-Za-z0-9._/-]*$' -or $branch -match '\.\.' -or $branch.EndsWith('/')) {
@@ -80,7 +81,6 @@ function Get-IntegrationBranch {
   }
   return $branch
 }
-
 function Test-PackSelected {
   # True when .mercury/config.json selects the pack (its "packs" list), as tools/mercury.py installs it.
   param([string]$Pack)
@@ -161,9 +161,9 @@ function Assert-ReviewExemptChanges {
     throw "Unable to list the files changed since the reviewed head $ReviewedHead."
   }
   $files = @((($names -join "`n") -split "`0") | Where-Object { $_ -ne "" })
-  # Instruction files that a host reads (AGENTS.md and the like) and any path with a segment that starts with a dot
-  # (.claude/, .codex/, .gitattributes, ...) are rule text wherever they sit, so they are never exempt, even under a
-  # listed prefix (Argus on #839).
+  # Conservative review policy: these instruction-name suffixes and any path with a segment that starts with a dot
+  # are not exempt, even under a listed prefix (Argus on #839). This list is not a guarantee that every host loads
+  # each filename at every path.
   $instructionFiles = @("AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md")
   $outside = @($files | Where-Object {
     $file = $_
@@ -190,6 +190,44 @@ function Assert-KbPullRequestBody {
   }
   if ($text -notmatch '(?m)^[ \t]*KB:[ \t]*\S') {
     throw "PR #$Number has no 'KB:' line: name the knowledge-base documents it updated, or write 'KB: no impact' and why."
+  }
+}
+
+function Assert-OpenPullRequestBody {
+  # Every project with git-safe needs a machine-readable scope statement; this does not depend on the kb pack.
+  param([int]$Number, [AllowNull()][string]$Body)
+  $text = if ($null -eq $Body) { "" } else { $Body -replace '(?s)<!--.*?-->', '' }
+  $lines = @($text -split "\r?\n")
+  $headers = @($lines | Where-Object { $_ -cmatch '^Open:' })
+  if ($headers.Count -eq 0) {
+    throw "PR #$Number has no 'Open:' line. Write 'Open: none' or list only genuinely out-of-scope items with an Issue reference and reason."
+  }
+  if ($headers.Count -ne 1) {
+    throw "PR #$Number must have exactly one 'Open:' entry."
+  }
+  $index = [Array]::IndexOf($lines, $headers[0])
+  if ($headers[0] -cmatch '^Open:[ \t]*none[ \t]*$') { return }
+  if ($headers[0] -cnotmatch '^Open:[ \t]*$') {
+    throw "PR #$Number must use exactly 'Open: none' or put 'Open:' on its own line before the listed items."
+  }
+  $items = @()
+  for ($i = $index + 1; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match '^[ \t]*$') {
+      continue
+    }
+    if ($lines[$i] -notmatch '^-[ \t]+\S') { break }
+    $items += $lines[$i]
+  }
+  if ($items.Count -eq 0) {
+    throw "PR #$Number has an empty 'Open:' list. Use 'Open: none' or add one or more '- <item> — <Issue reference>; out of scope because <reason>.' lines."
+  }
+  foreach ($item in $items) {
+    if ($item -notmatch '(?i)(?:https?://github\.com/[^\s/]+/[^\s/]+/issues/\d+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+|(?<![\w/])#\d+)') {
+      throw "PR #$Number lists an 'Open:' item without an Issue reference: $item"
+    }
+    if ($item -notmatch '(?i)\bout of scope because\s+\S') {
+      throw "PR #$Number lists an 'Open:' item without a reason it is out of scope: $item"
+    }
   }
 }
 
@@ -933,8 +971,9 @@ function Assert-PreMergeReady {
   if ($pr.mergeable -cne "MERGEABLE") {
     throw "PR #$Number is not confirmed mergeable."
   }
+  $body = if (Test-JsonProperty -InputObject $pr -Name "body") { [string]$pr.body } else { "" }
+  Assert-OpenPullRequestBody -Number $Number -Body $body
   if (Test-PackSelected -Pack "kb") {
-    $body = if (Test-JsonProperty -InputObject $pr -Name "body") { [string]$pr.body } else { "" }
     Assert-KbPullRequestBody -Number $Number -Body $body
   }
 
@@ -1024,8 +1063,8 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
     }
   } while ($cursor)
 
-  # Resolved threads do not block, with or without a native receipt: an advisory reviewer such as Argus resolves the
-  # threads it accepts, and agents do not resolve them (PR procedure, #773).
+  # The gate trusts GitHub's isResolved field; the PR procedure limits when agents may resolve a thread and requires
+  # evidence or user authorization for its exceptions (#773).
   if ($unresolvedCount -gt 0) {
     throw "PR #$Number still has $unresolvedCount unresolved review thread(s)."
   }

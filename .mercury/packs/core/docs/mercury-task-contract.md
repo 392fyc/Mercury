@@ -218,6 +218,8 @@ independent review, or a task that explicitly requests structured exchange:
 
 ## Review and completion
 
+Known in-scope issues and in-scope review findings are finished in the same PR. A concrete problem with the same root cause joins the existing PR; “no scope widening” does not mean deferring it. If an in-scope item needs a user decision, stop before merge and ask; once decided, finish it in the same PR.
+
 Choose review depth from the task's risk and repository policy. Substantial
 behavior changes, cross-repository writes, security or permission changes, and
 agent instructions or rules require independent review. The task may choose

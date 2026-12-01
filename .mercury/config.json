@@ -13,7 +13,8 @@
     "integration_branch": "master",
     "review_exempt_paths": [
       "tests/",
-      "docs/00-progress/"
+      "docs/00-progress/",
+      "docs/04-research/"
     ]
   }
 }

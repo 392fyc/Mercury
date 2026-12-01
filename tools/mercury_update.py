@@ -656,7 +656,7 @@ def merge_ready_update(a, gh, target, mercury, params, pr, head):
     current = update_details(a, gh, pr)
     if current["head"]["sha"] != head:
         raise Stop("the ready update moved before it could be merged")
-    # "unstable" may represent a failed optional check. GitHub still enforces branch protection on the merge.
+    # "unstable" means there is a non-passing commit status; GitHub still enforces branch protection on the merge.
     if (current.get("draft") or current.get("mergeable") is not True
             or current.get("mergeable_state") not in ("clean", "unstable")):
         return False

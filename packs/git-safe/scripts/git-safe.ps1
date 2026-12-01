@@ -72,9 +72,10 @@ function Get-IntegrationBranch {
     } catch {
       throw "Unable to read .mercury/config.json."
     }
-    if ($config.PSObject.Properties.Name -contains "params" -and $null -ne $config.params -and
-        $config.params.PSObject.Properties.Name -contains "integration_branch") {
-      $branch = [string]$config.params.integration_branch
+    $paramsProperty = if ($null -ne $config -and $config -isnot [array]) { $config.PSObject.Properties["params"] } else { $null }
+    if ($null -ne $paramsProperty -and $paramsProperty.Value -is [pscustomobject]) {
+      $branchProperty = $paramsProperty.Value.PSObject.Properties["integration_branch"]
+      if ($null -ne $branchProperty) { $branch = [string]$branchProperty.Value }
     }
   }
   if ($branch -notmatch '^[A-Za-z0-9][A-Za-z0-9._/-]*$' -or $branch -match '\.\.' -or $branch.EndsWith('/')) {
@@ -143,8 +144,8 @@ function Assert-PushTargets {
   $output = @(Invoke-Utf8Native "git" (@("-C", $repoRoot, "push", "--dry-run", "--porcelain") + $dryArgs + @("--no-verify")) -WithStderr)
   $dryExit = $LASTEXITCODE
   $protected = @(@("develop", "main", "master") + @(Get-IntegrationBranch) | Select-Object -Unique)
-  # The remote's default branch as the clone records it, as guard.ps1 protects it (#832). --quiet keeps a clone
-  # without origin/HEAD silent; stderr output would stop the script under $ErrorActionPreference = Stop.
+  # The remote's default branch as the clone records it, as guard.ps1 protects it (#832). Whether --quiet leaves
+  # a clone with no origin/HEAD free of stderr output is unverified; the command's exit status is checked below.
   $remoteHead = Invoke-Utf8Native "git" @("-C", $repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
   if ($LASTEXITCODE -eq 0 -and "$remoteHead".Trim() -match '^origin/(.+)$') {
     $protected = @($protected + $Matches[1] | Select-Object -Unique)
@@ -506,7 +507,7 @@ function Assert-ReadyToSync {
     # content did not change can still be listed. The hint applies only to a file changed in the work tree alone
     # (status " M"): for a file with staged changes, git-safe add could undo them (for example a staged removal).
     $listed = (@($changes) | Select-Object -First 10 | ForEach-Object { "[$("$_".Substring(0, 2))] $("$_".Substring(3))" }) -join "; "
-    throw "The branch has staged or unstaged changes ($listed). Commit them through git-safe, or set them aside, before git-safe $Command. A file marked [ M] (changed in the work tree only) whose git diff shows no content change (only line endings or timestamps) can be staged with git-safe add, then run git-safe $Command again; a file still listed after that has a real change."
+    throw "The branch has staged or unstaged changes ($listed). Commit them through git-safe, or set them aside, before git-safe $Command. A file marked [ M] (changed in the work tree only) whose git diff shows no content change can be staged with git-safe add, then run git-safe $Command again; a file still listed after that has a real change."
   }
 }
 

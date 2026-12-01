@@ -195,6 +195,7 @@ class GuardPreMergeTests(unittest.TestCase):
                 "headRefName": "fix/621-test-guard-codex",
                 "headRefOid": self.head,
                 "baseRefName": "master",
+                "body": "Refs #123\nOpen: none",
             },
             "default_branch": {"defaultBranchRef": {"name": "master"}},
             "pages": {
@@ -359,10 +360,10 @@ class GuardPreMergeTests(unittest.TestCase):
                 self.assertIn("outside params.review_exempt_paths", result.stderr)
                 self.assertIn(rel, result.stderr)
 
-    def test_instruction_files_and_dot_directories_under_an_exempt_path_are_not_exempt(self):
-        # A host reads these as rules wherever they sit, so they need a review of the new head (Argus on #839).
+    def test_policy_instruction_names_and_dot_directories_under_an_exempt_path_are_not_exempt(self):
+        # This verifies the guard's conservative policy, not whether a host loads files from these paths.
         self.set_exempt(["tests/"])
-        for rel in ("tests/AGENTS.md", "tests/sub/agents.md", "tests/CLAUDE.md", "tests/CLAUDE.local.md",
+        for rel in ("tests/AGENTS.md", "tests/sub/AGENTS.md", "tests/sub/agents.md", "tests/CLAUDE.md", "tests/CLAUDE.local.md",
                     "tests/AGENTS.override.md", "tests/.claude/rules/x.md", "tests/.codex/config.toml",
                     "tests/.gitattributes"):
             with self.subTest(changed=rel):
@@ -484,8 +485,12 @@ class GuardPreMergeTests(unittest.TestCase):
         (self.root / ".mercury" / "config.json").write_text(
             json.dumps({"schema_version": 1, "packs": ["core", "kb"]}), encoding="utf-8")
 
-    def test_without_the_kb_pack_the_description_is_not_checked(self):
-        self.fixture["pr"]["body"] = ""
+    def test_open_line_is_required_without_the_kb_pack(self):
+        self.fixture["pr"]["body"] = "Refs #123"
+        self.write_fixture()
+        result = self.assert_rejected()
+        self.assertIn("no 'Open:' line", result.stderr)
+        self.fixture["pr"]["body"] = "Open: none"
         self.write_fixture()
         self.assertEqual(self.run_guard().returncode, 0)
         (self.root / ".mercury").mkdir(exist_ok=True)
@@ -495,18 +500,46 @@ class GuardPreMergeTests(unittest.TestCase):
                 result = self.run_guard()
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_open_none_and_issue_linked_out_of_scope_items_pass(self):
+        for body in [
+            "Open: none",
+            "Open:\n- #12 — out of scope because this is an independent project.",
+            "Open:\n- owner/repo#12 — out of scope because this is handled by that project.\n"
+            "- https://github.com/owner/repo/issues/34 — out of scope because it has a different owner.",
+        ]:
+            with self.subTest(body=body):
+                self.fixture["pr"]["body"] = body
+                self.write_fixture()
+                result = self.run_guard()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_open_requires_issue_link_and_out_of_scope_reason_for_each_item(self):
+        for body, message in [
+            ("", "no 'Open:' line"),
+            ("<!-- Open: none -->", "no 'Open:' line"),
+            ("Open:", "empty 'Open:' list"),
+            ("Open:\n- independent project — out of scope because owned elsewhere.", "without an Issue reference"),
+            ("Open:\n- #12 — out of scope because this is independent.\n\n- another independent item — out of scope because owned elsewhere.", "without an Issue reference"),
+            ("Open:\n- #12 — another team handles it.", "without a reason it is out of scope"),
+        ]:
+            with self.subTest(body=body):
+                self.fixture["pr"]["body"] = body
+                self.write_fixture()
+                result = self.assert_rejected()
+                self.assertIn(message, result.stderr)
+
     def test_the_kb_pack_requires_an_issue_reference_and_a_kb_line(self):
         """#736: with the kb pack selected, pre-merge refuses a description without both."""
         self.select_kb()
         for body, fragment in [
-            (None, "does not reference its Issue"),
-            ("KB: no impact, tests only", "does not reference its Issue"),
-            ("Refs #736\n\nNo knowledge base note.", "no 'KB:' line"),
-            ("Refs #736\n<!-- KB: fill in -->", "no 'KB:' line"),
-            ("Refs #736\nKB:", "no 'KB:' line"),
-            ("<!-- Closes #1 -->\nKB: docs/README.md", "does not reference its Issue"),
-            ("Refs #736\n<!--\nKB: an example\n-->", "no 'KB:' line"),
-            ("Refs #736\nKB:<!-- fill in -->", "no 'KB:' line"),
+            ("Open: none", "does not reference its Issue"),
+            ("KB: no impact, tests only\nOpen: none", "does not reference its Issue"),
+            ("Refs #736\nOpen: none\n\nNo knowledge base note.", "no 'KB:' line"),
+            ("Refs #736\nOpen: none\n<!-- KB: fill in -->", "no 'KB:' line"),
+            ("Refs #736\nOpen: none\nKB:", "no 'KB:' line"),
+            ("<!-- Closes #1 -->\nOpen: none\nKB: docs/README.md", "does not reference its Issue"),
+            ("Refs #736\nOpen: none\n<!--\nKB: an example\n-->", "no 'KB:' line"),
+            ("Refs #736\nOpen: none\nKB:<!-- fill in -->", "no 'KB:' line"),
         ]:
             with self.subTest(body=body):
                 self.fixture["pr"]["body"] = body
@@ -514,9 +547,9 @@ class GuardPreMergeTests(unittest.TestCase):
                 result = self.assert_rejected()
                 self.assertIn(fragment, result.stderr)
         for body in [
-            "Refs #736\n\n## KB\nKB: updated docs/01-rules/principles.md",
-            "Closes 392fyc/Mercury#736\n  KB: no impact (CI only)",
-            "fixes #12\r\nKB: docs/README.md",
+            "Refs #736\nOpen: none\n\n## KB\nKB: updated docs/01-rules/principles.md",
+            "Closes 392fyc/Mercury#736\n  KB: no impact (CI only)\nOpen: none",
+            "fixes #12\r\nKB: docs/README.md\r\nOpen: none",
         ]:
             with self.subTest(body=body):
                 self.fixture["pr"]["body"] = body
@@ -581,6 +614,14 @@ class GuardPreMergeTests(unittest.TestCase):
                 self.fixture.update(changes)
                 self.write_fixture()
                 self.assert_rejected()
+
+    def test_empty_params_object_uses_master_without_strict_mode_error(self):
+        config = self.root / ".mercury" / "config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('{"params": {}}', encoding="utf-8")
+        self.write_fixture()
+        result = self.run_guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_base_branch_follows_the_project_integration_branch(self):
         # A downstream project integrates elsewhere (#723): params.integration_branch replaces master.

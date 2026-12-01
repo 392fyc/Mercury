@@ -1174,6 +1174,33 @@ class MercuryToolTest(unittest.TestCase):
         with unittest.mock.patch.object(Path, "read_bytes", side_effect=PermissionError("denied")):
             self.assertIsNone(tool.claude_entry_note(self.dst))
 
+    def test_an_undecodable_claude_entry_is_skipped_when_another_entry_has_no_import(self):
+        tool = load_tool()
+        (self.dst / "CLAUDE.md").write_bytes(b"\xff")
+        (self.dst / ".claude").mkdir(exist_ok=True)
+        (self.dst / ".claude" / "CLAUDE.md").write_bytes(b"# project notes\n")
+
+        note = tool.claude_entry_note(self.dst)
+
+        self.assertIsNotNone(note)
+        self.assertTrue(note.startswith(".claude/CLAUDE.md exists"), note)
+
+    def test_an_unreadable_claude_entry_does_not_hide_an_import_from_another_entry(self):
+        tool = load_tool()
+        unreadable = self.dst / "CLAUDE.md"
+        unreadable.write_bytes(b"# project notes\n")
+        (self.dst / ".claude").mkdir(exist_ok=True)
+        (self.dst / ".claude" / "CLAUDE.md").write_bytes(b"@../AGENTS.md\n")
+        read_bytes = Path.read_bytes
+
+        def read_entry(path):
+            if path == unreadable:
+                raise PermissionError("denied")
+            return read_bytes(path)
+
+        with unittest.mock.patch.object(Path, "read_bytes", read_entry):
+            self.assertIsNone(tool.claude_entry_note(self.dst))
+
     # linked repositories and params
 
     LINK = {"name": "Notes_KB", "purpose": "Knowledge base.", "locate": "Read the `kb_dir` key of `.handoff-config`.",

@@ -90,8 +90,9 @@ Three layers enforce rules on Codex, in this order; an earlier layer acts first:
   denied`); under `danger-full-access` a commit succeeds. `.codex/rules/` still declines `git push` under
   `danger-full-access`: the sandbox governs file-system access, the rules govern which commands may be issued, before
   execution and independent of the level. Git writes go through `git-safe.ps1` either way.
-- **Codex subagents are spawned by the model.** Codex has no script-defined fan-out of its own; deterministic
-  parallel work comes from outside the agent (now Paseo).
+- **Codex delegation in the #831 trial.** That trial used model-invoked subagents; whether the Codex CLI has any
+  script-defined fan-out entry point is **unverified**. Paseo was the explicit external orchestration layer used for
+  deterministic parallel work in that trial.
 
 Re-observed on a later version: in the trial on #831 (2026-11-29, Codex 0.172.0 under Paseo) the rules layer still
 loaded in a task worktree, and `git stash list` was refused by `.codex/rules/`. That is the only point of this section
