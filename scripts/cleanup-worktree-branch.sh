@@ -7,7 +7,7 @@
 #                  content (warns and skips). Branch delete is still attempted if the worktree stays.
 #   (no flag)      safe mode: preserve dirty worktrees, skip branch delete if worktree cleanup failed
 #   --worktree-path PATH  skip auto-discovery (also the only way to process a worktree under
-#                  .worktrees/lanes/, which auto-discovery skips; verify the lane is closed first)
+#                  .worktrees/lanes/, which auto-discovery skips; verify the worktree can be removed first)
 #   --dry-run      print destructive commands without executing
 # Worktree safety (every removal): the path must be a registered worktree root (git worktree list)
 #   that checks out exactly <BRANCH>; its state must be provably clean: no staged/unstaged/untracked
@@ -276,7 +276,7 @@ else
       [ -z "$_p" ] && continue
       case "$_p" in
         */.worktrees/lanes/*)
-          warn "worktree $_p is a lane-level worktree — skipping (follow the lane contract for closure, then pass --worktree-path explicitly)"
+          warn "worktree $_p is a lane-level worktree — skipping (apply the project's cleanup rules, then pass --worktree-path explicitly)"
           LANE_SKIPPED=1
           ;;
         *) KEPT_PATHS="${KEPT_PATHS}${_p}"$'\n' ;;

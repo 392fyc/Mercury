@@ -44,7 +44,7 @@ inside an agent keeps working as far as each host supports it. Verified per host
 | Codex | `AGENTS.md` loads; `.codex/rules/` refuses commands (a `git stash` listing), also in a task worktree. |
 | Pi | The worktree's `AGENTS.md` loads (after Pi's global context file). Observed: project skills in `.agents/skills` did not load while the project was untrusted in Pi; loading after the trust is saved was not re-tested. Pi asks no approval per tool call, and there is no evidence that it loads Mercury's native read-only roles. A user-level guard extension refuses commands whose text matches its patterns (a live probe: a `git log` pointed at a substitute Git directory was refused, a plain `git log` ran); it is not a general guarantee against Git writes. |
 
-Paseo supplies communication between sessions. The lanes pack holds the registry and rules for lane ownership.
+Paseo supplies direct communication between sessions. The optional Paseo pack defines the address book and message format.
 The [peer-agent decision](DEC-2026-12-01-peer-agents.md) describes how the two fit together.
 
 Fixed model names in shared rules went stale with every provider release and caused follow-up edits in several files

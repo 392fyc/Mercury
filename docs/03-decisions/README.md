@@ -7,7 +7,7 @@ in Git history.
 
 | Document | Status | Content |
 |---|---|---|
-| [DEC-2026-12-01-peer-agents.md](DEC-2026-12-01-peer-agents.md) | current | User-created peer agents, registry-assigned roles, one Paseo project workspace, Git task worktrees, and provenance-tagged messages. A peer message is never user authorization. Anything beyond the current authorization goes to the user. |
+| [DEC-2026-12-01-peer-agents.md](DEC-2026-12-01-peer-agents.md) | current | User-created peers with roles set in their starting prompts, one YAML address file per agent, direct YAML messages, and Git task worktrees. User authorization stays with the user. |
 | [DEC-2026-12-01-dot-link-retirement.md](DEC-2026-12-01-dot-link-retirement.md) | current | The dot-link pack is retired. Recover the previous implementation from the fixed Git commit if work resumes. |
 | [DEC-2026-11-30-agents-md-single-entry.md](DEC-2026-11-30-agents-md-single-entry.md) | current | Mercury writes no CLAUDE.md: `AGENTS.md` is the one entry file for Claude Code and Codex; the Claude Code part is the generated `.claude/rules/mercury-claude.md`; an update removes the old CLAUDE.md section and keeps the project's bytes, leaving an `@AGENTS.md` import |
 | [DEC-2026-11-30-paseo-orchestration-upstream.md](DEC-2026-11-30-paseo-orchestration-upstream.md) | current | Paseo is the one orchestration upstream (sessions, parallel agents, messages, notifications, workspaces) and Mercury the downstream adapter; no primary host among Claude Code, Codex and Pi, with the protections verified per host; shared rules name no models; Paseo reviewers count for the merge gate; the local guards protect against mistakes, not attacks; Codex enforcement layers as measured in 2026-08 |

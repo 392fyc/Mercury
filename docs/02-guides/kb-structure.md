@@ -24,4 +24,4 @@ Mercury 的知识库是本仓库的 `docs/`，同时是一个 Obsidian vault。�
 
 ## 交接文档
 
-交接（handoff）文档是临时工作态，不进入 `docs/`。主 checkout 的 `.handoff-config` 不再设置 `kb_dir`，lanes pack 回退到被忽略的 `<主 checkout>/.handoff/`。
+交接（handoff）文档是临时工作态，不进入 `docs/`。交接技能默认使用被忽略的 `<主 checkout>/.handoff/`。

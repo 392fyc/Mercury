@@ -10,7 +10,7 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
    spend cap on the deployment host. These are deployment facts, not a guarantee for every Argus installation.
 2. The PR procedure applies to every project that installs the git-safe pack, with no difference between
    repositories. The session responsible for integration carries its own pull request through merge once every gate holds,
-   without a separate go-ahead in chat. For lane work the registry assigns this role, with the lead harness as the default.
+   without a separate go-ahead in chat. The starting prompt assigns this role. If no agent holds it, the user-facing PR owner integrates.
    Subagents hand their pull requests back and never merge. An open pull request passes to a successor only
    by explicit user handover. The successor confirms its head, obtains a fresh independent review receipt for
    that head, and passes every gate before merging.

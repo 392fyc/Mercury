@@ -39,7 +39,7 @@ Phase 6 was never in the committed roadmap. The GUI is provided by Paseo, and Me
 
 Recent additions on top of the core phases:
 
-- **Multi-lane development** — user-declared work routes; a project registry names each lane's lead harness, peers and agent roles, and task changes live in per-task worktrees (see [Multi-lane development](#multi-lane-development))
+- **Paseo peer agents** — agents for a user-defined work route message each other directly and make task changes in per-task worktrees (see [Paseo peer agents](#paseo-peer-agents))
 - **Codex native project layer** — `AGENTS.md`, `.codex/rules/`, and guarded PowerShell wrappers carry branch, review, and task policy (see [Multi-agent runtimes](#multi-agent-runtimes))
 
 ## Architecture at a glance
@@ -63,7 +63,7 @@ Mercury (lightweight core — only builds what no external project provides)
 └── sources/           external projects exactly as upstream (pinned git submodules — see External project mounts)
 ```
 
-`packs/` holds the packs `core`, `plan`, `subagent-dev`, `lanes` and `kb` (installed into this repository), `deploy` (the update and verify workflows for downstream projects; enabled, not installed here) and `git-safe` (the controlled Git entry; Mercury calls it through `scripts/codex/`, not installed here).
+`packs/` holds the packs `core`, `plan`, `subagent-dev`, `kb` and `paseo` (installed into this repository), `deploy` (the update and verify workflows for downstream projects; enabled, not installed here) and `git-safe` (the controlled Git entry; Mercury calls it through `scripts/codex/`, not installed here).
 
 Configuration lives at the repo root:
 
@@ -115,17 +115,14 @@ Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.c
 
 Mercury registers no project-level hooks in settings for Claude Code or Codex; the only hooks are the read-only write guard in the frontmatter of the generated read-only Claude `mercury-*` roles (`.mercury/packs/core/hooks/`, extendable with `params.guard_write_scripts` in `.mercury/config.json`) and the wait guard in every generated Claude role, which blocks a wait loop without a deadline (#706). Git safety is enforced by the permission rules in `.claude/settings.json`, `.codex/rules/`, and the guarded wrappers `scripts/codex/git-safe.ps1` and `scripts/codex/guard.ps1`. Memory location is supplied by a user-level `SessionStart` hook that only returns paths; see [Ecosystem](#ecosystem).
 
-## Multi-lane development
+## Paseo peer agents
 
-A **lane** is a work route declared by the user. The project registry names its lead harness, peer lanes, and
-each agent's roles. Long-lived peers share the main checkout's Paseo workspace. The authorized task-file supplier
-writes task files in the main checkout's ignored `.tmp/<task>/`. Each peer writes its own files in the project's
-ignored handoff directory and its own lane's registry section and lane state in the project's ignored lane-state
-location. Task changes belong to task worktrees, with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
+A **lane** is the group of agents the user starts for one work route. Each agent's starting prompt names its roles.
+Long-lived peers share the main checkout's Paseo workspace, publish their own address in the lane's ignored
+address book, and send task instructions and reports directly as YAML messages. Task changes live in worktrees,
+with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
 
-Use the [lane contract](packs/lanes/docs/mercury-lane-contract.md) and [registry template](packs/lanes/docs/mercury-lane-project-template.md)
-to set up the registry. Mercury prints its registry path with `.mercury/packs/lanes/scripts/lane-paths.sh lanes-file`.
-For Paseo peers, see the [dispatch guide](packs/paseo/docs/mercury-dispatch.md) and [starting prompt](packs/paseo/docs/peer-start-prompt.md).
+See the [dispatch guide](packs/paseo/docs/mercury-dispatch.md) and [starting prompt](packs/paseo/docs/peer-start-prompt.md).
 
 ## Multi-agent runtimes
 
@@ -166,7 +163,7 @@ When files from an external project are cherry-picked into Mercury, the upstream
 | Claude Code additions | [`.claude/rules/`](.claude/rules/) |
 | Git-flow conventions | [`docs/02-guides/git-flow.md`](docs/02-guides/git-flow.md) |
 | Issue-first workflow | [`docs/02-guides/issue-workflow.md`](docs/02-guides/issue-workflow.md) |
-| Lane contract and branch naming | [Lane contract](packs/lanes/docs/mercury-lane-contract.md) |
+| Agent dispatch and branch naming | [Paseo dispatch guide](packs/paseo/docs/mercury-dispatch.md), [Git workflow](docs/02-guides/git-flow.md) |
 | Architecture evaluation (PR #162) | [`docs/04-research/mercury/issue-158-architecture-evaluation.md`](docs/04-research/mercury/issue-158-architecture-evaluation.md) |
 
 ## Removed legacy components

@@ -22,15 +22,14 @@ tools/mercury.py                the installer (`check`, `apply`, `install`) and 
 ```
 
 Packs: `core` (required: handoff, web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
-(mercury-subagent-driven-development), `lanes` (lane contract, registry template, path resolver, and receiver-rule check),
+(mercury-subagent-driven-development),
 `deploy` (the two workflows that deliver released Mercury commits to a downstream project; see "The deploy pack"),
 `git-safe` (the controlled Git entry `scripts/git-safe.ps1` with its guard `scripts/guard.ps1`; see "The git-safe pack"),
 `kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack"),
 `paseo` (the Paseo dispatch rules and the Paseo control-plane command rules; see "The paseo pack").
 
-Pack-relative paths are the paths inside the installed pack. For example, `packs/lanes/scripts/lane-paths.sh` installs as
-`.mercury/packs/lanes/scripts/lane-paths.sh`. Files refer to each other with paths relative to the pack.
-The lane resolver finds `scripts/lib/lane-paths.sh` through its own directory.
+Pack-relative paths are the paths inside the installed pack. For example, `packs/kb/scripts/kb_check.py` installs as
+`.mercury/packs/kb/scripts/kb_check.py`. Files refer to each other with paths relative to the pack.
 
 ## mercury.json
 
@@ -38,7 +37,7 @@ The lane resolver finds `scripts/lib/lane-paths.sh` through its own directory.
 {"schema_version": 1, "packs": {
   "core": {"enabled": true, "required": true},
   "plan": {"enabled": true},
-  "lanes": {"enabled": true}},
+  "kb": {"enabled": true}},
  "sources": [{"name": "superpowers", "url": "https://github.com/obra/superpowers.git", "commit": "<40 hex>",
               "license": "MIT", "added": "2026-10-26", "rationale": "..."}]}
 ```
@@ -67,7 +66,7 @@ every project and cannot be combined with `enabled: false`.
 ## Installation
 
 ```
-python tools/mercury.py install --target <project> [--packs core,lanes] [--source-commit <sha>] [--dry-run]
+python tools/mercury.py install --target <project> [--packs core,kb] [--source-commit <sha>] [--dry-run]
 python tools/mercury.py check   --target <project> [--source-commit <sha>]   # compare only; exit 1 on any difference
 python tools/mercury.py apply   --target <project> [--source-commit <sha>]   # write the installation and the lock
 ```
@@ -491,11 +490,10 @@ Optional (Issues #831, #833). It adapts a project to Paseo, the orchestration la
 side (`docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md`). It is not part of `core`, so a project
 that does not work through Paseo receives none of it (principle P3); a project selects `paseo` in
 `.mercury/config.json` when it moves to Paseo. It depends on a controlled Git entry for the integrating agent's Git writes:
-select `git-safe` with it, or name the project's equivalent. Long-lived peers with registry-assigned roles also need
-the `lanes` pack (registry template and receiver rule) or equivalent project rules; Paseo use outside a lane does not.
+select `git-safe` with it, or name the project's equivalent.
 It does not isolate the Paseo daemon from agents; see the dispatch rules.
 
-- [Dispatch guide](paseo/docs/mercury-dispatch.md): registry roles, task worktrees, peer messages, independent
+- [Dispatch guide](paseo/docs/mercury-dispatch.md): agent addresses, direct YAML messages, task worktrees, independent
   review fingerprints, and short-lived agent cleanup.
 - [Peer starting-prompt template](paseo/docs/peer-start-prompt.md): the user fills it in when creating a long-lived peer.
 - `rules/mercury-paseo.rules`, installed to `.codex/rules/`: Codex prefix rules that refuse the Paseo control-plane
@@ -577,8 +575,7 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   that contains parentheses, a variable or non-ASCII characters cannot be passed to it. Write the call as
   `<script> -Action <Name> -Param plain-value`.
 - `params.integration_branch`: the branch task branches start from and merge into. The `deploy` pack renders it into
-  its workflows (see below), and the lane path resolver's branch helper consults it after the
-  `MERCURY_BASE_BRANCH` environment variable and before origin's default branch (Issue #703).
+  its workflows (see below).
 - `params.required_checks`, `params.update_schedule`: used by the `deploy` pack only (see below).
 - `params.review_exempt_paths` (optional, git-safe): a list of at most 20 distinct directory prefixes such as
   `"tests/"` (plain segments, none starting with a dot, each ending in `/`). `guard.ps1 pre-merge` then accepts a
@@ -592,9 +589,7 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   `["handoff"]` where the project keeps its own handoff skill. The skill's source still installs under
   `.mercury/packs/`; an unknown name is an error, and removing it from the list installs the entries again. If a later
   Mercury release renames or removes a skipped skill, every check, apply and update pull request stops on that error
-  until the project removes the name. The #833 release removes `lane-handoff`. A project that lists it
-  removes the name from `params.skip_skills` in an ordinary pull request before taking the update. When
-  taking the release, list `handoff` to keep the project's own handoff skill in place of the new `mercury-handoff` entries.
+  until the project removes the name.
 - These values are validated whenever they are present, so a bad value stops every run, not just the one that renders
   them.
 
@@ -702,12 +697,15 @@ Rules:
   stage the bit with `git update-index --chmod=+x` for both the pack source and the installed copy.
 - Output is deterministic: sorted paths, sorted JSON keys.
 
+## Retired lanes pack
+
+Before updating, projects that select `lanes` remove it from `.mercury/config.json` and remove `lane-handoff` from `params.skip_skills` if listed.
+
 ## Changing a pack
 
 Edit the file under `packs/<pack>/` (or the generator input under `packs/<pack>/build/` for generated skills),
 then run `python tools/mercury.py apply --target .`. Never edit `.mercury/packs/` or the stubs by hand: the next
-`apply` stops on the conflict. Tests of pack scripts live in `tests/lanes/` and run against the
-installed copy in `.mercury/packs/`, so run `apply` before them.
+`apply` stops on the conflict. Run `apply` before checks that use the installed copies.
 
 ## Generated skills
 

@@ -4,9 +4,7 @@
   "path_filtered": {},
   "conditional": {},
   "not_on": {
-    "windows": {
-      "tests/lanes/test-lane-paths.sh": "The path resolver fixtures compare POSIX paths such as /tmp/... with the host paths returned by Git Bash, such as C:/.... Earlier Windows runs failed these comparisons. The rewritten fixtures remain covered on Linux."
-    },
+    "windows": {},
     "linux": {}
   }
 }

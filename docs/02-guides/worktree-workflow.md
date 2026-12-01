@@ -60,10 +60,9 @@ Integrator: verify merged + clean (see Cleanup after merge)
 ```
 
 Long-lived Paseo peers share the main checkout's workspace. Each task that changes files uses its own Git
-worktree. Agents enter it before running commands and make task changes only there. The authorized
-task-file supplier writes task files in the main checkout's ignored `.tmp/<task>/`. Each peer writes its own
-handoff files in the project's ignored handoff directory and its own lane's registry section and lane state
-in the project's ignored lane-state location. The integrating agent
+worktree. Agents enter it before running commands and make task changes only there. Peers send work instructions
+directly. A long-lived peer keeps its own address file and handoffs in the project's ignored directories.
+The integrating agent
 removes each task worktree after its PR merges (see rule 9 in the Paseo dispatch guide).
 Read-only checks need no worktree, and an agent
 already in a task worktree runs its tests there instead of creating another.
@@ -84,7 +83,7 @@ worktrees are transient and must not be committed.
 
 ## Dispatch prompt
 
-The task file names the absolute worktree path, writable paths and required checks. Enter that path before
+The dispatch message names the absolute worktree path, writable paths and required checks. Enter that path before
 every command. Executors without the integration and Git writes role hand back checks that need staging. User-created
 Paseo peers use the starting-prompt template `packs/paseo/docs/peer-start-prompt.md`.
 
@@ -115,7 +114,8 @@ Worktree management follows these steps when the integrating agent dispatches a 
 
 ## Dispatch and cleanup
 
-The lane registry names the integrating agent. The lead harness is the default. Before dispatch, the integrating agent prepares the task:
+The integrating agent is named in the starting prompt. If no agent holds the role, the user-facing PR owner
+integrates. The integrating agent prepares the task before dispatch:
 
 1. **Create the branch and worktree:**
 
@@ -136,15 +136,15 @@ The lane registry names the integrating agent. The lead harness is the default. 
    bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master
    ```
 
-Executors write their named report file. Read-only reviewers deliver their report in their final reply.
-Only sessions whose harness is registered for the lane may also send a tagged notification with `paseo send --no-wait`.
+Peers report directly using the YAML format in `packs/paseo/docs/mercury-dispatch.md`. A short-lived executor
+reports as its creator's prompt specifies. A read-only reviewer reports in its final reply.
 
 Task worktrees live only at `${REPO_ROOT}/.worktrees/${TASK_ID}`. Do not create
 any worktree outside the repository (for example a sibling directory such as
 `Mercury-<short>`): the reaper, the cleanup script and the `.gitignore` entry
 all assume the in-repo location. The reaper and branch cleanup's auto-discovery still skip existing
-`.worktrees/lanes/` directories. A lane closes on the user's declaration. The integrating agent handles any
-associated worktree explicitly, under the same cleanup rules.
+`.worktrees/lanes/` directories. The integrating agent handles an existing worktree in that directory
+explicitly, under the same cleanup rules.
 
 ---
 

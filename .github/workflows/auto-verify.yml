@@ -200,38 +200,19 @@ jobs:
       - name: Self-test the linter
         run: bash scripts/test-toolcall-xml-lint.sh
 
-  lane-receiver-rule:
-    name: Cross-lane receiver rule (#615)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Both harnesses load the same receiver rule
-        run: bash .mercury/packs/lanes/scripts/check-lane-receiver-rule.sh
-
-      - name: Self-test the check
-        run: bash tests/lanes/test-check-lane-receiver-rule.sh
-
   shell-tests-linux:
     name: Shell tests (Linux) (#686)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Lane tests, each in an isolated HOME
-        run: |
-          fail=0
-          for t in tests/lanes/*.sh; do
-            bash scripts/ci/run-isolated.sh "$t" || { echo "::error::$t failed"; fail=1; }
-          done
-          exit $fail
       - name: Branch cleanup script
         run: bash scripts/ci/run-isolated.sh tests/test_cleanup_worktree_branch.sh
       - name: Worktree reaper
         run: bash scripts/ci/run-isolated.sh tests/test_worktree_reaper.sh
 
-  shell-tests-windows-lanes:
-    name: Shell tests (Windows, Git Bash), lanes and worktree reaper (#686)
+  shell-tests-windows-reaper:
+    name: Shell tests (Windows, Git Bash), worktree reaper (#686)
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -239,9 +220,6 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      # The path resolver's POSIX fixtures are covered on Linux (scripts/ci/test-coverage.json).
-      - name: Cross-lane receiver rule self-test
-        run: bash scripts/ci/run-isolated.sh tests/lanes/test-check-lane-receiver-rule.sh
       - name: Worktree reaper
         run: bash scripts/ci/run-isolated.sh tests/test_worktree_reaper.sh
 
@@ -261,7 +239,7 @@ jobs:
 
   shell-tests-windows:
     name: Shell tests (Windows, Git Bash) (#686)
-    needs: [shell-tests-windows-lanes, shell-tests-windows-cleanup]
+    needs: [shell-tests-windows-reaper, shell-tests-windows-cleanup]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

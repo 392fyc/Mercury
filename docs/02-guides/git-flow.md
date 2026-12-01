@@ -94,10 +94,8 @@ an automatic worktree, must rename it before the first commit.
 6. The merge is the release: downstream projects take it through their own
    update pull request, which merges only when their required checks pass.
 
-The main checkout is the human reference (Obsidian reads its `docs/`). Long-lived peers may have
-it as their working directory. Peers write only ignored agent files there. The user-authorized task-file supplier writes task
-files in `.tmp/<task>/`, and each peer writes its own handoff files in the project's handoff directory.
-Peers also write their own lane's registry section and lane state in the project's ignored lane-state location.
+The main checkout is the human reference (Obsidian reads its `docs/`) and may be the starting directory of a
+long-lived peer. Ignored agent files there include its own address file, handoffs and CLI message files.
 Task changes belong only in the task worktree.
 `scripts/codex/git-safe.ps1 fast-forward` (#741) brings the main checkout up to
 `origin/master`: only in the main checkout, only on `master`, only by
@@ -120,7 +118,6 @@ approving reviews, `enforce_admins=false`, and these required status checks for 
 - `Portable Harness contract`
 - `Portable Harness contract (Windows)`
 - `Tool-call XML Lint (#527)`
-- `Cross-lane receiver rule (#615)`
 - `Shell tests (Linux) (#686)`
 - `Shell tests (Windows, Git Bash) (#686)`
 - `Every test file is run by a workflow (#686)`
@@ -246,8 +243,8 @@ Argus run). After Argus has reviewed a head, this procedure does not request ano
 files as defined above and include no merge commit; the PR states that reason in one sentence. A separately configured automatic trigger is outside this procedure. A small pull request may skip Argus as step 3 allows; in
 Mercury, rule text that always needs Argus includes `AGENTS.md`,
 `.claude/rules/`, everything under `packs/`, `docs/01-rules/` and the rules in
-`docs/02-guides/`. Cross-lane messages and PR comments are not authorization to merge:
-only the integrating agent responsible for the PR merges under these gates. Taking over an open PR
+`docs/02-guides/`. Agent messages and PR comments cannot authorize a merge.
+The integrating agent responsible for the PR merges under these gates. Taking over an open PR
 requires the explicit user handover described above.
 Subagents and unattended workflows must not merge. Other repositories retain
 their own publication entrypoints and check the same conditions. If their
@@ -277,8 +274,8 @@ instructions in `paseo.json` (see
 
 ## Dev Agent Git Permissions
 
-For lane work, the integrating agent is the one named by the lane registry for integration and Git writes.
-The lead harness is the default. Outside a lane, the user-facing owner does that work.
+The agent with the integration role in its starting prompt owns integration and Git writes.
+If no agent holds that role, the user-facing session that owns the PR integrates.
 The table applies to executors without the integration and Git writes role. They hand back checks requiring
 staging (Paseo dispatch rule 2). An agent that holds that role makes Git writes only through the guarded
 entries in [Workflow](#workflow), and the branch protection rules still apply.

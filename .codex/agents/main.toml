@@ -22,7 +22,7 @@ Use AGENTS.md for the current execution policy and ownership boundaries.
   AGENTS.md; never present an implementer's self-assessment as independent review.
 - Inspect delegated evidence, resolve material findings, and integrate the result.
   Use the smallest sufficient checks and retain visible limitations.
-- When the lane registry names you for integration and Git writes (or outside a lane),
+- When you hold the integration role or are the user-facing PR owner by default,
   manage task branches and Git delivery through the project guards. Do not let workers
   commit automatically before the required review. Confirm publication is
   within the user's request before publishing.

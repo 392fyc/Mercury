@@ -11,9 +11,6 @@
     "subagent-dev": {
       "enabled": true
     },
-    "lanes": {
-      "enabled": true
-    },
     "deploy": {
       "enabled": true
     },
