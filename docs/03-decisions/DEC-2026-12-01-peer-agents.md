@@ -29,7 +29,7 @@ session ID, host-reported model, Paseo agent ID, roles and start date. The model
 whose own file names another model updates the file and keeps working. The harness is `claude`, `codex` or `agy`.
 The default is the main checkout's ignored `.mercury/agents/` directory. An agent writes its own file at start and
 removes it on an ordinary stop. Use only files whose agent Paseo still lists as not closed for addressing and counting roles; ask the user when the list cannot be read.
-Agents skip stale address files and tell the user, who removes them. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files; it never deletes another agent's file except a stepped-down predecessor's when the successor takes the seat.
+Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` acts only on a successful Paseo list and keeps stepped-down, invalid and Git-tracked files for the user.
 Short-lived workers deliver only in their final replies to their creators.
 
 In a handoff, the outgoing agent stops writing, deals with running operations, marks its file `stepped-down: true`,

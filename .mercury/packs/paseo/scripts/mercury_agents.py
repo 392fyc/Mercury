@@ -139,8 +139,9 @@ def parse_yaml(text):
             i += 1
         has_block = any(b.strip() for b in block)
         if rest.startswith("|"):
-            if rest[1:].strip() and not rest[1:].strip().startswith("#"):
-                raise Invalid(f"key '{key}': only a plain `|` block is supported")
+            mod = re.sub(r"^2", "", rest[1:]).strip()  # `|2` states the two-space indentation the writer uses
+            if mod and not mod.startswith("#"):
+                raise Invalid(f"key '{key}': only a plain `|` or `|2` block is supported")
             body = []
             for b in block:
                 if b.strip() and not b.startswith("  "):
@@ -272,7 +273,7 @@ def dump_message(m):
            "to:", f"  harness: {m['to']['harness']}", f"  session: {q(m['to']['session'])}", f"type: {m['type']}"]
     if m.get("task"):
         out.append(f"task: {q(m['task'])}")
-    out.append("body: |")
+    out.append("body: |2")  # explicit indentation: a body whose first line is indented still parses in standard YAML
     out += [("  " + ln) if ln else "" for ln in m["body"].replace("\r\n", "\n").rstrip("\n").split("\n")]
     return "\n".join(out) + "\n"
 
@@ -292,10 +293,17 @@ def _git(root, *args):
 def main_root(arg):
     if arg:
         return Path(os.path.realpath(arg))
-    r = _git(".", "rev-parse", "--path-format=absolute", "--git-common-dir")
-    if r.returncode != 0:
-        raise Invalid("not inside a Git checkout; pass --root <main checkout>")
-    return Path(os.path.realpath(r.stdout.strip())).parent
+    r = _git(".", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-toplevel")
+    out = r.stdout.splitlines() if r.returncode == 0 else []
+    if len(out) != 3:
+        raise Invalid("not inside a Git work tree; pass --root <main checkout>")
+    git_dir, common = (os.path.normcase(os.path.realpath(x)) for x in out[:2])
+    if git_dir == common:  # in the main worktree, also when it uses --separate-git-dir
+        return Path(os.path.realpath(out[2]))
+    parent = os.path.dirname(common)  # in a linked worktree: the usual layout keeps the common dir at <main>/.git
+    if os.path.normcase(os.path.realpath(os.path.join(parent, ".git"))) == common:
+        return Path(os.path.realpath(parent))
+    raise Invalid("cannot locate the main checkout from this linked worktree; pass --root <main checkout>")
 
 
 def require_ignored(root, path, hint):
@@ -426,7 +434,13 @@ def new_address(a, session, roles):
          "paseo-agent": a.paseo_agent, "roles": roles, "started": datetime.date.today().isoformat()}
     if a.name:
         d["name"] = a.name
-    return validate_address(d)
+    d = validate_address(d)
+    live = paseo_status()  # a wrong ID would make a live agent's file look stale, and prune would remove it
+    if live is None:
+        print("note: the Paseo agent list could not be read; --paseo-agent was not checked", file=sys.stderr)
+    elif live.get(a.paseo_agent, "closed") == "closed":
+        raise Refused(f"paseo-agent {a.paseo_agent} is not a running agent in `paseo ls`; give your full Paseo agent ID")
+    return d
 
 
 def cmd_register(a):
@@ -526,6 +540,47 @@ def cmd_seat(a):
             path.unlink()
             raise Refused(f"could not remove {pre.name} ({e}); your address file was not kept, retry later")
     print(f"seated {path}; removed {pre.name}")
+
+
+def cmd_prune(a):
+    """Remove address files whose agent a successful Paseo list shows closed or does not show (#833)."""
+    root = main_root(a.root)
+    live = paseo_status()
+    if live is None:
+        raise Refused("could not read the Paseo agent list; nothing removed, ask the user")
+    removed, kept, stale = [], [], []
+    with lane_lock(root, a.lane):
+        for p in sorted(lane_dir(root, a.lane).glob("*.yaml")):
+            try:
+                d = read_address(p)
+            except (Invalid, OSError) as e:
+                kept.append(f"{p.name}: invalid, left for the user ({e})")
+                continue
+            if live.get(d["paseo-agent"], "closed") != "closed":
+                continue
+            if d.get("stepped-down"):
+                kept.append(f"{p.name}: stepped down, left for its successor's seat")
+                continue
+            try:
+                require_ignored(root, p, "/.mercury/agents/")
+            except Refused as e:
+                kept.append(f"{p.name}: {e}")
+                continue
+            stale.append((p, d["paseo-agent"]))
+        if stale:  # an agent may have started and registered since the first list: list again inside the lock
+            live = paseo_status()
+            if live is None:
+                raise Refused("could not read the Paseo agent list again; nothing removed, ask the user")
+            for p, pid in stale:
+                if live.get(pid, "closed") == "closed":
+                    p.unlink()
+                    removed.append(p.name)
+    for n in removed:
+        print(f"removed stale {n}")
+    for k in kept:
+        print(f"kept {k}")
+    if not removed and not kept:
+        print("(nothing stale)")
 
 
 def cmd_remove(a):
@@ -640,6 +695,7 @@ def build_parser():
     s.add_argument("--roles", help="default: the predecessor's roles")
     s.add_argument("--name")
     add("remove", cmd_remove)
+    add("prune", cmd_prune, harness=False, session=False)
     s = add("msg-write", cmd_msg_write, lane=False, harness=False, session=False)
     s.add_argument("--from-harness", required=True, choices=HARNESSES)
     s.add_argument("--from-session", required=True)

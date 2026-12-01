@@ -29,6 +29,8 @@ class Base(unittest.TestCase):
         self.addCleanup(env.stop)
         for v in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "MERCURY_PASEO_LS"):
             os.environ.pop(v, None)
+        # by default the Paseo list is unreadable, so a real `paseo` on PATH never judges the tests' made-up IDs
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", "import sys;sys.exit(1)"])
 
     def run_cli(self, *args, stdin=None):
         out, err = io.StringIO(), io.StringIO()
@@ -261,6 +263,71 @@ class ArgusTests(Base):
         code, out, err = self.run_cli(*read, pointer())
         self.assertEqual((code, out.rstrip()), (0, "hi"), err)
 
+    def test_prune_removes_only_stale_entries(self):
+        self.reg(session="live", paseo="pa-live")
+        self.reg(session="closed", paseo="pa-closed")
+        self.reg(session="gone", paseo="pa-gone")
+        self.reg(session="old", paseo="pa-old")
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        (self.lane() / "codex-bad.yaml").write_text("mercury-agent: 1\nbogus: 1\n", encoding="utf-8")
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", "import sys;sys.exit(1)"])
+        code, _, err = self.run_cli("prune", "--lane", "main")
+        self.assertEqual(code, 3)  # no list, nothing removed
+        self.assertIn("nothing removed", err)
+        self.assertEqual(len(list(self.lane().glob("*.yaml"))), 5)
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c",
+            'print(\'[{"id":"pa-live","status":"running"},{"id":"pa-closed","status":"closed"}]\')'])
+        code, out, err = self.run_cli("prune", "--lane", "main")
+        self.assertEqual(code, 0, err)
+        left = sorted(p.name for p in self.lane().glob("*.yaml"))
+        self.assertEqual(left, ["codex-bad.yaml", "codex-live.yaml", "codex-old.yaml"])
+        self.assertIn("removed stale codex-gone.yaml", out)
+        self.assertIn("kept codex-old.yaml: stepped down", out)
+
+    def test_register_checks_paseo_agent_when_the_list_is_readable(self):
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c",
+            'print(\'[{"id":"pa-full-id","status":"idle"}]\')'])
+        code, _, err = self.reg(session="typo", paseo="pa-full")
+        self.assertEqual(code, 3)
+        self.assertIn("full Paseo agent ID", err)
+        self.assertFalse((self.lane() / "codex-typo.yaml").exists())
+        self.assertEqual(self.reg(session="ok", paseo="pa-full-id")[0], 0)
+
+    def test_prune_lists_again_inside_the_lock(self):
+        self.reg(session="new", paseo="pa-new")
+        counter = Path(self.tmp.name) / "calls"
+        # first list: pa-new not yet shown; second list (inside the lock): pa-new is running
+        script = ("import sys,pathlib;c=pathlib.Path(sys.argv[1]);n=int(c.read_text()) if c.exists() else 0;"
+                  "c.write_text(str(n+1));print('[]' if n==0 else '[{\"id\":\"pa-new\",\"status\":\"running\"}]')")
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", script, str(counter)])
+        code, out, err = self.run_cli("prune", "--lane", "main")
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.lane() / "codex-new.yaml").exists())
+        self.assertEqual(counter.read_text(), "2")
+
+    def test_main_root_with_separate_git_dir(self):
+        wt, gd = Path(self.tmp.name) / "wt", Path(self.tmp.name) / "gitdir"
+        subprocess.run(["git", "init", "-q", "--separate-git-dir", str(gd), str(wt)], check=True)
+        (wt / ".gitignore").write_text("/.mercury/agents/\n", encoding="utf-8")
+        (wt / "sub").mkdir()
+        r = subprocess.run([sys.executable, "-B", str(Path(ma.__file__)), "register", "--lane", "main", "--harness",
+                            "codex", "--session", "s1", "--model", "m", "--paseo-agent", "p", "--roles", "review"],
+                           cwd=wt / "sub", capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((wt / ".mercury" / "agents" / "main" / "codex-s1.yaml").exists())
+        # from a linked worktree of an ordinary repository, the files go to the main checkout
+        g = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", "init"], check=True)
+        linked = Path(self.tmp.name) / "linked"
+        subprocess.run(g + ["worktree", "add", "-q", str(linked)], check=True)
+        r = subprocess.run([sys.executable, "-B", str(Path(ma.__file__)), "list", "--lane", "main"],
+                           cwd=linked, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.reg(session="s9")
+        r = subprocess.run([sys.executable, "-B", str(Path(ma.__file__)), "list", "--lane", "main"],
+                           cwd=linked, capture_output=True, text=True)
+        self.assertIn("codex-s9.yaml", r.stdout)
+
     def test_list_non_ascii_through_a_western_code_page_pipe(self):
         self.assertEqual(self.reg(session="s1", roles="第二层：设计库管理")[0], 0)
         env = dict(os.environ, PYTHONIOENCODING="cp1252")
@@ -341,6 +408,14 @@ class MessageTests(Base):
         self.assertIn("sender ID", err)
         self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
         self.assertEqual(self.read(pointer, "--sender-paseo-agent", "pa-1")[0], 0)
+
+    def test_body_with_indented_first_line(self):
+        body = "  indented first line\nback at column one\n"
+        pointer = self.write(body=body)
+        text = Path(ma.parse_yaml(pointer)["file"]).read_text(encoding="utf-8")
+        self.assertIn("body: |2\n    indented first line\n  back at column one\n", text)
+        code, out, err = self.read(pointer)
+        self.assertEqual((code, out), (0, body), err)
 
     def test_full_message_needs_body_not_file(self):
         pointer = self.write()

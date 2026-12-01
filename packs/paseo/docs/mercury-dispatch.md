@@ -185,7 +185,8 @@ handed (staging, `sync`, push and merge), and no other agent writes to those bra
 hold it. An agent without it hands its changes to the integrating agent of that pull request. A pull request that
 no agent with the role opened or was handed is integrated by the user-facing session that owns it. A file marked stepped-down: true holds no role; until the successor's report, its pull requests wait or go to the user.
 
-1. The user names the lane and roles in the starting prompt. An agent in a new seat writes its file at start.
+1. The user names the lane and roles in the starting prompt. An agent in a new seat first removes the lane's stale
+   files (step 3), then writes its own file at start.
    Each agent updates only its own file. For handoff, follow step 3.
 2. For a message, read the lane directory. Treat a file with `stepped-down: true` as a vacant seat and hold messages
    for that role or take them to the user. For a seated peer, use its harness and session in `to` and deliver to its `paseo-agent`.
@@ -195,12 +196,14 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    When the transport shows a sender ID (for example, `source-agent-id`), require it to match the sender's
    `paseo-agent` entry and tell the user without acting on a mismatch. Without a transport sender ID, the
    address-file match leaves the sender's identity unverified and the authorization rule below still applies.
-3. An agent deletes its own file on an ordinary stop. The user removes other inaccurate files. Ask the user when unsure.
-   Before addressing a peer or counting its roles, verify that `paseo ls --global --background --json` lists its
-   `paseo-agent` with a status other than `closed` (statuses seen in Paseo 0.18.2: `running`, `idle`, `closed`).
-   If a successful list omits that agent or shows it `closed`, treat its file as stale, skip its address and roles
-   (including `integration`), and tell the user so they can remove it. If the list fails, do not address the peer and
-   ask the user.
+3. An agent deletes its own file on an ordinary stop. Before addressing a peer or counting its roles, verify that
+   `paseo ls --global --background --json` lists its `paseo-agent` with a status other than `closed` (statuses seen
+   in Paseo 0.18.2: `running`, `idle`, `closed`). If a successful list omits that agent or shows it `closed`, its
+   file is stale: skip its address and roles (including `integration`). The address book cleans itself (#833): a
+   stale file is removed at the next start in the lane and whenever one is found, through the lane tool's `prune`,
+   which acts only on a successful list and keeps a stepped-down file for its successor's seat. The user removes
+   files that are invalid or that `prune` keeps; ask the user when unsure. If the list fails, do not address the peer,
+   remove nothing and ask the user.
    For handoff, the old agent stops writing in the handed-over scope and finishes or hands over running operations.
    It writes `stepped-down: true` in its address file, sends one `handover` to each lane peer naming the successor's
    harness and session (or `pending` if unknown), then stops sending. After the acceptance check,
@@ -253,14 +256,19 @@ then delete the file after reading. If a check fails, leave the file in place, t
 **The lane tool.** `scripts/mercury_agents.py` in this pack (installed at `.mercury/packs/paseo/scripts/mercury_agents.py`)
 carries out the steps above; run it with Python 3.10 or later from the main checkout or a task worktree. It finds the
 main checkout through Git, refuses to write a path that Git does not ignore, reads and writes only the formats above,
-and never changes another agent's file: the only file it deletes besides your own is a stepped-down predecessor's,
-in `seat`. It also refuses to change or delete an address file that Git tracks, and it holds a lock file
+and changes another agent's file only by deleting it in two cases: a stepped-down predecessor's file in `seat`, and a
+stale file in `prune`. It also refuses to change or delete an address file that Git tracks, and it holds a lock file
 (`<lane>/.lock`) while one command checks and changes a lane. It never takes over a lock: after ten seconds it
 refuses, and if no lane tool command is running, the user removes the lock that a failed command left. The session ID comes from `--session` or the environment variable named above; `agy` always needs
 `--session`. Exit codes: 0 done, 2 usage or format error, 3 refused (the reason is printed).
 
+- `prune --lane L`: remove the lane's stale files (step 3). It refuses and removes nothing when the Paseo list cannot
+  be read, and it keeps invalid, stepped-down and Git-tracked files, naming each one. Before removing anything it
+  reads the list again inside the lane lock and keeps a file whose agent has started since.
 - `register --lane L --harness H --model M --paseo-agent ID --roles R [--name N]`: write your file at start. `R` is a
-  comma list of roles or a short description.
+  comma list of roles or a short description. `ID` is the full `id` from `paseo ls --json`: `register` and `seat`
+  refuse an ID that a readable list does not show running, because `prune` would remove that file as stale; when the
+  list cannot be read they write the file and say the ID was not checked.
 - `list --lane L [--check-paseo] [--json]`: show the lane's files and any format errors. `--check-paseo` marks each
   file `live`, `stale` or `unknown` from `paseo ls --global --background --json`; when the `paseo` CLI is not on
   `PATH`, set `MERCURY_PASEO_LS` to that command as a JSON list whose first item is the CLI's full path.
