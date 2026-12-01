@@ -68,11 +68,16 @@ function Get-IntegrationBranch {
   $branch = "master"
   if (Test-Path -LiteralPath $configPath) {
     try {
-      $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+      $raw = Get-Content -LiteralPath $configPath -Raw
+      $config = $raw | ConvertFrom-Json
     } catch {
       throw "Unable to read .mercury/config.json."
     }
-    $paramsProperty = if ($null -ne $config -and $config -isnot [array]) { $config.PSObject.Properties["params"] } else { $null }
+    # pwsh 7 unwraps a one-element top-level list, so the text itself must open an object.
+    if ("$raw".TrimStart().StartsWith('{') -eq $false -or $config -isnot [System.Management.Automation.PSCustomObject]) {
+      throw "Unable to read .mercury/config.json: its top level is not a JSON object."
+    }
+    $paramsProperty = $config.PSObject.Properties["params"]
     if ($null -ne $paramsProperty -and $paramsProperty.Value -is [pscustomobject]) {
       $branchProperty = $paramsProperty.Value.PSObject.Properties["integration_branch"]
       if ($null -ne $branchProperty) { $branch = [string]$branchProperty.Value }

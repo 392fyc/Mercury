@@ -623,6 +623,16 @@ class GuardPreMergeTests(unittest.TestCase):
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_config_whose_top_level_is_not_an_object_is_refused(self):
+        # A config file written as null or a list must not silently fall back to master (Argus on #840).
+        config = self.root / ".mercury" / "config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        self.write_fixture()
+        for text in ("null", "[]", "[{}]"):
+            with self.subTest(text=text):
+                config.write_text(text, encoding="utf-8")
+                self.assert_rejected()
+
     def test_base_branch_follows_the_project_integration_branch(self):
         # A downstream project integrates elsewhere (#723): params.integration_branch replaces master.
         config = self.root / ".mercury" / "config.json"
