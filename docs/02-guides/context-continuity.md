@@ -57,6 +57,8 @@ Rules for the pages:
 A project without a `brief.md` is told where its brief belongs: the hook prints the location it computed for that
 project's layout, says the page is created only when the user asks, and says not to commit it (#816).
 
+When the hook reports a page over its size limit, tidy it at a natural pause under this rule:
+
 - **Tidying does not reopen anything.** An old open item is checked against the KB first. What has an answer is
   recorded with where the answer is; what the user said to do later is recorded as deferred, with the user's words
   and the condition for taking it up; what the rules leave to the agent is decided and labeled as inference. None of

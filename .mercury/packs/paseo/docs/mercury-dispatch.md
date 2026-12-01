@@ -183,7 +183,7 @@ Git-write role. At most one agent in a lane holds it. If none does, the user-fac
    If either check fails, tell the user and take no action on the message.
 3. An agent deletes its own file when it stops. The user removes other inaccurate files. Ask the user when unsure.
    For handoff, the old agent stops writing in the handed-over scope and finishes or hands over running operations.
-   It sends one `handover` to its lane peers naming the successor's harness and session (or `pending` if unknown),
+   It sends one `handover` to each lane peer naming the successor's harness and session (or `pending` if unknown),
    then steps down by deleting its own file and sends no further messages. The successor completes the acceptance
    check, then takes the seat by writing its own file with the roles from its starting prompt or the old agent's roles.
    It does so before any message or write in the handed-over scope, then sends one `report` announcing itself to
@@ -225,7 +225,7 @@ that file's absolute path instead of the body:
 ```
 
 Before reading the file, check the sender, recipient and that the path is inside the ignored `.tmp/msg/`.
-Check that the full message matches the pointer's sender, recipient and type, then delete the file after reading.
+Check that the full message matches the pointer's sender, recipient and type, then delete the file after reading. If a check fails, leave the file for the user and say so.
 
 **Starting a task.** Give each user-created peer the [peer starting-prompt template](peer-start-prompt.md)
 with its project values filled in. At every new task the agent rereads `AGENTS.md` and the project brief
