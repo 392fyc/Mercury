@@ -71,7 +71,8 @@ Checking fenced examples or looking up references is outside the local guard's t
    file or a path with a segment that starts with a dot never is); state in one sentence in
    the pull request that this procedure did not request another Argus run because those commits changed only
    review-exempt files. This procedure cannot prevent a separately configured Argus automatic trigger. Any later commit
-   that changes a file that is not review-exempt needs an Argus review of the new head.
+   that changes a file that is not review-exempt, and any merge commit since the Argus-reviewed head (a sync), needs
+   an Argus review of the new head.
    - **A small pull request may skip Argus** (Mercury #833, user decision of 2026-11-30): one that changes only the
      progress page, indexes or typos, or only documentation without changing what any rule says. Its body says in
      one sentence that Argus was skipped and why. A pull request that changes code, scripts, guards or CI workflows,
@@ -97,7 +98,7 @@ Checking fenced examples or looking up references is outside the local guard's t
      **unverified**.
      Wait with the stated deadline; if no answer arrives, the thread stays subject to the merge gate and the stop rules.
    - This procedure treats a finding fixed by a commit as handled after Argus reviews the resulting head, unless every
-     changed file is review-exempt as step 1 defines it; for an exempt commit, do not request another Argus run and state
+     changed file is review-exempt as step 1 defines it and no merge commit follows the Argus-reviewed head; for an exempt commit, do not request another Argus run and state
      the reason in one sentence in the pull request. The merge gate still requires no unresolved thread; if one stays
      open, stop before merge and ask the user to resolve it or authorize its resolution. A commit that changes logic
      first goes back to step 1 for an independent review of the new head.
@@ -109,7 +110,8 @@ Checking fenced examples or looking up references is outside the local guard's t
    - Argus reviewed this exact head, or reviewed an earlier head and the pull request states in one sentence that every
      later commit changed only review-exempt files, or the pull request says why Argus did not review (deadline passed,
      budget used up, the run failed, not installed, or a small pull request that step 3 lets skip Argus). A later commit
-     that changes a file that is not review-exempt as step 1 defines it needs an Argus review of the new head;
+     that changes a file that is not review-exempt as step 1 defines it, or any merge commit since the Argus-reviewed
+     head, needs an Argus review of the new head;
    - the pull request description has the `Open:` entry and every listed item meets the format and scope rule above;
    - every CI check succeeded;
    - no review thread is unresolved, and no `CHANGES_REQUESTED` review is in effect;

@@ -234,7 +234,7 @@ included (see the list below), and any merge commit since the reviewed head (a
 Argus, the merge command and when to stop and ask the user follow the pack's PR
 procedure (steps 3 and 5, "When to stop and ask the user"; #796 for a failed
 Argus run). After Argus has reviewed a head, this procedure does not request another run for commits that change only review-exempt
-files as defined above; the PR states that reason in one sentence. A separately configured automatic trigger is outside this procedure. A small pull request may skip Argus as step 3 allows; in
+files as defined above and include no merge commit; the PR states that reason in one sentence. A separately configured automatic trigger is outside this procedure. A small pull request may skip Argus as step 3 allows; in
 Mercury, rule text that always needs Argus includes `AGENTS.md`,
 `.claude/rules/`, everything under `packs/`, `docs/01-rules/` and the rules in
 `docs/02-guides/`. Cross-lane messages and PR comments are not authorization to merge:

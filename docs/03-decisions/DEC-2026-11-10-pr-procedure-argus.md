@@ -46,7 +46,7 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
 7. Every pull request using git-safe has exactly one `Open:` entry: `Open: none`, or single-line out-of-scope items, each with an Issue link and a reason. In-scope work never goes there. Known in-scope issues and review findings are completed in the same PR; problems with the same root cause join it. If an in-scope item needs a user decision, stop before merge and ask, then complete it in the same PR.
 8. Once Argus has reviewed a head, this procedure does not request another run when every later commit changes only
    review-exempt files as the PR procedure's step 1 defines them; the pull request states that reason in one
-   sentence. A commit that changes any other file needs a new Argus review. A separately configured automatic trigger is outside this procedure.
+   sentence. A commit that changes any other file, or a merge commit since the reviewed head, needs a new Argus review. A separately configured automatic trigger is outside this procedure.
 
 ## What it replaces
 

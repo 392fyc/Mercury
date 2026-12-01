@@ -444,7 +444,8 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
 - **PR procedure.** `docs/pr-procedure.md` is the pull request procedure every project with this pack follows, and the
   managed section points to it (#773): the main agent carries its own pull request through independent review, CI,
   Argus review and the merge; this procedure requests another Argus review only when a later commit changes a file
-  that is not review-exempt as the procedure's step 1 defines it. The procedure does not disable a separately configured automatic trigger.
+  that is not review-exempt as the procedure's step 1 defines it, or a merge commit (a sync) follows the
+  Argus-reviewed head. The procedure does not disable a separately configured automatic trigger.
   Subagents never merge; agents never resolve review threads, use `--admin` or auto-merge. `pre-merge` with
   `-NativeReviewReceipt` accepts resolved threads and refuses unresolved ones; the receipt's `reviewer` is
   `native-subagent` or `paseo-agent` (a reviewer created in Paseo with the paseo pack's read-only template), checked
