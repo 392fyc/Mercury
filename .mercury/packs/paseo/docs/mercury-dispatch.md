@@ -268,11 +268,13 @@ refuses, and if no lane tool command is running, the user removes the lock that 
 - `step-down`, `seat --predecessor <harness>-<session>` and `remove`: the handoff steps in item 3 and the ordinary stop.
 - `msg-write --from-harness --from-session --to-harness --to-session --type [--task] (--body-file F | --body -)`:
   write a CLI-fallback message file and print the one-line pointer to send.
-- `msg-read --lane L --harness H --pointer P [--sender-paseo-agent ID]`: pass the sender ID when the transport
-  shows one. It runs the receiver's checks on a pointer (addressed to you, sender
-  registered in your lane with a seat, or stepped down and sending a `handover`; real path a regular file inside the
-  ignored `.tmp/msg/`; file matching the pointer; sender ID matching the sender's `paseo-agent`), prints the body
-  and deletes the file. A failed check, or a body that could not be written out, leaves the file in place.
+- `msg-read --lane L --harness H --pointer P [--sender-paseo-agent ID] [--check-paseo]`: pass the sender ID when the
+  transport shows one, and `--check-paseo` whenever the `paseo` CLI is reachable (item 3: a closed or missing sender
+  is stale, and a list that cannot be read means asking the user). It runs the receiver's checks on a pointer
+  (addressed to you, sender registered in your lane with a seat, or stepped down and sending a `handover`; real path a
+  regular file inside the ignored `.tmp/msg/`; file matching the pointer; sender ID matching the sender's
+  `paseo-agent`; with `--check-paseo`, the sender's `paseo-agent` listed and not `closed`), prints the body and
+  deletes the file. A failed check, or a body that could not be written out, leaves the file in place.
 - `msg-check F`: check a full message's format (`-` reads standard input). Standard input and message files are
   UTF-8. A message file holds the full message with `body`, never a pointer.
 

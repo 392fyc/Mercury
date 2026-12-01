@@ -215,6 +215,62 @@ class ArgusTests(Base):
         self.assertEqual(code, 3)
         self.assertTrue(path.exists())
 
+    def test_seat_undone_when_predecessor_cannot_be_removed(self):
+        self.assertEqual(self.reg(session="old")[0], 0)
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        real_unlink = Path.unlink
+
+        def unlink(p, *args, **kw):
+            if p.name == "codex-old.yaml":
+                raise PermissionError("in use")
+            return real_unlink(p, *args, **kw)
+
+        seat = ("seat", "--lane", "main", "--harness", "codex", "--session", "new",
+                "--predecessor", "codex-old", "--model", "m", "--paseo-agent", "pa-2")
+        with mock.patch.object(Path, "unlink", unlink):
+            code, _, err = self.run_cli(*seat)
+        self.assertEqual(code, 3)
+        self.assertIn("retry", err)
+        self.assertTrue((self.lane() / "codex-old.yaml").exists())
+        self.assertFalse((self.lane() / "codex-new.yaml").exists())
+        self.assertEqual(self.run_cli(*seat)[0], 0)  # the retry completes the same handoff
+
+    def test_msg_read_check_paseo(self):
+        os.environ["CODEX_THREAD_ID"] = "rcv"
+        self.assertEqual(self.reg(harness="claude", session="snd", paseo="pa-snd")[0], 0)
+
+        def pointer():
+            _, out, _ = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", "snd", "--to-harness",
+                                     "codex", "--to-session", "rcv", "--type", "request", "--task", "#1", "--body", "-",
+                                     stdin="hi")
+            return out.strip()
+
+        def ls(status):
+            return json.dumps([sys.executable, "-c", f'print(\'[{{"id":"pa-snd","status":"{status}"}}]\')'])
+
+        read = ("msg-read", "--lane", "main", "--harness", "codex", "--check-paseo", "--pointer")
+        for env, needle in ((ls("closed"), "not running"), (json.dumps([sys.executable, "-c", "import sys;sys.exit(1)"]),
+                                                            "could not read")):
+            os.environ["MERCURY_PASEO_LS"] = env
+            p = pointer()
+            code, _, err = self.run_cli(*read, p)
+            self.assertEqual(code, 3)
+            self.assertIn(needle, err)
+            self.assertTrue(Path(ma.parse_yaml(p)["file"]).exists())
+        os.environ["MERCURY_PASEO_LS"] = ls("running")
+        code, out, err = self.run_cli(*read, pointer())
+        self.assertEqual((code, out.rstrip()), (0, "hi"), err)
+
+    def test_list_non_ascii_through_a_western_code_page_pipe(self):
+        self.assertEqual(self.reg(session="s1", roles="第二层：设计库管理")[0], 0)
+        env = dict(os.environ, PYTHONIOENCODING="cp1252")
+        env.pop("PYTHONUTF8", None)
+        for extra in ((), ("--json",)):
+            r = subprocess.run([sys.executable, "-B", str(Path(ma.__file__)), "--root", str(self.root), "list",
+                                "--lane", "main", *extra], capture_output=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+            self.assertIn("第二层", r.stdout.decode("utf-8"))
+
 
 class EncodingTests(Base):
     def test_non_utf8_address_file(self):

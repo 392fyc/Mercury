@@ -520,7 +520,11 @@ def cmd_seat(a):
             raise Refused(f"predecessor {pre.name} has not set stepped-down: true")
         d = new_address(a, session, parse_roles(a.roles) if a.roles else pd["roles"])
         write_file(path, dump_address(d), exclusive=True)
-        pre.unlink()
+        try:
+            pre.unlink()
+        except OSError as e:  # e.g. the file is open in an editor on Windows: undo the seat so a retry starts clean
+            path.unlink()
+            raise Refused(f"could not remove {pre.name} ({e}); your address file was not kept, retry later")
     print(f"seated {path}; removed {pre.name}")
 
 
@@ -535,8 +539,6 @@ def cmd_remove(a):
 
 def cmd_msg_write(a):
     root = main_root(a.root)
-    if hasattr(sys.stdout, "reconfigure"):  # print the pointer even for a non-ASCII path, after the file exists
-        sys.stdout.reconfigure(encoding="utf-8")
     body = read_stdin() if a.body == "-" else read_text(a.body_file)
     m = {"mercury-message": "1", "from": {"harness": a.from_harness, "session": a.from_session},
          "to": {"harness": a.to_harness, "session": a.to_session}, "type": a.type, "body": body}
@@ -568,6 +570,13 @@ def cmd_msg_read(a):
         raise Refused("sender has stepped down and can only send a handover; take no action and tell the user")
     if a.sender_paseo_agent is not None and a.sender_paseo_agent != sd["paseo-agent"]:
         raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
+    if a.check_paseo:
+        live = paseo_status()
+        if live is None:
+            raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
+        if live.get(sd["paseo-agent"], "closed") == "closed":
+            raise Refused("the sender's paseo-agent is not running (stale address file); leaving the file in place, "
+                          "tell the user")
     base = os.path.normcase(os.path.realpath(msg_dir(root)))
     real = os.path.realpath(ptr["file"])
     try:
@@ -583,8 +592,6 @@ def cmd_msg_read(a):
     for k in ("from", "to", "type", "task"):
         if msg.get(k) != ptr.get(k):
             raise Refused(f"message {k} differs from the pointer; leaving the file in place")
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
     try:  # the body must reach the reader before the only copy is deleted
         print(text if a.raw else msg.get("body", ""), end="")
         sys.stdout.flush()
@@ -646,6 +653,7 @@ def build_parser():
     s = add("msg-read", cmd_msg_read)
     s.add_argument("--pointer", required=True)
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
+    s.add_argument("--check-paseo", action="store_true", help="refuse unless paseo ls shows the sender running")
     s.add_argument("--raw", action="store_true")
     s = add("msg-check", cmd_msg_check, lane=False, harness=False, session=False)
     s.add_argument("file")
@@ -654,6 +662,8 @@ def build_parser():
 
 def main(argv=None):
     a = build_parser().parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):  # roles, bodies and paths may be non-ASCII whatever the console code page
+        sys.stdout.reconfigure(encoding="utf-8")
     try:
         a.fn(a)
     except Invalid as e:
