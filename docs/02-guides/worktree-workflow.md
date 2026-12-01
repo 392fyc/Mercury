@@ -136,8 +136,8 @@ integrates. The integrating agent prepares the task before dispatch:
    bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master
    ```
 
-Peers report directly using the YAML format in `packs/paseo/docs/mercury-dispatch.md`. A short-lived executor
-reports as its creator's prompt specifies. A read-only reviewer reports in its final reply.
+Long-lived peers report directly using the YAML format in `packs/paseo/docs/mercury-dispatch.md`. Short-lived
+executors and read-only reviewers deliver their reports only in their final replies to their creators.
 
 Task worktrees live only at `${REPO_ROOT}/.worktrees/${TASK_ID}`. Do not create
 any worktree outside the repository (for example a sibling directory such as

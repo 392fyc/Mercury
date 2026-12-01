@@ -12,6 +12,7 @@ Status: current. Decided by the user on 2026-12-01 (#833, phases 3 and 5).
 
 - “roles可以支持字符串来进行一段小心description。handoff执行时依然要保证旧agent退位并要求接手的agent落座”
 - “harness上其实还存在agy，字段还需要加入模型”
+- “这一轮可以先只确定文档和规则，扩散到下游后再把读写lane文档专用的工具加上。”
 
 ## Working rules
 
@@ -24,13 +25,14 @@ The Paseo pack defines a small address book. Each long-lived agent keeps one YAM
 session ID, host-reported model, Paseo agent ID, roles and start date. The harness is `claude`, `codex` or `agy`.
 The default is the main checkout's ignored `.mercury/agents/` directory. An agent writes its own file at start and
 removes it on an ordinary stop. Use only files whose agent Paseo still lists as not closed for addressing and counting roles; ask the user when the list cannot be read.
-Other corrections belong to the user. Short-lived workers report to their creator.
+Until the lane tools follow the downstream rollout, agents skip stale address files and tell the user, who removes them.
+Short-lived workers deliver only in their final replies to their creators.
 
-In a handoff, the outgoing agent stops writing, deals with running operations and sends a handover message.
-It steps down, keeps its address file and sends no further messages. After acceptance, the successor removes
-the predecessor's file and writes its own in the same step before sending or writing in the handed-over scope,
-then sends a report announcing itself. Peers who received the handover treat the seat as vacant until that
-report, holding messages for that role or taking them to the user.
+In a handoff, the outgoing agent stops writing, deals with running operations, marks its file `stepped-down: true`,
+then sends a handover message and stops sending. Peers treat the marked file as a vacant seat and still accept
+its handover. After acceptance, the successor removes the predecessor's file and writes its own in the same step
+before sending or writing in the handed-over scope, then sends a report announcing itself. Until that report,
+peers hold messages for the vacant role or take them to the user.
 
 Peers send task instructions, corrections and reports directly using the fixed YAML message format. The receiver
 checks the sender's harness and session against the address book and checks that the message is addressed to

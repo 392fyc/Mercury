@@ -100,8 +100,8 @@ Before dispatching, the integrating agent settles with the user every in-scope i
    gave the exact text and the integrating agent verified it; say so in the pull request.
 7. **Keep writes and read-only checks in separate commands.** When a permission check refuses a combined command, it
    is not clear which step it refused.
-8. **Send task instructions, corrections and reports directly.** Use the format and addresses below. Agents
-   share the project's docs as common knowledge. One agent holds each task. Settle questions before sending,
+8. **Long-lived peers send task instructions, corrections and reports directly.** Use the format and addresses
+   below. Agents share the project's docs as common knowledge. One agent holds each task. Settle questions before sending,
    send once, and give the recipient only what it needs. Return an out-of-role request once with the reason.
 
 9. **Use Git task worktrees inside one shared Paseo workspace.** The user-created peers share the main
@@ -166,6 +166,7 @@ paseo-agent: "<id>"         # required Paseo transport address
 name: Codex-dev             # optional display name
 roles: [implementation, verification]  # required; or a short string
 started: "2026-12-01"       # required start date
+stepped-down: true         # optional; set before sending a handover
 ```
 
 Record the model alias or ID as reported by the host. Enter the session ID from `CLAUDE_CODE_SESSION_ID` for
@@ -178,9 +179,11 @@ Git-write role. At most one agent in a lane holds it. If none does, the user-fac
 
 1. The user names the lane and roles in the starting prompt. An agent in a new seat writes its file at start.
    Each agent updates only its own file. For handoff, follow step 3.
-2. For a message, read the lane directory and use the target's harness and session in `to`. Deliver to its `paseo-agent`.
+2. For a message, read the lane directory. Treat a file with `stepped-down: true` as a vacant seat and hold messages
+   for that role or take them to the user. For a seated peer, use its harness and session in `to` and deliver to its `paseo-agent`.
    The receiver checks that `from` matches a file in its own lane directory and that `to` identifies itself.
-   If either check fails, tell the user and take no action on the message.
+   A matching file marked `stepped-down: true` still validates a `handover`. If either check fails, tell the user
+   and take no action on the message.
 3. An agent deletes its own file on an ordinary stop. The user removes other inaccurate files. Ask the user when unsure.
    Before addressing a peer or counting its roles, verify that `paseo ls --global --background --json` lists its
    `paseo-agent` with a status other than `closed` (statuses seen in Paseo 0.18.2: `running`, `idle`, `closed`).
@@ -188,16 +191,15 @@ Git-write role. At most one agent in a lane holds it. If none does, the user-fac
    (including `integration`), and tell the user so they can remove it. If the list fails, do not address the peer and
    ask the user.
    For handoff, the old agent stops writing in the handed-over scope and finishes or hands over running operations.
-   It sends one `handover` to each lane peer naming the successor's harness and session (or `pending` if unknown),
-   then steps down, keeps its address file in place, and sends no further messages. After the acceptance check,
+   It writes `stepped-down: true` in its address file, sends one `handover` to each lane peer naming the successor's
+   harness and session (or `pending` if unknown), then stops sending. After the acceptance check,
    the successor takes the seat by deleting the predecessor's file and writing its own in the same step, with the
    roles from its starting prompt or the predecessor's roles. It does so before any message or write in the
    handed-over scope, then sends one `report` announcing itself to its peers. Peers that received the `handover`
    treat the seat as vacant until that `report`, holding messages for that role or taking them to the user.
 
-Short-lived workers (native subagents, reviewers and executors created by an agent) are unregistered. An executor
-reports to its creator in its final reply or via the direct reporting destination and sender identity agreed in its
-creation prompt. A read-only reviewer reports in its final reply.
+Short-lived workers (native subagents, reviewers and executors created by an agent) are unregistered and send no
+agent messages. They deliver only in their final reply to their creator, carried by the finish notification for a Paseo agent.
 
 ```yaml
 mercury-message: 1          # required format version
@@ -247,7 +249,6 @@ evidence. Reason from the goal, the hard constraints and verified facts; mark un
 
 Goal: <what must be true when you are done; Issue #<n>>
 Task input: <task instructions and acceptance criteria>
-Creator and permitted direct report destination: <harness, session ID and Paseo agent ID>
 Out of scope: <only genuinely independent items; each with an Issue link and why it is out of scope>
 Paseo workspace: <main checkout workspace>; task worktree: <absolute path>. Enter it before running commands.
 Use absolute paths inside that worktree for every file read and edit.
@@ -259,8 +260,7 @@ Hard constraints:
   read-tree). If a check needs staging or any Git write, stop, name the check and the reason in the report, and
   hand it back.
 - Do not read .env* or credential files; do not change user-level configuration.
-- Use only the Paseo commands the assignment allows. Report to your creator by direct message using the guide's
-  format and the destination in this prompt, or in your final reply.
+- Use only the Paseo commands the assignment allows. Send no agent messages. Deliver your report only in your final reply.
 - After editing pack sources, regenerate generated files with the project's installer; never edit them by hand.
 - <task-specific limits>
 - Fix in-scope problems in this task. If one needs a user decision, mark it "needs decision before merge".
