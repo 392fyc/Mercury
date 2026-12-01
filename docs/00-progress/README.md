@@ -14,7 +14,7 @@ request that starts, finishes or redirects one of these updates this page in the
 | #779 | Scenario gate: research, design and implement checks as user-level hooks | Installed on Claude Code; on Codex without the block on modifications | Live Codex test of read recording, then enable the block there; downstream projects add `.mercury/gate.json`; review false triggers after some use |
 | #777 | Context continuity: 400K compact window and briefs re-injected after compaction, on both hosts (user-level) | Done, observing | Downstream projects write their briefs; after one or two batches of work, check the transcripts for the same errors |
 | #735 | Reply language reminder and check for Claude Code (user-level) | Done, observing | Watch whether the Stop hook keeps replies in Chinese |
-| #657 | Native bidirectional Dot and source Codex wake-up | Paused | Finding a reliable Dot transport remains paused after the dot-link pack retirement in #833 |
+| #657 | Native bidirectional Dot and source Codex wake-up | Paused | Paused: no reliable Dot transport; the local event gateway and the dot-link pack were removed in #833 (recover from the fixed commit in DEC-2026-12-01-dot-link-retirement.md if work resumes) |
 
 Automated tracking Issue, not a work item: the open Issue labeled `upstream-drift`, which the monthly drift check
 opens when an upstream changed after its last accepted review (decisions: `docs/02-guides/upstream-drift-routine.md`).
