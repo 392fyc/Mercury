@@ -130,11 +130,14 @@ The lane registry names the integrating agent. The lead harness is the default. 
 
 3. **After PR merge**, clean up (details below). If Windows reports `Permission denied` when removing the
    directory, look for the worktree path in process command lines using `Win32_Process`. Wait within a deadline or
-   notify its owner. Do not kill another agent's process. Send task reports with `paseo send --no-wait`.
+   notify its owner. Do not kill another agent's process.
 
    ```bash
    bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master
    ```
+
+Executors write their named report file. Read-only reviewers deliver their report in their final reply.
+Only sessions the lane registry allows to send agent messages may also send a tagged notification with `paseo send --no-wait`.
 
 Task worktrees live only at `${REPO_ROOT}/.worktrees/${TASK_ID}`. Do not create
 any worktree outside the repository (for example a sibling directory such as

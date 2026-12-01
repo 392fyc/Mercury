@@ -48,10 +48,14 @@ the registry and updates its own section. An agent does not infer a reassignment
   has closed or replaced that agent or the host shows it no longer exists. When unsure, ask the user.
   A checkpoint or brief is obsolete when its task has merged, been abandoned, or, for a task without a pull request
   (design, research, review), been completed and accepted; a lane page drops the parts about such tasks.
-  Numbered handoff files are obsolete when the user cancels that handoff or a newer handoff by the same agent replaces them,
-  unless a successor started from them has not completed its acceptance check. During cleanup, keep `session-handoff.md` and ensure its highest recorded number is at least the number of each snapshot being removed;
-  if it points to a removed snapshot, repoint it to the newest remaining valid snapshot or clear the pointer without lowering that number.
-  Keep the files for a handoff still awaiting the successor's acceptance check. Each agent owns its own handoff.
+  When the user cancels a handoff, the agent they notify (usually the old agent) marks its number as cancelled in
+  `session-handoff.md`. Its numbered files become obsolete if no successor started from them or once any successor
+  who did has stopped. A newer handoff by the same agent makes an uncancelled handoff's numbered files obsolete
+  unless a successor who started from them has yet to complete its acceptance check. During cleanup, keep
+  `session-handoff.md` with its cancellation records and ensure its highest recorded number is at least the number
+  of each snapshot being removed. If it points to a removed snapshot, repoint it to the newest remaining valid
+  snapshot or clear the pointer without lowering that number. Keep the files for a valid handoff still awaiting its
+  successor's acceptance check. Each agent owns its own handoff.
   When a successor takes over through handoff, the lane replaces the old agent's entry and all registry references
   to it in one update, including `Integration and Git writes`. The successor starts Git writes only after that update.
   After the acceptance check, the successor owns the files for that handoff and removes those it no longer needs. Keep `session-handoff.md` as above.
