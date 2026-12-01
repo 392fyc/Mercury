@@ -37,8 +37,8 @@ the registry and updates its own section. An agent does not infer a reassignment
 - Registry entries, lane pages, briefs, checkpoints, and handoff files describe current state. At each session start and before
   each new task the lane removes its own obsolete entries and files. Each agent owns its own handoff. When a successor takes
   over through handoff, the lane replaces the old agent's registry entry with the successor's. The old agent's
-  handoff files stay until the successor has completed its acceptance check, then only the files the successor
-  still needs remain. When the user closes a lane, move enduring decisions and evidence to the KB, an Issue, or a PR, then delete its section
+  handoff files stay until the successor has completed its acceptance check, then the successor
+  owns them and removes those it no longer needs. When the user closes a lane, move enduring decisions and evidence to the KB, an Issue, or a PR, then delete its section
   and directory. Git, Issues, and the KB hold the history.
 - Use the project's ignored work area for drafts, raw data, and review notes. A task worktree serves work
   delivered or reviewed through a PR. Move material worth keeping to the work area before cleanup.

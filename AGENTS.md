@@ -62,8 +62,8 @@ reads the executor's named report file or the read-only reviewer's final reply. 
 
 The user creates the successor from the project's starting-prompt template. Each peer writes its own files in
 the project's ignored handoff directory. When the successor takes over, the lane replaces the old registry
-entry. Keep the old handoff files through the successor's acceptance check, then keep only what the successor
-still needs. The handoff skill defines the per-agent location and what the old agent does after delivery.
+entry. Keep the old handoff files through the successor's acceptance check, then the successor
+owns them and removes those it no longer needs. The handoff skill defines the per-agent location and what the old agent does after delivery.
 
 ## Knowledge base
 
