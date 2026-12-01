@@ -667,7 +667,7 @@ function Assert-NativeReviewReceipt {
     throw "Native review receipt reviewer must be 'native-subagent' or 'paseo-agent'."
   }
   # A paseo-agent receipt records a reviewer created in Paseo with the dispatch rules' read-only template. The guard
-  # checks the record only; creating the reviewer that way is the main agent's duty.
+  # checks the record only; creating the reviewer that way is the integrating agent's duty.
   if ($receipt.agent_id -isnot [string] -or [string]::IsNullOrWhiteSpace($receipt.agent_id)) {
     throw "Native review receipt agent_id must be non-empty."
   }

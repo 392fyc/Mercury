@@ -7,9 +7,13 @@ Status: current. Decided by the user on 2026-12-01 (#833, phases 3 and 5).
 - The user creates long-lived peer agents in the main checkout's Paseo workspace. Peers follow task
   dependencies. The registry assigns design, implementation, verification, integration and Git writes, and
   review per agent. The lead harness keeps formal judgment on the lane. The named integrating agent performs
-  integration and Git writes, with the lead harness as the default.
+  integration and Git writes, with the lead harness as the default. Asked whether to keep the lead harness,
+  the user chose “A. 保留”. For Mercury's own lane registry, the user proposed “Mercury 自己这条 lane 怎么分工？我拟的是：
+  Codex 负责实现，核验；Claude 负责设计、整合和 Git 写入。” and directed “按这个模型派下一批”. This assignment
+  applies to Mercury's lane.
 - A peer takes instructions from its starting prompt and the named task files in the main checkout's ignored
-  `.tmp/<task>/`. Peers exchange task pointers, requests, reports, and handovers with `paseo send --no-wait`.
+  `.tmp/<task>/`. Only the user-authorized task-file supplier writes those files. Peers exchange
+  task pointers, requests, reports, and handovers with `paseo send --no-wait`.
   They run commands and make task changes inside Git task worktrees. Reports stay in each worktree's ignored
   `.tmp/` until their evidence is recorded for delivery. There is no new Paseo workspace for a task.
 - **Settle first, send once.** Point 1 of the 2026-11-17 decision carries over because both peers need a

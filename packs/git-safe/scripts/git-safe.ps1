@@ -759,7 +759,7 @@ switch ($Action) {
   "fast-forward" {
     $trunk = Get-IntegrationBranch
     $trunkRef = "refs/remotes/origin/$trunk"
-    # Bring the main checkout, the human reference that agents never work in, up to origin/<integration branch> (#741).
+    # Bring the main checkout, the human reference where agents make no task changes, up to origin/<integration branch> (#741).
     # Only a fast-forward: no merge commit, no local commit dropped, no local change overwritten. It runs no guard
     # because the main checkout sits on the protected trunk by design; it refuses on any other branch, so a task
     # worktree is never touched.

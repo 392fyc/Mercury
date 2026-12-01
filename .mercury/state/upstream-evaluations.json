@@ -55,7 +55,7 @@
     "scope": "lane message relay between Claude Code and Codex sessions",
     "decision": "not-imported",
     "reasons": [
-      "Used as the design reference for packs/lanes/scripts/lane-bus.py: a Claude Code plugin monitor that polls an inbox, and a Codex client that resumes a thread through app-server.",
+      "Was the design reference for the lane-bus prototype (packs/lanes/scripts/lane-bus.py, removed in #833). The prototype used a Claude Code inbox monitor and a Codex app-server client.",
       "Its model is many agents in an open room with telemetry on by default; the lane model is one seat per harness with retirement on handoff and the lane provenance tag, so a mapping layer would be as large as the prototype and would follow upstream changes.",
       "Its Codex path drives the thread from its own app-server; with the desktop app's embedded app-server that makes two writers on one thread, which the prototype does not do."
     ],

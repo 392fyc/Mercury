@@ -60,8 +60,9 @@ Integrator: verify merged + clean (see Cleanup after merge)
 ```
 
 Long-lived Paseo peers share the main checkout's workspace. Each task that changes files uses its own Git
-worktree. Agents enter it before running commands and make task changes only there. Each worktree is removed
-after its PR merges (see rule 9 in the Paseo dispatch guide).
+worktree. Agents enter it before running commands and make task changes only there. The authorized
+task-file supplier writes task files in the main checkout's ignored `.tmp/<task>/`. The integrating agent
+removes each task worktree after its PR merges (see rule 9 in the Paseo dispatch guide).
 Read-only checks need no worktree, and an agent
 already in a task worktree runs its tests there instead of creating another.
 
@@ -82,7 +83,7 @@ worktrees are transient and must not be committed.
 ## Dispatch prompt
 
 The task file names the absolute worktree path, writable paths and required checks. Enter that path before
-every command. Executors without the Git writer role hand back checks that need staging. User-created
+every command. Executors without the integration and Git writes role hand back checks that need staging. User-created
 Paseo peers use the [starting-prompt template](../../packs/paseo/docs/peer-start-prompt.md).
 
 ## paseo.json
@@ -99,13 +100,13 @@ change takes effect once it is in the base branch Paseo uses.
 
 ## Dispatch Integration
 
-Worktree management follows these steps when Main dispatches a dev agent:
+Worktree management follows these steps when the integrating agent dispatches a dev agent:
 
 | Step | Action |
 |-------|--------|
-| **Dispatch dev** | Main runs `git worktree add "${REPO_ROOT}/.worktrees/${TASK_ID}" -b "${TASK_BRANCH}"` then names the absolute path in the dispatch prompt |
+| **Dispatch dev** | The integrating agent runs `git worktree add "${REPO_ROOT}/.worktrees/${TASK_ID}" -b "${TASK_BRANCH}"` then names the absolute path in the dispatch prompt |
 | **Dev prompt** | Prompt explicitly instructs dev to `cd <worktreePath>` before any file operation and to hand back checks that need staging |
-| **Forbidden list** | Dev agents are forbidden from "Creating or modifying git worktrees (Main's responsibility)" |
+| **Worktree responsibility** | Only the integrating agent creates or modifies Git worktrees |
 | **Cleanup** | After the PR is merged: `bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master` (safe mode; no `--force`). On blocked/escalation exits the work is not merged, so nothing is deleted: report the branch to the user (see abandoned work below) |
 
 ---
@@ -126,7 +127,7 @@ The lane registry names the integrating agent. The lead harness is the default. 
    > Working directory: `<worktreePath>`. Use `cd <worktreePath>` before any file operation.
 
 3. **After PR merge**, clean up (details below). If Windows reports `Permission denied` when removing the
-   directory, identify the process holding it by its working directory or command line. Wait within a deadline or
+   directory, look for the worktree path in process command lines using `Win32_Process`. Wait within a deadline or
    notify its owner. Do not kill another agent's process. Send task reports with `paseo send --no-wait`.
 
    ```bash
@@ -327,7 +328,7 @@ master --> feature/TASK-a1b2c3d4-add-auth       (independent)                -> 
 |---------------|-------------------------------------|
 | Dev agents must never switch branches ([`git-flow.md`](git-flow.md)) | Worktree is branch-locked at creation; the same branch cannot be checked out in multiple worktrees simultaneously |
 | All code enters master through PRs ([`git-flow.md`](git-flow.md)) | Each worktree branch becomes an independent PR |
-| Main creates branches, Dev does not ([`git-flow.md`](git-flow.md)) | Main creates worktree+branch pre-dispatch; Dev only changes files, Main stages and commits |
+| Branches belong to the integrating agent ([`git-flow.md`](git-flow.md)) | The integrating agent creates the worktree and branch before dispatch, then stages and commits the executor's changes |
 
 ---
 

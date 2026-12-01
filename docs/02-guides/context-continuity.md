@@ -101,7 +101,7 @@ Two rules go with the tidying, and the notice repeats them:
   and the condition for taking it up; what the rules leave to the agent is decided and labeled as inference. None of
   these becomes a question to the user. The first rewrites of long checkpoints did the opposite: they turned every
   old pending line into "please confirm", including matters the KB had settled and matters the user had deferred.
-- **Own lane only.** At each session start, the lane removes its own obsolete registry entries, pages, checkpoints,
+- **Own lane only.** At each session start and before each new task, the lane removes its own obsolete registry entries, pages, checkpoints,
   and handoffs. Other lanes' pages can be read, never written.
 
 ## Checking that it works

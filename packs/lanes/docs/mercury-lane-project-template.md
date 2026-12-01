@@ -17,7 +17,7 @@ This example uses placeholders for all project values.
 - **Harness**: <lead harness>
 - **User declaration**: “<exact user quote authorizing this state>”
 - **Peers**: <allowed peer lane ids, or none>
-- **Git writer**: <agent named below, or omit to use the lead harness>
+- **Integration and Git writes**: <agent named below, or omit to use the lead harness>
 - **Worktree path**: <main checkout path for the main lane when the resolver uses it>
 - **Short name**: <optional suffix for task branches>
 - **Agents**:
@@ -25,6 +25,6 @@ This example uses placeholders for all project values.
 ~~~
 
 Assign one or more roles per agent from design, implementation, verification, integration and Git writes,
-or review. The `Git writer` and role assignments must agree. Only the owning lane updates this section,
+or review. The `Integration and Git writes` field and role assignments must agree. Only the owning lane updates this section,
 with the version precondition in the [lane contract](mercury-lane-contract.md). On closure, preserve
 enduring material in Git, the KB, Issues, or PRs, then remove the section and the lane's private directory.

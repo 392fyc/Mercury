@@ -31,14 +31,15 @@ the registry and updates its own section. An agent does not infer a reassignment
 - Before changing a shared file, record its hash when reading it and compare it immediately before writing.
   If it changed, reread and incorporate the intervening change. On a match, replace it atomically and record
   the new hash where the project keeps it.
-- Registry entries, lane pages, briefs, checkpoints, and handoff files describe current state. At each session
-  start the lane removes its own obsolete entries and files. Each agent owns its own handoff. When the user
+- Registry entries, lane pages, briefs, checkpoints, and handoff files describe current state. At each session start and before
+  each new task the lane removes its own obsolete entries and files. Each agent owns its own handoff. When the user
   closes a lane, move enduring decisions and evidence to the KB, an Issue, or a PR, then delete its section
   and directory. Git, Issues, and the KB hold the history.
 - Use the project's ignored work area for drafts, raw data, and review notes. A task worktree serves work
   delivered or reviewed through a PR. Move material worth keeping to the work area before cleanup.
-- Long-lived peer agents may have the main checkout as their working directory. They never modify files there.
-  Task changes are made only in task worktrees.
+- Long-lived peer agents may have the main checkout as their working directory. They never modify files there,
+  except the task-file supplier writing ignored `.tmp/<task>/` task files. Task changes are made only in task
+  worktrees.
 
 ## Cross-lane messages
 

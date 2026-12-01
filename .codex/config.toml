@@ -9,9 +9,12 @@ developer_instructions = """
 Follow AGENTS.md for Mercury's current working contract and repository ownership.
 Use autonomous execution by default. Invoke complex workflows only when
 the user explicitly calls for them or an established task plan requires them.
-The main agent does planning, integration, and final verification; subagents do
-bounded execution and independent review, with the models this configuration
-and the role files set. Keep delegation native and proportional to the task.
+For lane work, the lane registry assigns design, implementation, verification,
+integration and Git writes, and review; the lead harness holds formal judgment
+and is the default integrating agent. Outside a lane, the user-facing session
+owns delivery. Subagents do bounded execution and independent review.
+Use the models this configuration and the role files set. Keep delegation native
+and proportional to the task.
 Verify SDK/API signatures against official vendor documentation before writing
 dependent code. Check claimed package versions in their registry; cite sources
 and label unverified claims when verification is unavailable.

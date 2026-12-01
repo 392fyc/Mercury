@@ -90,12 +90,14 @@ an automatic worktree, must rename it before the first commit.
    obtains independent review (a native subagent, or a Paseo reviewer under the
    condition below) as described in [PR Review and Merge](#pr-review-and-merge).
 5. Resolve review findings and complete required checks and approvals before the
-   coordinating agent merges through the guarded PR flow.
+   integrating agent merges through the guarded PR flow.
 6. The merge is the release: downstream projects take it through their own
    update pull request, which merges only when their required checks pass.
 
 The main checkout is the human reference (Obsidian reads its `docs/`). Long-lived peers may have
-it as their working directory. They make task changes only in the task worktree. `scripts/codex/git-safe.ps1 fast-forward` (#741) brings it up to
+it as their working directory. Only the user-authorized task-file supplier may write there, and only to task
+files inside ignored `.tmp/<task>/`. Task changes belong only in the task worktree.
+`scripts/codex/git-safe.ps1 fast-forward` (#741) brings the main checkout up to
 `origin/master`: only in the main checkout, only on `master`, only by
 fast-forward, never over local commits or over local changes it would overwrite.
 A scheduler on the user's machine may run it; Mercury installs none.

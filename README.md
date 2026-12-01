@@ -39,7 +39,7 @@ Phase 6 was never in the committed roadmap. The GUI is provided by Paseo, and Me
 
 Recent additions on top of the core phases:
 
-- **Multi-lane development** — multiple isolated work lanes (own worktree + branch + handoff) running in parallel, driven by Claude Code or Codex, with no lane-count cap (see [Multi-lane development](#multi-lane-development))
+- **Multi-lane development** — user-declared work routes; a project registry names each lane's lead harness, peers and agent roles, and task changes live in per-task worktrees (see [Multi-lane development](#multi-lane-development))
 - **Codex native project layer** — `AGENTS.md`, `.codex/rules/`, and guarded PowerShell wrappers carry branch, review, and task policy (see [Multi-agent runtimes](#multi-agent-runtimes))
 
 ## Architecture at a glance
@@ -59,7 +59,7 @@ Mercury (lightweight core — only builds what no external project provides)
 ├── packs/             installable content: one directory per pack with pack.json, skills/, scripts/, docs/ and a build/ for generators (see packs/README.md)
 ├── mercury.json       master switch: which packs exist and which are enabled
 ├── tools/             mercury.py, the installer (`check` / `apply --target <project>`)
-├── scripts/           maintenance scripts (lane-*, worktree-reaper, mem0 hooks, codex guardrails, ...)
+├── scripts/           maintenance scripts (worktree-reaper, mem0 hooks, codex guardrails, ...)
 └── sources/           external projects exactly as upstream (pinned git submodules — see External project mounts)
 ```
 
@@ -107,9 +107,9 @@ Skills (1 at time of writing), opt-in:
 |-------|---------|
 | `html-plan-zh` | Interactive Chinese implementation plan as an HTML page |
 
-The core pack provides the `mercury-handoff` and `mercury-web-research` skill entries.
+The core pack installs the `mercury-handoff` skill for Codex and Claude Code. It installs `mercury-web-research` for Codex only.
 
-Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`): `mercury-dev`, `mercury-reviewer`, `mercury-acceptance`, `mercury-design`, `mercury-research`. The game-design agents moved out of Mercury (Mercury #586): the Codex copies to Ship of Theseus `.codex/agents/` (392fyc/Ship_of_Theseus#41), and the Claude copies to the user-level `~/.claude/agents/`. The main session acts as the Mercury main agent; there is no separate `main` sub-agent.
+Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`): `mercury-dev`, `mercury-reviewer`, `mercury-acceptance`, `mercury-design`, `mercury-research`. The game-design agents moved out of Mercury (Mercury #586): the Codex copies to Ship of Theseus `.codex/agents/` (392fyc/Ship_of_Theseus#41), and the Claude copies to the user-level `~/.claude/agents/`. The user-facing session is the top-level agent. There is no separate `main` subagent.
 
 ## Hooks
 
@@ -118,8 +118,8 @@ Mercury registers no project-level hooks in settings for Claude Code or Codex; t
 ## Multi-lane development
 
 A **lane** is a work route declared by the user. The project registry names its lead harness, peer lanes, and
-each agent's roles. Long-lived peers share the main checkout's Paseo workspace. Their changes belong to task
-worktrees, with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
+each agent's roles. Long-lived peers share the main checkout's Paseo workspace. The authorized task-file supplier
+writes input under its ignored `.tmp/<task>/`. Task changes belong to task worktrees, with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
 
 Use the [lane contract](packs/lanes/docs/mercury-lane-contract.md) and [registry template](packs/lanes/docs/mercury-lane-project-template.md)
 to set up the registry. Mercury prints its registry path with `.mercury/packs/lanes/scripts/lane-paths.sh lanes-file`.

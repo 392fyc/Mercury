@@ -59,7 +59,7 @@ CLAUDE.md
 !/packs/*/claude.md
 !/.mercury/packs/*/claude.md
 
-# Git worktrees (transient, managed by Main Agent)
+# Git worktrees (transient, managed by the integrating agent)
 /.worktrees/
 
 # Leftover state files of the retired pr-flow skill (#672); keep ignored
