@@ -24,7 +24,6 @@ tools/mercury.py                the installer (`check`, `apply`, `install`) and 
 Packs: `core` (required: web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
 (mercury-subagent-driven-development), `lanes` (lane-handoff skill, the lane scripts, the lane guides, the lane contract and the lane-bus prototype with its
 Claude Code plugin, `docs/guides/lane-bus.md`),
-`dot-link` (dot-link skill, the dot-link installer),
 `deploy` (the two workflows that deliver released Mercury commits to a downstream project; see "The deploy pack"),
 `git-safe` (the controlled Git entry `scripts/git-safe.ps1` with its guard `scripts/guard.ps1`; see "The git-safe pack"),
 `kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack"),
@@ -706,7 +705,7 @@ Rules:
 
 Edit the file under `packs/<pack>/` (or the generator input under `packs/<pack>/build/` for generated skills),
 then run `python tools/mercury.py apply --target .`. Never edit `.mercury/packs/` or the stubs by hand: the next
-`apply` stops on the conflict. Tests of pack scripts live in `tests/lanes/` and `tests/dot/` and run against the
+`apply` stops on the conflict. Tests of pack scripts live in `tests/lanes/` and run against the
 installed copy in `.mercury/packs/`, so run `apply` before them.
 
 ## Generated skills

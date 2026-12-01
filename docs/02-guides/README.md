@@ -15,4 +15,3 @@ How to do recurring work in this repository. Moved here from `.mercury/docs/guid
 | [context-continuity.md](context-continuity.md) | current | Keeping rules in effect through compaction: compact window, briefs re-injected by the SessionStart hook |
 | [cherry-pick-carve-out.md](cherry-pick-carve-out.md) | current | Exceptions to the upstream import protocol for generated scaffolding |
 | [upstream-drift-routine.md](upstream-drift-routine.md) | current | Monthly upstream drift check |
-| [dot-local-collaboration.md](dot-local-collaboration.md) | current | dot-link signed collaboration with local Codex |

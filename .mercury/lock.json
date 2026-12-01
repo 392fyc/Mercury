@@ -1,5 +1,5 @@
 {
-  "config_sha256": "cbfaa522288aa303f8aded52c659eb55af9016e4433aab15c4566ac347d123f0",
+  "config_sha256": "a13a7d098d2e94b93318aeec1c7a779bbea16fe50e731913612cf50ffd149b76",
   "executable": [
     ".mercury/packs/lanes/scripts/check-lane-receiver-rule.sh",
     ".mercury/packs/lanes/scripts/check-main-idle.sh",
@@ -18,7 +18,6 @@
     ".mercury/packs/lanes/scripts/lib/date-utils.sh"
   ],
   "files": {
-    ".agents/skills/mercury-dot-link/SKILL.md": "4486bbc4d30dfe8d78e1de0f9c5c1c808585027a6e42d0c0713c4a6b6a1bf1b5",
     ".agents/skills/mercury-html-plan-zh/SKILL.md": "826343868fda7d1751c7258bed2bedd7267f26da0853282ab88fea2996290c11",
     ".agents/skills/mercury-image-api/SKILL.md": "48ab092f0128d3f8b44323dbf8ec50003adf08ee6bf3222c6d2805dc2bceede9",
     ".agents/skills/mercury-lane-handoff/SKILL.md": "62c9ad56876d66eadd940768bd99be1c4a6b4944474eef395e638140af05fcd5",
@@ -66,11 +65,6 @@
     ".mercury/packs/core/skills/test-file-delivery/references/transfer.md": "58ecc6f9a47805686ee5f5533d3364cb6c4433662a80b767fe9cb06a9816e00c",
     ".mercury/packs/core/skills/test-file-delivery/scripts/transfer.py": "b88eac7ee15bc3d7152850d0eafff01235ca9943fd79fbce32d8061ac4398178",
     ".mercury/packs/core/skills/web-research/SKILL.md": "21cf0851379c5eb18445f39d0598bea1fedadbab461d7c9a196cf127fd3efd38",
-    ".mercury/packs/dot-link/pack.json": "8715f0bcb342c736a1d185ea9473a287af8450b98eaa493556c10b225e907622",
-    ".mercury/packs/dot-link/scripts/codex/install-dot-link.ps1": "2ffc17a97c4b0dcf6571c3b84e1132c78074bd644fd9429c5bd33b34d8f56a33",
-    ".mercury/packs/dot-link/skills/dot-link/SKILL.md": "41628cf61d9d8606803f0699ef8771272e1909069f51cce93ce5fdd0fbe797bb",
-    ".mercury/packs/dot-link/skills/dot-link/references/receiver-protocol.md": "b81844e56fed1f037bcefb0b5ea15c706eb317fe5f805d644218ef6187710ad5",
-    ".mercury/packs/dot-link/skills/dot-link/scripts/dot_link.py": "3120ed11bf8da0a1a320151306fb27131f4869bb6aa871d0faea3cc54e206e2a",
     ".mercury/packs/kb/agents.md": "fb48440d25353faa2039f3bd3c9e890f18bec04390df9293c28d76bda072de76",
     ".mercury/packs/kb/docs/kb-conventions.md": "41d9b396795680c7ed8a77581340bbc5cf22b72ddf24d7ecddc483d29423a0a6",
     ".mercury/packs/kb/pack.json": "88e5ff1b11a713efe4760967d009eefb468af3054a5c74a033dc9b93ef474ea5",
@@ -135,7 +129,7 @@
     ".mercury/packs/subagent-dev/skills/mercury-subagent-driven-development/implementer-prompt.md": "3a0dfd9126f9e6f247f5ebc2dfd6e5100079935c582bc4f54691c42298ae88da",
     ".mercury/packs/subagent-dev/skills/mercury-subagent-driven-development/spec-reviewer-prompt.md": "dbc8abc65b88a65a80a701c7e6a6f4cd75cb0db95bf8e52efddc52d1abd9e3ba"
   },
-  "mercury_json_sha256": "78dd728ddfcd572f4cfcc266d7e7639861eb0d14ab32016ec8548290fcc886b9",
+  "mercury_json_sha256": "7c260a4562730662bdecdd1854097a104f57b720a61be040e037d1a2ba4c22ae",
   "schema_version": 1,
   "sections": {
     "AGENTS.md": "550d00615a2ec06e40f906671f79b913ac107d670cbbe242f7d5a9286920179e"
