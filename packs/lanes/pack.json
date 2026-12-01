@@ -1,11 +1,5 @@
 {
   "schema_version": 1,
   "name": "lanes",
-  "skills": {
-    "lane-handoff": {
-      "hosts": [
-        "codex"
-      ]
-    }
-  }
+  "skills": {}
 }

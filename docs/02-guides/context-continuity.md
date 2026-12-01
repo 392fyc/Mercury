@@ -40,14 +40,15 @@ worktree under `.worktrees/` the walk ends at the main checkout.
 | Brief | Location | Injected when |
 |---|---|---|
 | Project brief | `.mercury/memory/brief.md` | on every source |
-| Lane brief | `brief-<name>.md` in the lane directory that `.mercury/memory/lane-home` names, next to that lane's inbox | as above |
+| Lane brief | `brief-<name>.md` in the lane directory that `.mercury/memory/lane-home` names | as above |
 
 Limits of the lane brief as wired today:
 
 - It is wired for those two layouts. Mercury's own lanes get the project brief only.
 - The hook finds the lane in the transcript, so the lane brief arrives on `compact` and `resume`, not on `startup`
   (nothing has been said yet) or after `/clear` (a new transcript). The starting prompt or handoff of a lane session
-  therefore still names the lane brief as a file to read first; the hook brings it back after each compaction.
+  therefore still names the lane brief as a file to read first. A long-lived Paseo peer rereads AGENTS.md and the
+  brief before each new task. AGENTS.md retention in the Paseo Codex session was not verified in #833.
 - Only the first message counts. A session whose first message carries no tag, or is a system notice, has no lane.
 
 Rules for the pages:
@@ -100,7 +101,8 @@ Two rules go with the tidying, and the notice repeats them:
   and the condition for taking it up; what the rules leave to the agent is decided and labeled as inference. None of
   these becomes a question to the user. The first rewrites of long checkpoints did the opposite: they turned every
   old pending line into "please confirm", including matters the KB had settled and matters the user had deferred.
-- **Own lane only.** A session tidies its own lane's pages. Other lanes' pages can be read, never written.
+- **Own lane only.** At each session start, the lane removes its own obsolete registry entries, pages, checkpoints,
+  and handoffs. Other lanes' pages can be read, never written.
 
 ## Checking that it works
 

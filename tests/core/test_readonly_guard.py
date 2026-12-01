@@ -57,7 +57,6 @@ ALLOWED = [
     "cat scripts/codex/git-safe.ps1",
     "rg git-safe.ps1 docs",
     "rg image_api.py docs",
-    "cat .mercury/packs/lanes/scripts/lane-bus.py",
     "pwsh -File scripts/other-tool.ps1 -Action List",
     # #795: grouping around read-only commands stays allowed
     "(git status)",
@@ -139,10 +138,6 @@ BLOCKED = [
     "echo 'unbalanced",
     "python -B mercury/scripts/codex/sync-downstream-pr.py --target t",
     "& scripts/codex/git-safe.ps1 push",
-    "bash scripts/lane-spawn.sh x",
-    "sh .mercury/packs/lanes/scripts/lane-close.sh",
-    ".mercury/packs/lanes/scripts/lane-claim.sh --lane a",
-    "bash .mercury/packs/lanes/scripts/lane-init.sh",
     "python -B .mercury/packs/core/skills/image-api/scripts/image_api.py --config private.json --card card.json --execute",
     "py -3.12 packs/core/skills/image-api/scripts/image_api.py --config private.json --card card.json --execute",
     "uv run python .mercury/packs/core/skills/image-api/scripts/image_api.py --config private.json --card card.json --execute",
@@ -159,10 +154,6 @@ BLOCKED = [
     "python -W ignore -m pytest -rc tests/core/test_image_check.py",
     "python -m pytest --pyargs -rc image_check",  # A collection module is not a report test path.
     "py exec -m pytest -rc tests/core/test_image_check.py",  # `exec` is ambiguous between Windows launchers.
-    # #744: the lane bus writes its store, and release cannot be undone
-    "bash .mercury/packs/lanes/scripts/lane-bus.sh release --harness claude --lane main",
-    "bash .mercury/packs/lanes/scripts/lane-bus.sh read --harness claude",
-    "python -B .mercury/packs/lanes/scripts/lane-bus.py claim --harness claude --session x",
     # #795: a write inside a subshell, a command group, a substitution or a script block
     "(git push)",
     "(cd 'app' && git push)",
@@ -265,7 +256,7 @@ SHELL_ALLOWED = [
     ("bash", "git log --oneline | python - <<'EOF'\nimport sys\nprint(sum(1 for _ in sys.stdin) > 1)\nEOF"),
     ("bash", "echo $$"),
     # nested ${...} is Bash only: PowerShell's name ends at the first `}`
-    ("bash", "echo ${prefix}rm ${a:-${b}}/lane-bus.sh"),
+    ("bash", "echo ${prefix}rm ${a:-${b}}/git-safe.ps1"),
     ("bash", "echo ${x:-a # b} ${#x} ${x#y}"),
     ("powershell", "Write-Output ${a b} ${env:X}"),
     ("powershell", "$v = @'\nit's\n'@"),

@@ -4,7 +4,8 @@ Installed by Mercury (pack `core`) at `.mercury/packs/core/docs/mercury-task-con
 The managed section of AGENTS.md points here.
 
 This contract supports bounded delegation and independent review when needed.
-The project chooses its execution and publication policy. A single
+The project chooses its execution and publication policy. Where it uses lanes, the lane registry assigns
+roles including integration and Git writes, with the lead harness as the default. A single
 executor may handle routine work; this contract does not require a pipeline or
 two separate model reviews for every task. Invoke a complex workflow or
 multi-stage pipeline only when the user explicitly calls for it or an established

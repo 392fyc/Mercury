@@ -276,7 +276,7 @@ else
       [ -z "$_p" ] && continue
       case "$_p" in
         */.worktrees/lanes/*)
-          warn "worktree $_p is a lane-level worktree — skipping (close the lane via the lane-close procedure, then pass --worktree-path explicitly)"
+          warn "worktree $_p is a lane-level worktree — skipping (follow the lane contract for closure, then pass --worktree-path explicitly)"
           LANE_SKIPPED=1
           ;;
         *) KEPT_PATHS="${KEPT_PATHS}${_p}"$'\n' ;;

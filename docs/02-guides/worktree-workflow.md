@@ -21,7 +21,7 @@ rules and merge procedures.
 
 | Actor | Responsibility |
 |-------|----------------|
-| Main Agent | Creates worktree + branch before dispatch (only under the repo root, `.worktrees/{taskId}`); names the worktree path in the dispatch prompt; stages, reviews, commits and pushes the executor's work; after the PR is merged and verified, removes the worktree + local branch without asking (see [Cleanup after merge](#cleanup-after-merge-and-abandoned-work)) |
+| Integrating agent | Creates worktree + branch before dispatch (only under the repo root, `.worktrees/{taskId}`); names the worktree path in the dispatch prompt; stages, reviews, commits and pushes the executor's work; after the PR is merged and verified, removes the worktree + local branch without asking (see [Cleanup after merge](#cleanup-after-merge-and-abandoned-work)) |
 | Dev Agent | Uses `cd <worktreePath>` before any file operation; changes only the working tree (no Git writes, no substitute index); never switches branches or creates/modifies worktrees; runs tests and checks inside that worktree |
 | Reaper | `scripts/worktree-reaper.sh` — removes worktrees whose work is already merged and whose tree is clean; only lists unmerged, PR-less, aged worktrees for the user to confirm (never deletes them) |
 
@@ -30,7 +30,7 @@ rules and merge procedures.
 ## Worktree Lifecycle
 
 ```text
-Main: git worktree add <path> -b <branch>
+Integrator: git worktree add <path> -b <branch>
         |
         v
 Dispatch -> Dev Agent: cd <worktreePath>, work exclusively inside it
@@ -39,16 +39,16 @@ Dispatch -> Dev Agent: cd <worktreePath>, work exclusively inside it
 Dev: edit + run checks (working tree only; hands back checks that need staging)
         |
         v
-Main: stage (git-safe add) -> checks on the real index -> mark-review -> commit (local commits allowed)
+Integrator: stage (git-safe add) -> checks on the real index -> mark-review -> commit (local commits allowed)
         |
         v
-Main: independent review of the complete base..head -> push (git-safe push)
+Integrator: independent review of the complete base..head -> push (git-safe push)
         |
         v
-Main: PR -> review bot -> merge
+Integrator: PR -> review bot -> merge
         |
         v
-Main: verify merged + clean (see Cleanup after merge)
+Integrator: verify merged + clean (see Cleanup after merge)
         |
         +-- merged, clean ---> git worktree remove <path> (no --force)
         |                      + git branch -d (or -D with merged-PR evidence)
@@ -59,12 +59,9 @@ Main: verify merged + clean (see Cleanup after merge)
         +-- abandoned without merge ------> list for the user; delete only after the user confirms
 ```
 
-A long-lived session (for example one lane's Claude and Codex agents in a
-session manager such as Paseo) stays open on the main checkout and uses this
-lifecycle for each task (#832): one worktree per task that changes files,
-removed after its PR merges. An executor or reviewer the session creates in
-Paseo is bound to the task worktree through that worktree's Paseo workspace,
-not the main checkout (rule 9 of `.mercury/packs/paseo/docs/mercury-dispatch.md`).
+Long-lived Paseo peers share the main checkout's workspace. Each task that changes files uses its own Git
+worktree. Agents enter it before running commands and make task changes only there. Each worktree is removed
+after its PR merges (see rule 9 in the Paseo dispatch guide).
 Read-only checks need no worktree, and an agent
 already in a task worktree runs its tests there instead of creating another.
 
@@ -84,12 +81,9 @@ worktrees are transient and must not be committed.
 
 ## Dispatch prompt
 
-When Main hands a task to a dev agent, the dispatch prompt names the absolute
-worktree path, and the dev agent runs `cd <worktreePath>` before every file
-operation. Dev never creates or removes worktrees. Agents created in Paseo follow
-`.mercury/packs/paseo/docs/mercury-dispatch.md`, whose executor template carries
-the worktree's Paseo workspace and working directory, the writable paths and the hand-back rule for checks that
-need staging.
+The task file names the absolute worktree path, writable paths and required checks. Enter that path before
+every command. Executors without the Git writer role hand back checks that need staging. User-created
+Paseo peers use the [starting-prompt template](../../packs/paseo/docs/peer-start-prompt.md).
 
 ## paseo.json
 
@@ -97,11 +91,8 @@ need staging.
 uses only its `metadataGeneration` instructions, which make Paseo draft branch
 names, commit messages and pull request text in the form
 [git-flow.md](git-flow.md) prescribes. `worktree.setup` and `worktree.teardown`
-are empty because Paseo does not create task worktrees. After creating a task
-worktree, the main agent creates a local Paseo workspace for that exact path and
-starts agents with that workspace; see rule 9 in
-`.mercury/packs/paseo/docs/mercury-dispatch.md`. Paseo's "New worktree" is not
-used. Paseo reads this file from the committed version of the base branch, so a
+are empty because the integrating agent creates task worktrees through Git. Peers share the main checkout's
+Paseo workspace for all tasks. See rule 9 in the [dispatch guide](../../packs/paseo/docs/mercury-dispatch.md). Paseo reads this file from the committed version of the base branch, so a
 change takes effect once it is in the base branch Paseo uses.
 
 ---
@@ -119,9 +110,9 @@ Worktree management follows these steps when Main dispatches a dev agent:
 
 ---
 
-## Dispatch Protocol (Main Agent)
+## Dispatch and cleanup
 
-Before dispatching a task, Main MUST:
+The lane registry names the integrating agent. The lead harness is the default. Before dispatch, the integrating agent prepares the task:
 
 1. **Create the branch and worktree:**
 
@@ -134,7 +125,9 @@ Before dispatching a task, Main MUST:
 2. **Instruct dev in dispatch prompt:**
    > Working directory: `<worktreePath>`. Use `cd <worktreePath>` before any file operation.
 
-3. **After PR merge**, clean up (details below):
+3. **After PR merge**, clean up (details below). If Windows reports `Permission denied` when removing the
+   directory, identify the process holding it by its working directory or command line. Wait within a deadline or
+   notify its owner. Do not kill another agent's process. Send task reports with `paseo send --no-wait`.
 
    ```bash
    bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master
@@ -143,11 +136,9 @@ Before dispatching a task, Main MUST:
 Task worktrees live only at `${REPO_ROOT}/.worktrees/${TASK_ID}`. Do not create
 any worktree outside the repository (for example a sibling directory such as
 `Mercury-<short>`): the reaper, the cleanup script and the `.gitignore` entry
-all assume the in-repo location. Long-lived lane worktrees also live inside the
-repository, at `${REPO_ROOT}/.worktrees/lanes/<short>`
-([`lane-naming.md`](../../packs/lanes/docs/guides/lane-naming.md)); the reaper and the cleanup script's
-auto-discovery skip `.worktrees/lanes/`, and a lane is closed only through the
-lane-close procedure.
+all assume the in-repo location. The reaper and branch cleanup's auto-discovery still skip existing
+`.worktrees/lanes/` directories. A lane closes on the user's declaration. The integrating agent handles any
+associated worktree explicitly, under the same cleanup rules.
 
 ---
 
@@ -299,7 +290,7 @@ The script classifies each worktree:
 Details:
 - Uses `gh pr list --state open` for active PR branches; `--prune` refuses to run if `gh` cannot list them.
 - A branch that is merely an ancestor of the base, with no commit of its own and no merged PR (for example a worktree created a moment ago), is never treated as merged, at any age.
-- The `.worktrees/lanes/` directory is skipped (`SKIP : lanes ...`): lane worktrees are long-lived and closed by the lane-close procedure.
+- The `.worktrees/lanes/` directory is skipped (`SKIP : lanes ...`): it can hold existing lane-level worktrees and is excluded from automatic cleanup.
 - Directories under `.worktrees/` that are not worktree roots (or whose `.git` link is broken) are skipped (`SKIP`).
 - Remote branches are not touched; GitHub's auto-delete-head-branch handles them.
 - Supports `WORKTREE_ROOT`, `WORKTREE_AGE_DAYS` and `WORKTREE_BASE_REF` env var overrides.
@@ -316,7 +307,7 @@ Tests: `bash tests/test_worktree_reaper.sh` (TAP output; exit code = number of f
 
 Each worktree produces an independent PR (`feature/{taskId}` into `master`).
 PRs are merged in dependency order when dependencies exist. When a PR conflicts
-with `master`, Main Agent runs `git-safe.ps1 sync` on the task branch, resolves
+with `master`, the integrating agent runs `git-safe.ps1 sync` on the task branch, resolves
 the conflicts, stages them with `git-safe.ps1 add` and concludes with
 `git-safe.ps1 commit` (`git-safe.ps1 abort-sync` abandons a merge whose
 conflicts cannot be resolved; see [`git-flow.md`](git-flow.md)). History is not
@@ -345,8 +336,7 @@ master --> feature/TASK-a1b2c3d4-add-auth       (independent)                -> 
 Decided (Issue #663):
 
 1. Every worktree lives inside the repository, never outside it (no sibling
-   directories such as `Mercury-<short>`): task worktrees at `.worktrees/{taskId}`,
-   lane worktrees at `.worktrees/lanes/<short>`.
+   directories such as `Mercury-<short>`). Task worktrees are at `.worktrees/{taskId}`.
 
 Open (deferred):
 

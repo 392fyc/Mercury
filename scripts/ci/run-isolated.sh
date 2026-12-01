@@ -68,7 +68,7 @@ unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 for name in $(compgen -e | grep -E '^GIT_CONFIG_(KEY|VALUE)_[0-9]+$'); do unset "$name"; done
 # Git finds a repository by walking up from the working directory. A temporary directory that is not a repository
 # must stay "not a repository", as on CI; on a developer machine the system temp dir can sit inside a repository
-# (observed: the user's home directory was one, so lane-spawn resolved its "main checkout" to the home directory).
+# (the user's home directory can itself be a checkout).
 # $ISO is the ceiling: git looks inside it, never above it.
 export GIT_CEILING_DIRECTORIES="$ISO"
 

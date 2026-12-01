@@ -107,7 +107,7 @@ Skills (1 at time of writing), opt-in:
 |-------|---------|
 | `html-plan-zh` | Interactive Chinese implementation plan as an HTML page |
 
-`web-research` and `handoff` are provided as user-level skills rather than from this repository.
+The core pack provides the `mercury-handoff` and `mercury-web-research` skill entries.
 
 Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`): `mercury-dev`, `mercury-reviewer`, `mercury-acceptance`, `mercury-design`, `mercury-research`. The game-design agents moved out of Mercury (Mercury #586): the Codex copies to Ship of Theseus `.codex/agents/` (392fyc/Ship_of_Theseus#41), and the Claude copies to the user-level `~/.claude/agents/`. The main session acts as the Mercury main agent; there is no separate `main` sub-agent.
 
@@ -117,14 +117,13 @@ Mercury registers no project-level hooks in settings for Claude Code or Codex; t
 
 ## Multi-lane development
 
-Mercury runs multiple **lanes** in parallel — independent work streams that don't step on each other. Each lane owns a git worktree, a branch namespace, and a handoff document, so concurrent sessions (e.g. an architecture lane and a bug-fix lane) stay isolated.
+A **lane** is a work route declared by the user. The project registry names its lead harness, peer lanes, and
+each agent's roles. Long-lived peers share the main checkout's Paseo workspace. Their changes belong to task
+worktrees, with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
 
-- **Branch prefix**: `lane/<short>/<N>-<slug>` (≤40 chars; a legacy `feature/lane-<lane>/...` form is still accepted)
-- **No lane-count cap**: open as many lanes as you need; the former Δ7 hard cap was removed in [#605](https://github.com/392fyc/Mercury/issues/605). A lane is driven by Claude Code or Codex (`--harness`) and works solo by default or pairs with another lane (see the cross-harness lane ADR ([`docs/04-research/mercury/issue-599-cross-harness-lane-isolation-2026-09.md`](docs/04-research/mercury/issue-599-cross-harness-lane-isolation-2026-09.md)))
-- **First-time setup**: run `.mercury/packs/lanes/scripts/lane-init.sh` once per project per machine to create that project's lane registry (`LANES.md`)
-- **One lane home per project**: registry and handoff docs are resolved from the project's main checkout, shared by all of its lanes and both harnesses; print them with `.mercury/packs/lanes/scripts/lane-paths.sh memory-dir` and `.mercury/packs/lanes/scripts/lane-paths.sh handoff-dir` ([#613](https://github.com/392fyc/Mercury/issues/613))
-- **Tooling**: `.mercury/packs/lanes/scripts/lane-*.sh` (init / spawn / claim / close / sweep) + `lane-assertion.sh` enforce the protocol mechanically; `lane-cap-check.sh` reports the active-lane count
-- **Lane guides**: [`lane-protocol.md`](.mercury/packs/lanes/docs/guides/lane-protocol.md) (rule index), [`lane-spawn.md`](.mercury/packs/lanes/docs/guides/lane-spawn.md), [`lane-claim.md`](.mercury/packs/lanes/docs/guides/lane-claim.md), [`lane-close.md`](.mercury/packs/lanes/docs/guides/lane-close.md), [`lane-sweep.md`](.mercury/packs/lanes/docs/guides/lane-sweep.md), [`lane-emergency-escalation.md`](.mercury/packs/lanes/docs/guides/lane-emergency-escalation.md)
+Use the [lane contract](packs/lanes/docs/mercury-lane-contract.md) and [registry template](packs/lanes/docs/mercury-lane-project-template.md)
+to set up the registry. Mercury prints its registry path with `.mercury/packs/lanes/scripts/lane-paths.sh lanes-file`.
+For Paseo peers, see the [dispatch guide](packs/paseo/docs/mercury-dispatch.md) and [starting prompt](packs/paseo/docs/peer-start-prompt.md).
 
 ## Multi-agent runtimes
 
@@ -165,7 +164,7 @@ When files from an external project are cherry-picked into Mercury, the upstream
 | Claude Code additions | [`.claude/rules/`](.claude/rules/) |
 | Git-flow conventions | [`docs/02-guides/git-flow.md`](docs/02-guides/git-flow.md) |
 | Issue-first workflow | [`docs/02-guides/issue-workflow.md`](docs/02-guides/issue-workflow.md) |
-| Lane naming + concurrency cap | [`.mercury/packs/lanes/docs/guides/lane-naming.md`](.mercury/packs/lanes/docs/guides/lane-naming.md) |
+| Lane contract and branch naming | [Lane contract](packs/lanes/docs/mercury-lane-contract.md) |
 | Architecture evaluation (PR #162) | [`docs/04-research/mercury/issue-158-architecture-evaluation.md`](docs/04-research/mercury/issue-158-architecture-evaluation.md) |
 
 ## Removed legacy components

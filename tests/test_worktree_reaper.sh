@@ -317,7 +317,7 @@ printf '%s\n' "$OUT" | grep -q 'CONFIRM.*TASK-abandoned' && ok "prune: CONFIRM l
 
 { [ -d "$REPO/.worktrees/TASK-newborn-old" ] && branch_exists feat/TASK-newborn-old; } \
   && ok "prune: aged branch without own commit kept (CONFIRM only)" || notok "prune: TASK-newborn-old deleted" "$OUT"
-printf '%s\n' "$OUT" | grep -q 'SKIP : lanes (lane-level worktrees are closed by the lane-close procedure)' \
+printf '%s\n' "$OUT" | grep -q 'SKIP : lanes (existing lane-level worktrees are managed explicitly)' \
   && ok "prune: lanes directory is skipped with a SKIP line" || notok "prune: no SKIP line for lanes" "$OUT"
 { [ -d "$REPO/.worktrees/lanes/side" ] && branch_exists lane/side/init; } \
   && ok "prune: lane-level worktree and branch untouched" || notok "prune: lane worktree touched" "$OUT"

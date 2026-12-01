@@ -67,79 +67,12 @@ mkdir -p "$TMP/plain"
 "$CLI" handoff-file --lane 'a b' --repo-root "$A" >/dev/null 2>&1; eq "bad lane name -> exit 2" "$?" "2"
 
 echo
-echo "[lane scripts use the project lane home]"
-mkdir -p "$MA"
-(cd "$AW" && bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-init.sh" >/dev/null 2>&1)
-[ -f "$MA/LANES.md" ] && pass "lane-init (run in a lane worktree) writes the project's LANES.md" || fail "lane-init wrote elsewhere"
-OUT=$(bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-spawn.sh" talent 7 --short talent --slug x --no-claim --no-branch --yes --repo-root "$AW" 2>&1); RC=$?
-eq "lane-spawn exit 0 with default paths" "$RC" "0"
-[ -f "$KB/handoff/session-handoff-talent.md" ] && pass "lane-spawn writes the handoff template to the unified handoff dir" \
-  || fail "handoff not in unified dir: $OUT"
-[ ! -e "$MA/session-handoff-talent.md" ] && pass "no handoff written to the memory dir" || fail "handoff also in memory dir"
-case "$(cat "$MA/LANES.md")" in *'### `talent`'*) pass "lane-spawn appended to the project's LANES.md" ;; *) fail "LANES.md not updated" ;; esac
-[ ! -e "$MB/LANES.md" ] && pass "other project's registry untouched" || fail "project B registry touched"
-OUT=$(bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-sweep.sh" --repo-root "$AW" --no-issue-check --format json 2>&1)
-case "$OUT" in
-  *'"lane":"talent","branch_age_days":'*'"handoff_age_days":"0"'*) pass "lane-sweep reads the unified handoff (age 0)" ;;
-  *) fail "lane-sweep handoff age: $OUT" ;;
-esac
-touch "$KB/handoff/session-handoff.md"
-OUT=$(bash "$REPO_ROOT/.mercury/packs/lanes/scripts/check-main-idle.sh" --repo-root "$AW" --no-issue-check --format json 2>&1)
-case "$OUT" in
-  *'"handoff_age_hours":"0"'*) pass "check-main-idle reads the unified main handoff" ;;
-  *) fail "check-main-idle handoff age: $OUT" ;;
-esac
-rm -f "$KB/handoff/session-handoff.md"; touch "$MA/session-handoff.md"
-OUT=$(bash "$REPO_ROOT/.mercury/packs/lanes/scripts/check-main-idle.sh" --repo-root "$AW" --no-issue-check --format json 2>&1)
-case "$OUT" in
-  *'"handoff_age_hours":"0"'*) pass "legacy memory-dir handoff still read as fallback" ;;
-  *) fail "legacy fallback: $OUT" ;;
-esac
-
-touch "$KB/handoff/session-handoff.md"; FIX="$TMP/fixture-mem"; mkdir -p "$FIX"; cp "$MA/LANES.md" "$FIX/LANES.md"
-OUT=$(bash "$REPO_ROOT/.mercury/packs/lanes/scripts/check-main-idle.sh" --repo-root "$AW" --memory-dir "$FIX" --no-issue-check --format json 2>&1)
-case "$OUT" in
-  *'"handoff_age_hours":"0"'*) fail "explicit --memory-dir still mixed in the project's handoff: $OUT" ;;
-  *) pass "explicit --memory-dir does not read the project's handoff dir" ;;
-esac
-touch "$MA/session-handoff-legacy.md"
-bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-spawn.sh" legacy 8 --short legacy --slug x --no-claim --no-branch --yes --repo-root "$AW" >/dev/null 2>&1
-eq "lane-spawn refuses a lane whose legacy memory-dir handoff exists" "$?" "1"
-
-ln -s "$TMP/outside-target.md" "$KB/handoff/session-handoff-dangle.md"
-bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-spawn.sh" dangle 9 --short dangle --slug x --no-claim --no-branch --yes --repo-root "$AW" >/dev/null 2>&1
-eq "lane-spawn refuses a dangling symlink at the handoff path" "$?" "1"
-[ ! -e "$TMP/outside-target.md" ] && pass "nothing written through the dangling symlink" || fail "wrote through symlink"
-
-git -C "$A" update-ref refs/remotes/origin/master HEAD  # lets step 2 create a branch (#703: base = resolved integration branch)
-export MERCURY_BASE_BRANCH=master
-RO="$TMP/ro-parent"; mkdir -p "$RO"; chmod 555 "$RO"
-if [ ! -w "$RO" ]; then  # root ignores permissions; skip there
-  OUT=$(bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-spawn.sh" rotest 10 --short rotest --slug x --no-claim --yes \
-        --handoff-dir "$RO/handoff" --repo-root "$AW" 2>&1); RC=$?
-  eq "unwritable handoff dir -> spawn fails" "$RC" "1"
-  git -C "$AW" rev-parse --verify --quiet refs/heads/feature/10-x-rotest-claude >/dev/null \
-    && fail "branch created before the handoff dir check" || pass "no branch created when the handoff dir is unusable"
-else
-  HD_FILE="$TMP/hd-file"; : > "$HD_FILE"
-  OUT=$(bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-spawn.sh" rotest 10 --short rotest --slug x --no-claim --yes \
-        --handoff-dir "$HD_FILE" --repo-root "$AW" 2>&1); RC=$?
-  eq "handoff dir path is a file -> spawn fails" "$RC" "1"
-  git -C "$AW" rev-parse --verify --quiet refs/heads/feature/10-x-rotest-claude >/dev/null \
-    && fail "branch created before the handoff dir check" || pass "no branch created when the handoff dir is unusable"
-fi
-chmod 755 "$RO"
-unset MERCURY_BASE_BRANCH
-
-echo
-echo "[lane-init --main-worktree picks that project's lane home]"
-MC="$CLAUDE_CONFIG_DIR/projects/$(enc "$TMP/work/Proj-C")/memory"
-(cd "$TMP/plain" && bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-init.sh" --main-worktree "$TMP/work/Proj-C" >/dev/null 2>&1)
-eq "outside a checkout with --main-worktree -> exit 0" "$?" "0"
-[ -f "$MC/LANES.md" ] && pass "writes the lane home of --main-worktree" || fail "no LANES.md at $MC"
-rm -rf "$MC"
-(cd "$A" && bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-init.sh" --main-worktree "$TMP/work/Proj-C" >/dev/null 2>&1)
-[ -f "$MC/LANES.md" ] && pass "run in project A with --main-worktree C writes C's lane home, not A's" || fail "lane-init used cwd project"
+echo "[registry fixture and path encoding]"
+write_registry() {
+  mkdir -p "$1"
+  printf '## Active Lanes\n\n### `main`\n\n- **Worktree path**: `%s`\n' "$2" > "$1/LANES.md"
+}
+write_registry "$MA" "$("$CLI" main-worktree --repo-root "$A")"
 eq "non-ASCII path encodes bytewise regardless of locale" \
    "$(LC_ALL=C.UTF-8 bash -c ". '$REPO_ROOT/.mercury/packs/lanes/scripts/lib/lane-paths.sh'; lane_encode_project_dir \"/\$(printf '\\351')x\"")" "--x"
 
@@ -149,17 +82,9 @@ AD="$TMP/work/Proj.A"; mkproj "$AD"
 MAD=$("$CLI" memory-dir --repo-root "$AD")
 [ "$MAD" != "$MA" ] && pass "Proj.A does not reuse Proj-A's registry" || fail "Proj.A collides with Proj-A ($MAD)"
 case "$MAD" in "$CLAUDE_CONFIG_DIR/projects/$(enc "$AD")-lh"*/memory) pass "collision falls back to a hashed sibling dir" ;; *) fail "unexpected dir $MAD" ;; esac
-(cd "$AD" && bash "$REPO_ROOT/.mercury/packs/lanes/scripts/lane-init.sh" >/dev/null 2>&1)
-[ -f "$MAD/LANES.md" ] && pass "lane-init in Proj.A writes its own registry" || fail "lane-init did not write $MAD/LANES.md"
+write_registry "$MAD" "$("$CLI" main-worktree --repo-root "$AD")"
 eq "Proj-A still resolves the plain dir" "$("$CLI" memory-dir --repo-root "$A")" "$MA"
 eq "Proj.A resolves the same hashed dir again" "$("$CLI" memory-dir --repo-root "$AD")" "$MAD"
-# The lane-handoff skill's inline Step 5 fallback (projects without these scripts)
-# must resolve the same registry as the resolver, collisions included.
-awk '/^# Cross-repo lanes \(host repo/{f=1} f{print} /^fi$/ && f{exit}' \
-  "$REPO_ROOT/.mercury/packs/lanes/skills/lane-handoff/SKILL.md" > "$TMP/step5.sh"
-printf 'printf %%s "$LANES_FILE"\n' >> "$TMP/step5.sh"
-eq "skill Step 5 fallback = resolver (collision case)" "$(cd "$AD" && bash "$TMP/step5.sh")" "$MAD/LANES.md"
-eq "skill Step 5 fallback = resolver (plain case)" "$(cd "$AW" && bash "$TMP/step5.sh")" "$MA/LANES.md"
 LEG="$TMP/legacy-cfg"; mkdir -p "$LEG/projects/-x-Proj/memory"
 printf '## Active Lanes\n\n### `main`\n\n- **Worktree path**: `\\x\\Proj\\`\n' > "$LEG/projects/-x-Proj/memory/LANES.md"
 eq "same checkout written with backslashes is not a collision" \
@@ -262,7 +187,7 @@ else
 fi
 eq "integration branch: env var beats everything" "$(MERCURY_BASE_BRANCH=fromenv lane_integration_branch "$IB")" fromenv
 
-# lane_branch_last_ts / check-main-idle over a throwaway repo
+# lane_branch_last_ts over a throwaway repo
 BR="$TMP/branches"; mkproj "$BR"
 commit_on() {  # commit_on <branch> <iso date>
   git -C "$BR" checkout -q -b "$1" develop 2>/dev/null || git -C "$BR" checkout -q "$1"
@@ -286,15 +211,6 @@ commit_on "tmp-remote-src" "2025-01-01T00:00:00Z"
 git -C "$BR" update-ref refs/remotes/origin/feature/9-remote-guard-claude "$(git -C "$BR" rev-parse tmp-remote-src)"
 git -C "$BR" branch -q -D tmp-remote-src
 eq "last_ts: remote-tracking branch counted for its lane" "$(lane_branch_last_ts "$BR" guard "$REGF")" "$(ts 2025-01-01T00:00:00Z)"
-
-CMI="$REPO_ROOT/.mercury/packs/lanes/scripts/check-main-idle.sh"
-MEMI="$TMP/memidle"; mkdir -p "$MEMI"; cp "$REGF" "$MEMI/LANES.md"
-OUT=$(bash "$CMI" --repo-root "$BR" --memory-dir "$MEMI" --no-issue-check --format json 2>&1)
-case "$OUT" in
-  *'"branch_age_hours":"inf"'*) fail "check-main-idle: new-format main branch not seen: $OUT" ;;
-  *'"branch_age_hours":"'*) pass "check-main-idle sees main's new-format branches (feature/5-unowned-claude)" ;;
-  *) fail "check-main-idle output: $OUT" ;;
-esac
 
 echo
 printf '%d pass / %d fail\n' "$PASS" "$FAIL"

@@ -21,19 +21,16 @@ sources/<project>/              external projects exactly as upstream (git submo
 tools/mercury.py                the installer (`check`, `apply`, `install`) and the `source` commands
 ```
 
-Packs: `core` (required: web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
-(mercury-subagent-driven-development), `lanes` (lane-handoff skill, the lane scripts, the lane guides, the lane contract and the lane-bus prototype with its
-Claude Code plugin, `docs/guides/lane-bus.md`),
+Packs: `core` (required: handoff, web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
+(mercury-subagent-driven-development), `lanes` (lane contract, registry template, path resolver, and receiver-rule check),
 `deploy` (the two workflows that deliver released Mercury commits to a downstream project; see "The deploy pack"),
 `git-safe` (the controlled Git entry `scripts/git-safe.ps1` with its guard `scripts/guard.ps1`; see "The git-safe pack"),
 `kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack"),
 `paseo` (the Paseo dispatch rules and the Paseo control-plane command rules; see "The paseo pack").
 
-Pack-relative paths are the paths inside the installed pack: `packs/lanes/scripts/lane-claim.sh`
-is installed as `.mercury/packs/lanes/scripts/lane-claim.sh`, and
-`packs/lanes/docs/guides/lane-claim.md` as `.mercury/packs/lanes/docs/guides/lane-claim.md`. Files in a
-pack refer to each other with paths relative to the pack (for example `scripts/lib/lane-paths.sh` is
-found through `$(dirname "$0")`) and to project files with paths relative to the project root.
+Pack-relative paths are the paths inside the installed pack. For example, `packs/lanes/scripts/lane-paths.sh` installs as
+`.mercury/packs/lanes/scripts/lane-paths.sh`. Files refer to each other with paths relative to the pack.
+The lane resolver finds `scripts/lib/lane-paths.sh` through its own directory.
 
 ## mercury.json
 
@@ -441,7 +438,7 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   committed or pushed to. Inherited `GIT_DIR`, `GIT_WORK_TREE`,
   `GIT_COMMON_DIR` or `GIT_INDEX_FILE` make the scripts refuse to run.
 - **PR procedure.** `docs/pr-procedure.md` is the pull request procedure every project with this pack follows, and the
-  managed section points to it (#773): the main agent carries its own pull request through independent review, CI,
+  managed section points to it (#773): the integrating agent carries its own pull request through independent review, CI,
   Argus review and the merge; this procedure requests another Argus review only when a later commit changes a file
   that is not review-exempt as the procedure's step 1 defines it, or a merge commit (a sync) follows the
   Argus-reviewed head. The procedure does not disable a separately configured automatic trigger.
@@ -492,13 +489,13 @@ and cleanup of an existing KB are the project's own work.
 Optional (Issues #831, #833). It adapts a project to Paseo, the orchestration layer that runs the hosts' agents side by
 side (`docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md`). It is not part of `core`, so a project
 that does not work through Paseo receives none of it (principle P3); a project selects `paseo` in
-`.mercury/config.json` when it moves to Paseo. It depends on a controlled Git entry for the main agent's Git writes:
+`.mercury/config.json` when it moves to Paseo. It depends on a controlled Git entry for the integrating agent's Git writes:
 select `git-safe` with it, or name the project's equivalent. It does not isolate the Paseo daemon from agents; see the
 dispatch rules.
 
-- `docs/mercury-dispatch.md`: how the main agent creates and messages executor and reviewer agents in Paseo while
-  the Git, review and cost rules still hold (models named, executors make no Git writes, review fingerprints,
-  workspace binding, testing, keeping role agents).
+- [Dispatch guide](paseo/docs/mercury-dispatch.md): registry roles, task worktrees, peer messages, independent
+  review fingerprints, and short-lived agent cleanup.
+- [Peer starting-prompt template](paseo/docs/peer-start-prompt.md): the user fills it in when creating a long-lived peer.
 - `rules/mercury-paseo.rules`, installed to `.codex/rules/`: Codex prefix rules that refuse the Paseo control-plane
   commands (permit, agent mode, daemon and its root aliases, onboard); the file lists what they do not cover.
   This pack does not install an equivalent Claude Code rules file; Mercury's own project configuration adds the
@@ -578,7 +575,7 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   that contains parentheses, a variable or non-ASCII characters cannot be passed to it. Write the call as
   `<script> -Action <Name> -Param plain-value`.
 - `params.integration_branch`: the branch task branches start from and merge into. The `deploy` pack renders it into
-  its workflows (see below), and the `lanes` scripts use it as the base for new lane branches, after the
+  its workflows (see below), and the lane path resolver's branch helper consults it after the
   `MERCURY_BASE_BRANCH` environment variable and before origin's default branch (Issue #703).
 - `params.required_checks`, `params.update_schedule`: used by the `deploy` pack only (see below).
 - `params.review_exempt_paths` (optional, git-safe): a list of at most 20 distinct directory prefixes such as
@@ -590,7 +587,7 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   the default, a receipt must name the current head, as before.
 - `params.skip_skills` (optional): a list of pack skill names whose entry files (`.claude/skills/mercury-<skill>/`,
   `.agents/skills/mercury-<skill>/`) are not installed, for a project whose own skill does the same job, for example
-  `["lane-handoff"]` where the project keeps its own handoff skill. The skill's source still installs under
+  `["handoff"]` where the project keeps its own handoff skill. The skill's source still installs under
   `.mercury/packs/`; an unknown name is an error, and removing it from the list installs the entries again. If a later
   Mercury release renames or removes a skipped skill, every check, apply and update pull request stops on that error
   until the project removes the name.

@@ -18,7 +18,7 @@
 #   SUBMODULE  merged and clean, but a checked-out submodule is not at its recorded commit or has
 #              uncommitted/ignored content (or cannot be verified) — never removed; reason listed
 #   SKIP       directories that are not worktree roots (or whose .git link is broken), and the
-#              lanes/ directory (long-lived lane worktrees, closed by the lane-close procedure)
+#              lanes/ directory (existing lane-level worktrees, managed explicitly)
 #   Protected: main, master, develop and origin's default branch are never touched (KEEP).
 #   CONFIRM    NOT merged, no open PR, older than the threshold: listed with branch, tip commit and
 #              unmerged commit count for the user to decide. NEVER deleted, in any mode.
@@ -301,7 +301,7 @@ for wt in "${WT_ROOT}"/*/; do
   [ -d "$wt" ] || continue
   # Lane-level worktrees (.worktrees/lanes/<short>) are long-lived; never touched here.
   if [ "$(basename "$wt")" = "lanes" ]; then
-    printf 'SKIP : lanes (lane-level worktrees are closed by the lane-close procedure)\n'
+    printf 'SKIP : lanes (existing lane-level worktrees are managed explicitly)\n'
     continue
   fi
   # Skip symlinks — never follow links out of WT_ROOT

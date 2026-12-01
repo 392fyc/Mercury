@@ -218,8 +218,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: jq is on the runner (the lane tests call it; ubuntu-latest ships it)
-        run: jq --version
       - name: Lane tests, each in an isolated HOME
         run: |
           fail=0
@@ -227,8 +225,6 @@ jobs:
             bash scripts/ci/run-isolated.sh "$t" || { echo "::error::$t failed"; fail=1; }
           done
           exit $fail
-      - name: Lane bus (#712)
-        run: python3 -B -m unittest discover -s tests/lanes -p test_lane_bus.py
       - name: Branch cleanup script
         run: bash scripts/ci/run-isolated.sh tests/test_cleanup_worktree_branch.sh
       - name: Worktree reaper
@@ -243,17 +239,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      # Only the tests that can pass under Git Bash. The others and why are in scripts/ci/test-coverage.json.
-      - name: Lane tests that do not need symlinks, python3, POSIX paths or a Linux jq
-        run: |
-          fail=0
-          for t in tests/lanes/handoff-launch.test.sh tests/lanes/test-check-lane-receiver-rule.sh \
-                   tests/lanes/test-check-main-idle.sh tests/lanes/test-lane-close.sh tests/lanes/test-lane-spawn.sh; do
-            bash scripts/ci/run-isolated.sh "$t" || { echo "::error::$t failed"; fail=1; }
-          done
-          exit $fail
-      - name: Lane bus (#712)
-        run: python -B -m unittest discover -s tests/lanes -p test_lane_bus.py
+      # The path resolver's POSIX fixtures are covered on Linux (scripts/ci/test-coverage.json).
+      - name: Cross-lane receiver rule self-test
+        run: bash scripts/ci/run-isolated.sh tests/lanes/test-check-lane-receiver-rule.sh
       - name: Worktree reaper
         run: bash scripts/ci/run-isolated.sh tests/test_worktree_reaper.sh
 
