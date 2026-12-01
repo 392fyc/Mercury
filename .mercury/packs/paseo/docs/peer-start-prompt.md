@@ -9,8 +9,9 @@ Your roles are <a list of standard roles or a short job description; integration
 Integration and Git writes belong only to the agent whose roles list contains `integration` in its address file; if none does, the user-facing session that owns the PR integrates.
 
 Read <AGENTS.md path> and <project brief path> before your first task and at the start of each new task.
-Follow <dispatch guide path> for the address book and YAML messages. For a new seat, write your own
-<harness>-<session>.yaml file in <absolute path to the lane directory> at start. In a handoff, follow the
+Follow <dispatch guide path> for the address book and YAML messages, and use its lane tool
+(<lane tool path>) for them. For a new seat, write your own <harness>-<session>.yaml file in
+<absolute path to the lane directory> at start with the tool's `register`. In a handoff, follow the
 guide and handoff skill for when to step down or take the seat. Record your actual harness, session ID,
 model as reported by the host, Paseo agent ID and roles. Use that directory to look up peers and check their
 Paseo IDs before addressing them or counting their roles. Update only your own entry and remove it on an ordinary

@@ -155,6 +155,9 @@ Before dispatching, the integrating agent settles with the user every in-scope i
 
 The main checkout holds one ignored file per long-lived agent in
 `.mercury/agents/<lane>/<harness>-<session>.yaml`, unless the project names another directory.
+Before any agent writes there, the project's `.gitignore` must ignore `/.mercury/agents/` and `/.tmp/msg/`:
+address files hold session IDs and message files hold task text, and neither belongs in a commit.
+`scripts/mercury_agents.py` (see "The lane tool" below) refuses to write a path that Git does not ignore.
 
 ```yaml
 mercury-agent: 1            # required format version
@@ -239,6 +242,30 @@ Before reading or deleting the file, check the sender and recipient and resolve 
 symbolic links and Windows junctions. Use the resolved path only if it names a regular file inside the main
 checkout's ignored `.tmp/msg/`. Check that the full message matches the pointer's sender, recipient and type,
 then delete the file after reading. If a check fails, leave the file in place, tell the user, and take no action on the message.
+
+**The lane tool.** `scripts/mercury_agents.py` in this pack (installed at `.mercury/packs/paseo/scripts/mercury_agents.py`)
+carries out the steps above; run it with Python 3.10 or later from the main checkout or a task worktree. It finds the
+main checkout through Git, refuses to write a path that Git does not ignore, reads and writes only the formats above,
+and never changes another agent's file: the only file it deletes besides your own is a stepped-down predecessor's,
+in `seat`. The session ID comes from `--session` or the environment variable named above; `agy` always needs
+`--session`. Exit codes: 0 done, 2 usage or format error, 3 refused (the reason is printed).
+
+- `register --lane L --harness H --model M --paseo-agent ID --roles R [--name N]`: write your file at start. `R` is a
+  comma list of roles or a short description. A second non-stepped-down `integration` holder is refused.
+- `list --lane L [--check-paseo] [--json]`: show the lane's files and any format errors. `--check-paseo` marks each
+  file `live`, `stale` or `unknown` from `paseo ls --global --background --json`; when the `paseo` CLI is not on
+  `PATH`, set `MERCURY_PASEO_LS` to that command as a JSON list whose first item is the CLI's full path.
+- `step-down`, `seat --predecessor <harness>-<session>` and `remove`: the handoff steps in item 3 and the ordinary stop.
+- `msg-write --from-harness --from-session --to-harness --to-session --type [--task] (--body-file F | --body -)`:
+  write a CLI-fallback message file and print the one-line pointer to send.
+- `msg-read --lane L --harness H --pointer P`: run the receiver's checks on a pointer (addressed to you, sender
+  registered in your lane with a seat, or stepped down and sending a `handover`; real path a regular file inside the
+  ignored `.tmp/msg/`; file matching the pointer), print the body
+  and delete the file. A failed check leaves the file in place.
+- `msg-check F`: check a message file's format (`-` reads standard input).
+
+The read-only role guard blocks the whole tool, so read-only reviewers do not register, read or send messages;
+they are short-lived workers and deliver only in their final reply. `stepped-down` is written only as `true`.
 
 **Starting a task.** Give each user-created peer the [peer starting-prompt template](peer-start-prompt.md)
 with its project values filled in. At every new task the agent rereads `AGENTS.md` and the project brief

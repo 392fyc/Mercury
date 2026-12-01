@@ -480,7 +480,7 @@ class GuardActionsParam(Base):
             {"guard_write_actions": {"x.ps1": ["A"], "X.ps1": ["B"]}},
             {"guard_write_scripts": ["Deploy.ps1"], "guard_write_actions": {"deploy.ps1": ["A"]}},
             {"guard_write_scripts": ["x.sh\n"]},
-            {"guard_write_actions": {"git-safe.ps1": ["Status"]}}, {"guard_write_actions": {"Lane-Close.SH": ["A"]}},
+            {"guard_write_actions": {"git-safe.ps1": ["Status"]}}, {"guard_write_actions": {"MERCURY_AGENTS.PY": ["A"]}},
         ]
         for params in bad:
             with self.subTest(params=params):
@@ -488,7 +488,7 @@ class GuardActionsParam(Base):
                 code, out = self.apply()
                 self.assertEqual(code, 2, out)
                 self.assertIn("params.guard_write_", out)
-        for params in ({"guard_write_actions": {"git-safe.ps1": ["Status"]}}, {"guard_write_actions": {"Lane-Close.sh": ["A"]}}):
+        for params in ({"guard_write_actions": {"git-safe.ps1": ["Status"]}}, {"guard_write_actions": {"Mercury_Agents.py": ["A"]}}):
             with self.subTest(built_in=params):
                 self.set_params(params)
                 code, out = self.apply()

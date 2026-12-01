@@ -391,9 +391,8 @@ ACTION_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*\Z")
 GUARD_MAX = 20
 # WRITE_SCRIPTS of packs/core/hooks/readonly_guard.py (a test keeps the two equal): the guard blocks these outright, so
 # naming one in guard_write_actions would promise a per-action rule that never applies.
-GUARD_BUILTIN_SCRIPTS = frozenset({"git-safe.ps1", "sync-downstream-pr.py", "lane-spawn.sh", "lane-close.sh",
-                                   "lane-claim.sh", "lane-init.sh", "image_api.py", "image_check.py", "lane-bus.sh",
-                                   "lane-bus.py"})
+GUARD_BUILTIN_SCRIPTS = frozenset({"git-safe.ps1", "sync-downstream-pr.py", "image_api.py", "image_check.py",
+                                   "mercury_agents.py"})
 
 
 def link_text(value, what):

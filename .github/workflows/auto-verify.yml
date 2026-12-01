@@ -63,11 +63,12 @@ jobs:
         run: |
           python -B packs/plan/build/generate.py --check
           python -B packs/subagent-dev/build/generate.py --check
-      - name: Installed packs are in sync and the installer behaves (#674, #680, #686)
+      - name: Installed packs are in sync and the installer behaves (#674, #680, #686, #833)
         run: |
           python -B tools/mercury.py check --target .
           python -B -m unittest discover -s tests/tools -p 'test_*.py' -v
           python -B -m unittest discover -s tests/core -p 'test_*.py'
+          python -B -m unittest discover -s tests/paseo -p 'test_*.py'
       - name: Knowledge-base checker and Mercury's docs/ (#736)
         run: |
           python -B -m unittest discover -s tests/kb -p 'test_*.py'
@@ -163,10 +164,11 @@ jobs:
         run: |
           python -B packs/plan/build/generate.py --check
           python -B packs/subagent-dev/build/generate.py --check
-      - name: Installed packs are in sync, and the core pack's scripts (#674, #686)
+      - name: Installed packs are in sync, and the core and paseo packs' scripts (#674, #686, #833)
         run: |
           python -B tools/mercury.py check --target .
           python -B -m unittest discover -s tests/core -p 'test_*.py'
+          python -B -m unittest discover -s tests/paseo -p 'test_*.py'
       - name: Knowledge-base checker and Mercury's docs/ (#736)
         run: |
           python -B -m unittest discover -s tests/kb -p 'test_*.py'

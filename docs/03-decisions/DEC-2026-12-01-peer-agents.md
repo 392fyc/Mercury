@@ -25,7 +25,7 @@ The Paseo pack defines a small address book. Each long-lived agent keeps one YAM
 session ID, host-reported model, Paseo agent ID, roles and start date. The harness is `claude`, `codex` or `agy`.
 The default is the main checkout's ignored `.mercury/agents/` directory. An agent writes its own file at start and
 removes it on an ordinary stop. Use only files whose agent Paseo still lists as not closed for addressing and counting roles; ask the user when the list cannot be read.
-Until the lane tools follow the downstream rollout, agents skip stale address files and tell the user, who removes them.
+Agents skip stale address files and tell the user, who removes them. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files; it never deletes another agent's file except a stepped-down predecessor's when the successor takes the seat.
 Short-lived workers deliver only in their final replies to their creators.
 
 In a handoff, the outgoing agent stops writing, deals with running operations, marks its file `stepped-down: true`,

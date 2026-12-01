@@ -12,7 +12,6 @@ Copy the template to `.mercury/gate.json`, commit it, and adjust it to the repos
 |---|---|
 | `required_reading` | Files, relative to the project root, that must be read in full before any file of the project is modified, and before a design is delivered. The record is forgotten at every compaction and at `/clear`, so they are read again then. |
 | `scoped_reading` | A list of groups `{"paths": [...], "read": [...]}`. Before a file whose path matches one of a group's `paths` patterns is modified, that group's `read` files must have been read as well. A file can match several groups; all of them apply. |
-| `design_lanes` | Lane names. A session whose prompt starts with `[LANE=<name>]` for one of them has the design check on for the whole session. |
 | `exempt` | Extra glob patterns, relative to the project root, for files that may be modified without the reading. `.tmp/*`, `.handoff/*` and `.mercury/memory/*` are always exempt. |
 
 Patterns in `paths` and `exempt` are matched against the path relative to the project root, and `*` also matches
@@ -31,7 +30,6 @@ the design documents.
     {"paths": ["src/battle/*"], "read": ["docs/rules/battle.md"]},
     {"paths": ["docs/design/*"], "read": ["docs/rules/design-rules.md"]}
   ],
-  "design_lanes": [],
   "exempt": ["assets/*"]
 }
 ```
