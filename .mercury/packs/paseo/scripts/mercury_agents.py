@@ -222,8 +222,11 @@ def _check_party(name, p):
 
 
 def validate_message(d, pointer=False):
-    _check_keys(d, ("mercury-message", "from", "to", "type") + (("file",) if pointer else ()),
-                ("task", "file", "body"), "message")
+    """A full message carries `body` and never `file`; a CLI pointer carries `file` and never `body`."""
+    if pointer:
+        _check_keys(d, ("mercury-message", "from", "to", "type", "file"), ("task",), "pointer")
+    else:
+        _check_keys(d, ("mercury-message", "from", "to", "type", "body"), ("task",), "message")
     _check_version(d, "mercury-message")
     _check_party("from", d["from"])
     _check_party("to", d["to"])
@@ -235,9 +238,20 @@ def validate_message(d, pointer=False):
             _check_str(k, d[k])
     if "body" in d and not isinstance(d["body"], str):
         raise Invalid("body: must be a literal block")
-    if "file" not in d and not d.get("body", "").strip():
-        raise Invalid("message: missing required key 'body' (required unless file is set)")
+    if not pointer and not d["body"].strip():
+        raise Invalid("message: body is empty")
     return d
+
+
+def read_stdin():
+    """Standard input as UTF-8 whatever the console code page is (a Windows pipe defaults to the ANSI code page)."""
+    raw = getattr(sys.stdin, "buffer", None)
+    if raw is None:  # a text stream with no bytes underneath (tests)
+        return sys.stdin.read()
+    try:
+        return raw.read().decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise Invalid(f"standard input is not UTF-8: {e.reason}")
 
 
 def dump_address(d):
@@ -523,7 +537,7 @@ def cmd_msg_write(a):
     root = main_root(a.root)
     if hasattr(sys.stdout, "reconfigure"):  # print the pointer even for a non-ASCII path, after the file exists
         sys.stdout.reconfigure(encoding="utf-8")
-    body = sys.stdin.read() if a.body == "-" else read_text(a.body_file)
+    body = read_stdin() if a.body == "-" else read_text(a.body_file)
     m = {"mercury-message": "1", "from": {"harness": a.from_harness, "session": a.from_session},
          "to": {"harness": a.to_harness, "session": a.to_session}, "type": a.type, "body": body}
     if a.task:
@@ -580,7 +594,7 @@ def cmd_msg_read(a):
 
 
 def cmd_msg_check(a):
-    text = sys.stdin.read() if a.file == "-" else read_text(a.file)
+    text = read_stdin() if a.file == "-" else read_text(a.file)
     validate_message(parse_yaml(text))
     print("OK")
 

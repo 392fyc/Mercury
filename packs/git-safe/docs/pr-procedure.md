@@ -6,8 +6,8 @@ remove these.
 
 ## Who does what
 
-- **The integrating agent** is the agent assigned integration and Git writes in its starting prompt. If no agent
-  holds that role, the user-facing session that owns the PR integrates.
+- **The integrating agent** is the agent assigned integration and Git writes in its starting prompt, for the pull
+  requests it opened or was handed; any other pull request is integrated by the user-facing session that owns it.
   The integrating agent carries its pull request through review, repairs, Argus, and merge and reports the result.
   It finishes or closes its open pull requests before handing over the role. If the user explicitly hands an open
   pull request to the successor, the successor confirms its current head, obtains a fresh independent review

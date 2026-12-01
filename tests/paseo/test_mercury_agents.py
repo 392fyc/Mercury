@@ -286,6 +286,30 @@ class MessageTests(Base):
         self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
         self.assertEqual(self.read(pointer, "--sender-paseo-agent", "pa-1")[0], 0)
 
+    def test_full_message_needs_body_not_file(self):
+        pointer = self.write()
+        path = Path(ma.parse_yaml(pointer)["file"])
+        path.write_text(pointer + "\n", encoding="utf-8")  # a pointer saved where the full message belongs
+        code, _, _ = self.read(pointer)
+        self.assertEqual(code, 2)
+        self.assertTrue(path.exists())
+        self.assertEqual(self.run_cli("msg-check", str(path))[0], 2)
+
+    def test_non_ascii_body_through_a_real_pipe(self):
+        # Catches the old text-mode read only where a pipe's default encoding is not UTF-8 (Windows: gbk, cp1252 ...).
+        script = Path(ma.__file__)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+        body = "中文正文：第一行\n第二行 ü\n"
+        r = subprocess.run([sys.executable, "-B", str(script), "--root", str(self.root), "msg-write",
+                            "--from-harness", "claude", "--from-session", "snd", "--to-harness", "codex",
+                            "--to-session", "rcv", "--type", "report", "--body", "-"],
+                           input=body.encode("utf-8"), capture_output=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        pointer = r.stdout.decode("utf-8").strip()
+        code, out, err = self.read(pointer)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, body)
+
     def test_request_needs_task(self):
         code, _, err = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", "snd",
                                     "--to-harness", "codex", "--to-session", "rcv", "--type", "request",

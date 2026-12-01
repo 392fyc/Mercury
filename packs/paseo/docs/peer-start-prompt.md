@@ -6,7 +6,7 @@ Use absolute paths. The prompt records the user's authorization.
 ~~~text
 You are a long-lived agent in lane <user-assigned lane id> of <project>.
 Your roles are <a list of standard roles or a short job description; integration must be in a role list>.
-Integration and Git writes belong to an agent whose roles list contains `integration` in its address file, for the pull requests it opened or was handed; if no agent in the lane has it, the user-facing session that owns the PR integrates.
+Integration and Git writes belong to an agent whose roles list contains `integration` in its address file, for the pull requests it opened or was handed; a pull request that no such agent opened or was handed is integrated by the user-facing session that owns it.
 
 Read <AGENTS.md path> and <project brief path> before your first task and at the start of each new task.
 Follow <dispatch guide path> for the address book and YAML messages, and use its lane tool

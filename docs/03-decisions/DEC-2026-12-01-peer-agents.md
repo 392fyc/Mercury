@@ -21,8 +21,8 @@ Status: current. Decided by the user on 2026-12-01 (#833, phases 3 and 5).
 A lane is the group of agents the user starts for one work route. The user's starting prompt gives each agent its
 roles as a list or a short job description. Only a list containing `integration` grants the integration and
 Git-write role for the pull requests that agent opened or was handed; several agents in a lane may hold it, and
-no agent writes to another's pull request branch. If no agent in the lane holds it, the user-facing
-session that owns the PR integrates. The agents share one Paseo workspace and use Git task worktrees.
+no agent writes to another's pull request branch. A pull request that no agent with the role opened or was
+handed is integrated by the user-facing session that owns it. The agents share one Paseo workspace and use Git task worktrees.
 
 The Paseo pack defines a small address book. Each long-lived agent keeps one YAML file with its lane, harness,
 session ID, host-reported model, Paseo agent ID, roles and start date. The model is the user's choice: an agent

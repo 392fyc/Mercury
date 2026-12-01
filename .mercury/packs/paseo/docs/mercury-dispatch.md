@@ -182,8 +182,8 @@ Roles are a list of `design`, `implementation`, `verification`, `review` and `in
 description of the job in one or two sentences. Only a list containing `integration` gives the integration and
 Git-write role, and it applies per pull request: an agent holding it integrates the pull requests it opened or was
 handed (staging, `sync`, push and merge), and no other agent writes to those branches. Several agents in a lane may
-hold it. An agent without it hands its changes to the integrating agent of that pull request. If no agent in the
-lane holds it, the user-facing session that owns the PR integrates. A file marked stepped-down: true holds no role; until the successor's report, its pull requests wait or go to the user.
+hold it. An agent without it hands its changes to the integrating agent of that pull request. A pull request that
+no agent with the role opened or was handed is integrated by the user-facing session that owns it. A file marked stepped-down: true holds no role; until the successor's report, its pull requests wait or go to the user.
 
 1. The user names the lane and roles in the starting prompt. An agent in a new seat writes its file at start.
    Each agent updates only its own file. For handoff, follow step 3.
@@ -273,7 +273,8 @@ refuses, and if no lane tool command is running, the user removes the lock that 
   registered in your lane with a seat, or stepped down and sending a `handover`; real path a regular file inside the
   ignored `.tmp/msg/`; file matching the pointer; sender ID matching the sender's `paseo-agent`), prints the body
   and deletes the file. A failed check, or a body that could not be written out, leaves the file in place.
-- `msg-check F`: check a message file's format (`-` reads standard input).
+- `msg-check F`: check a full message's format (`-` reads standard input). Standard input and message files are
+  UTF-8. A message file holds the full message with `body`, never a pointer.
 
 The read-only role guard blocks the whole tool, so read-only reviewers do not register, read or send messages;
 they are short-lived workers and deliver only in their final reply. `stepped-down` is written only as `true`.
