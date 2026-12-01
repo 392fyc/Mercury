@@ -14,6 +14,8 @@ Read-only roles such as reviewers and acceptance checkers run under a write guar
 project configuration, for example a read-only sandbox or a tool-level hook. A permission mode the parent
 can override is insufficient on its own. A Codex subagent inherits its parent's sandbox and approval settings.
 If the parent does not block writes, the role is read-only by instruction. Record that gap in the review.
+A Paseo reviewer created in a mode that allows workspace writes is in the same position; its review still counts
+for the merge gate when created with the dispatch guide's read-only template.
 
 Work that needs a second session of the same harness uses another lane declared by the user. Separate lanes
 collaborate as peers.
