@@ -14,7 +14,7 @@ Status: current. Decided by the user on 2026-12-01 (#833, phases 3 and 5).
 - A peer takes instructions from its starting prompt and the named task files in the main checkout's ignored
   `.tmp/<task>/`. Only the user-authorized task-file supplier writes those files. Each peer writes its own
   handoff files in the project's ignored handoff directory and its own lane's registry section and lane state
-  in the project's ignored lane-state location. Where the lane registry allows agent messages, peers exchange
+  in the project's ignored lane-state location. Where their harness is registered for the lane, peers exchange
   task pointers, requests, reports, and handovers with `paseo send --no-wait`.
   They run commands and make task changes inside Git task worktrees. Reports stay in each worktree's ignored
   `.tmp/` until their evidence is recorded for delivery. There is no new Paseo workspace for a task.

@@ -137,7 +137,7 @@ The lane registry names the integrating agent. The lead harness is the default. 
    ```
 
 Executors write their named report file. Read-only reviewers deliver their report in their final reply.
-Only sessions the lane registry allows to send agent messages may also send a tagged notification with `paseo send --no-wait`.
+Only sessions whose harness is registered for the lane may also send a tagged notification with `paseo send --no-wait`.
 
 Task worktrees live only at `${REPO_ROOT}/.worktrees/${TASK_ID}`. Do not create
 any worktree outside the repository (for example a sibling directory such as

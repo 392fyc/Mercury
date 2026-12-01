@@ -48,8 +48,8 @@ the registry and updates its own section. An agent does not infer a reassignment
   has closed or replaced that agent or the host shows it no longer exists. When unsure, ask the user.
   A checkpoint or brief is obsolete when its task has merged, been abandoned, or, for a task without a pull request
   (design, research, review), been completed and accepted; a lane page drops the parts about such tasks.
-  When the user cancels a handoff, the agent they notify (usually the old agent) marks its number as cancelled in
-  `session-handoff.md`. Its numbered files become obsolete if no successor started from them or once any successor
+  When the user cancels a handoff, the old agent marks its number as cancelled in
+  `session-handoff.md`; if the old agent has stopped, the user or the agent the user names does. Its numbered files become obsolete if no successor started from them or once any successor
   who did has stopped. A newer handoff by the same agent makes an uncancelled handoff's numbered files obsolete
   unless a successor who started from them has yet to complete its acceptance check. During cleanup, keep
   `session-handoff.md` with its cancellation records and ensure its highest recorded number is at least the number
