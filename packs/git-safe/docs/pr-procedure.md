@@ -9,6 +9,9 @@ remove these.
 - **The integrating agent** is the lane's designated agent for integration and Git writes. If the registry names
   none, the lead harness does this work. Outside a lane, the session working with the user owns its PR.
   The integrating agent carries its pull request through review, repairs, Argus, and merge and reports the result.
+  It finishes or closes its open pull requests before handing over the role. If the user explicitly hands an open
+  pull request to the successor, the successor confirms its current head, obtains a fresh independent review
+  receipt for that head, and passes every gate before merging.
 - **Subagents** implement or review. They never merge. A subagent that produced a pull request hands it back to the
   integrating agent with its branch, head commit and evidence.
 - **Argus** is advisory: the [Mercury Argus README](https://github.com/392fyc/Argus/blob/master/README.md) says its
@@ -167,6 +170,6 @@ apply, with these differences (Mercury #793):
 - Argus threads stay unresolved after two further review runs, Argus's budget is used up while threads are still
   unresolved, or two repair rounds made no progress.
 
-Commenting `@argus-review review` and replying in Argus threads on a pull request the integrating agent opened, or one its
-own subagent handed back, are steps of this procedure and need no separate authorization; other external comments
+Commenting `@argus-review review` and replying in Argus threads on a pull request the integrating agent opened,
+received from its own subagent, or received by explicit user handover are steps of this procedure and need no separate authorization; other external comments
 still do.

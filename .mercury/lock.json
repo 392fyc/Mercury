@@ -45,7 +45,7 @@
     ".mercury/packs/core/roles/research.md": "131e6afc6f43d1b850097a948317f3993a8d7132361c0b9be581bc6cd50bc7b6",
     ".mercury/packs/core/roles/reviewer.md": "3d0c97e5c1ad44e077d16eafbdf451e2cb30bd6e88f93b2026422d0850a64070",
     ".mercury/packs/core/rules/mercury-git-safety.rules": "a755ec542cfbbc42dd496613fc7978a3c9d0c02b94868c8c1e8338be656b22c7",
-    ".mercury/packs/core/skills/handoff/SKILL.md": "770a42f57d5c9367c2e91d12eb4d8916f5c6b14b1f6c1e96bc1b5a6302580e07",
+    ".mercury/packs/core/skills/handoff/SKILL.md": "0535ed91de99e08cd61b6ad0c0965b4128c9ba9f3ddd7db2712f3b04271848f9",
     ".mercury/packs/core/skills/handoff/references/acceptance-cases.md": "f8d50ea2e8a32414f260a7e1230145986db911c363d69852bc6fea9d6d9aa740",
     ".mercury/packs/core/skills/handoff/references/transfer-contract.md": "8280975cae9eb23d02793dfaafa8bfa339bc7f7fe81b6f789e128beb5ad5e80e",
     ".mercury/packs/core/skills/image-api/SKILL.md": "bcd245414c2a397f9c6d97afadbb67132e95d7041ea3c7142de332af2f0a9834",

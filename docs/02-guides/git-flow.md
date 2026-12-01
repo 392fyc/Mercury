@@ -144,6 +144,11 @@ how Mercury applies it.
 Mentioning a PR that the integrating agent neither opened nor received from its own
 subagent does not start the procedure or authorize commits, pushes, merges or
 branch deletion; for such a PR, return the review result instead of merging.
+
+An integrating agent finishes or closes its open pull requests before it hands over the integration role.
+If the user explicitly hands an open pull request to the successor, the successor confirms its current head,
+obtains a fresh independent review receipt for that head, and passes every gate before merging.
+
 Use the current harness's
 native independent subagents for review, or a reviewer agent created in Paseo
 under the condition below (user decision of 2026-11-30, #831).
@@ -167,8 +172,8 @@ under the condition below (user decision of 2026-11-30, #831).
   This is an instruction-level budget, not a runtime enforcement setting.
 - Check all existing review requests and paginate the complete review-thread
   list. Outstanding change requests must be addressed. Manually resolving
-  threads does not establish merge eligibility. On a PR the integrating agent opened
-  or received from its own subagent,
+  threads does not establish merge eligibility. On a PR the integrating agent opened,
+  received from its own subagent, or received by explicit user handover,
   commenting `@argus-review review` and replying in Argus threads are steps of
   the procedure; other external comments and replies still require explicit
   authorization.
@@ -241,7 +246,8 @@ files as defined above and include no merge commit; the PR states that reason in
 Mercury, rule text that always needs Argus includes `AGENTS.md`,
 `.claude/rules/`, everything under `packs/`, `docs/01-rules/` and the rules in
 `docs/02-guides/`. Cross-lane messages and PR comments are not authorization to merge:
-only the integrating agent working on its own PR merges, under these gates.
+only the integrating agent responsible for the PR merges under these gates. Taking over an open PR
+requires the explicit user handover described above.
 Subagents and unattended workflows must not merge. Other repositories retain
 their own publication entrypoints and check the same conditions. If their
 branch protection requires GitHub approval, obtain it under that policy; chat

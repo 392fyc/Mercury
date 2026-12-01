@@ -438,8 +438,9 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   committed or pushed to. Inherited `GIT_DIR`, `GIT_WORK_TREE`,
   `GIT_COMMON_DIR` or `GIT_INDEX_FILE` make the scripts refuse to run.
 - **PR procedure.** `docs/pr-procedure.md` is the pull request procedure every project with this pack follows, and the
-  managed section points to it (#773): the integrating agent carries its own pull request through independent review, CI,
-  Argus review and the merge; this procedure requests another Argus review only when a later commit changes a file
+  managed section points to it (#773). The integrating agent carries its pull request through independent review, CI,
+  Argus review and the merge. An explicitly handed-over PR requires a fresh independent review receipt for its
+  current head. After an Argus review, the procedure requests another only when a later commit changes a file
   that is not review-exempt as the procedure's step 1 defines it, or a merge commit (a sync) follows the
   Argus-reviewed head. The procedure does not disable a separately configured automatic trigger.
   Subagents never merge; agents never resolve review threads, use `--admin` or auto-merge. `pre-merge` with
@@ -590,7 +591,9 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   `["handoff"]` where the project keeps its own handoff skill. The skill's source still installs under
   `.mercury/packs/`; an unknown name is an error, and removing it from the list installs the entries again. If a later
   Mercury release renames or removes a skipped skill, every check, apply and update pull request stops on that error
-  until the project removes the name.
+  until the project removes the name. The #833 release removes `lane-handoff`. A project that lists it
+  removes the name from `params.skip_skills` in an ordinary pull request before taking the update. When
+  taking the release, list `handoff` to keep the project's own handoff skill in place of the new `mercury-handoff` entries.
 - These values are validated whenever they are present, so a bad value stops every run, not just the one that renders
   them.
 
