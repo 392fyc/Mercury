@@ -8,7 +8,8 @@ and Git writes. When the registry names none, the lead harness does that work. O
 session owns integration. An **executor** is the agent
 assigned implementation for a task. A long-lived peer can hold several roles, but its authorization for the task
 still applies. Scope, evidence and completion follow `mercury-task-contract.md`. Git writes use the `git-safe`
-pack or the equivalent controlled entry the project names.
+pack or the equivalent controlled entry the project names. Long-lived peers with registry-assigned roles also need
+the `lanes` pack or equivalent project rules.
 
 **Before agents get Paseo tools.** Apply the following exclusions to the catalog using
 `paseoTools.disabledTools`, and verify the resulting catalog before relying on it.
