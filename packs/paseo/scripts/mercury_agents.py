@@ -410,20 +410,14 @@ def paseo_status():
         r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=30)
         if r.returncode != 0:
             return None
-        found = {}
-
-        def walk(x):  # Paseo 0.18.2 printed a list of objects with full `id` and `status`; walk in case it nests
-            if isinstance(x, dict):
-                if isinstance(x.get("id"), str) and "status" in x:
-                    found[x["id"]] = str(x["status"])
-                for v in x.values():
-                    walk(v)
-            elif isinstance(x, list):
-                for v in x:
-                    walk(v)
-
-        walk(json.loads(r.stdout))
-        return found
+        # Paseo 0.18.2 prints a list of objects with a full `id` and a `status`. Any other shape counts as unreadable,
+        # never as an empty list: prune would otherwise take every live agent for stale.
+        data = json.loads(r.stdout)
+        if not isinstance(data, list) or not all(
+                isinstance(x, dict) and isinstance(x.get("id"), str) and x["id"] and isinstance(x.get("status"), str)
+                for x in data):
+            return None
+        return {x["id"]: x["status"] for x in data}
     except (OSError, ValueError, TypeError, IndexError, subprocess.TimeoutExpired):
         return None
 
@@ -529,16 +523,33 @@ def cmd_seat(a):
     with lane_lock(root, a.lane):
         if not pre.is_file():
             raise Refused(f"predecessor file {pre.name} does not exist")
+        if os.path.normcase(str(pre)) == os.path.normcase(str(path)):
+            raise Invalid("--predecessor names your own file")
         pd = read_address(pre)
         if not pd.get("stepped-down"):
             raise Refused(f"predecessor {pre.name} has not set stepped-down: true")
-        d = new_address(a, session, parse_roles(a.roles) if a.roles else pd["roles"])
-        write_file(path, dump_address(d), exclusive=True)
+        old_text = read_text(path) if path.is_file() else None  # an agent already seated in the lane takes over too
+        roles = parse_roles(a.roles) if a.roles else pd["roles"]
+        if old_text is not None and not a.roles:
+            mine = read_address(path)["roles"]
+            if not (isinstance(mine, list) and isinstance(roles, list)):
+                raise Invalid("your file or the predecessor's lists roles as a description; pass --roles")
+            roles = mine + [r for r in roles if r not in mine]
+        d = new_address(a, session, roles)
+        if old_text is not None:
+            own = read_address(path)
+            d["started"] = own["started"]
+            if not a.name and own.get("name"):
+                d["name"] = own["name"]
+        write_file(path, dump_address(d), exclusive=old_text is None)
         try:
             pre.unlink()
         except OSError as e:  # e.g. the file is open in an editor on Windows: undo the seat so a retry starts clean
-            path.unlink()
-            raise Refused(f"could not remove {pre.name} ({e}); your address file was not kept, retry later")
+            if old_text is None:
+                path.unlink()
+            else:
+                write_file(path, old_text)
+            raise Refused(f"could not remove {pre.name} ({e}); your address file is as before, retry later")
     print(f"seated {path}; removed {pre.name}")
 
 

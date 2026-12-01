@@ -305,6 +305,38 @@ class ArgusTests(Base):
         self.assertTrue((self.lane() / "codex-new.yaml").exists())
         self.assertEqual(counter.read_text(), "2")
 
+    def test_unrecognized_paseo_output_is_unreadable(self):
+        self.reg(session="a", paseo="pa-a")
+        for shape in ('{"agents":[{"id":"pa-a","status":"idle"}]}', '[{"agentId":"pa-a","state":"idle"}]',
+                      '[{"id":"pa-a"}]'):
+            os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", f"print({shape!r})"])
+            code, _, err = self.run_cli("prune", "--lane", "main")
+            self.assertEqual(code, 3, shape)
+            self.assertIn("nothing removed", err)
+            self.assertTrue((self.lane() / "codex-a.yaml").exists())
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", "print('[]')"])
+        self.assertEqual(self.run_cli("prune", "--lane", "main")[0], 0)  # a well-formed empty list is a real answer
+        self.assertFalse((self.lane() / "codex-a.yaml").exists())
+
+    def test_seat_by_an_agent_already_in_the_lane(self):
+        self.reg(session="old", roles="implementation,integration")
+        self.assertEqual(self.run_cli("register", "--lane", "main", "--harness", "claude", "--session", "peer", "--model",
+                                      "m", "--paseo-agent", "pa-1", "--roles", "review", "--name", "Reviewer")[0], 0)
+        peer = self.lane() / "claude-peer.yaml"
+        peer.write_text(peer.read_text(encoding="utf-8").replace(ma.read_address(peer)["started"], "2000-01-01"),
+                        encoding="utf-8")
+        started = "2000-01-01"
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        code, _, err = self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "peer",
+                                    "--predecessor", "codex-old", "--model", "m", "--paseo-agent", "pa-1")
+        self.assertEqual(code, 0, err)
+        d = ma.read_address(self.lane() / "claude-peer.yaml")
+        self.assertEqual(d["roles"], ["review", "implementation", "integration"])
+        self.assertEqual((d["started"], d.get("name")), (started, "Reviewer"))
+        self.assertFalse((self.lane() / "codex-old.yaml").exists())
+        self.assertEqual(self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "peer",
+                                      "--predecessor", "claude-peer", "--model", "m", "--paseo-agent", "pa-1")[0], 2)
+
     def test_main_root_with_separate_git_dir(self):
         wt, gd = Path(self.tmp.name) / "wt", Path(self.tmp.name) / "gitdir"
         subprocess.run(["git", "init", "-q", "--separate-git-dir", str(gd), str(wt)], check=True)

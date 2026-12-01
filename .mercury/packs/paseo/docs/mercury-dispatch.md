@@ -154,7 +154,8 @@ Before dispatching, the integrating agent settles with the user every in-scope i
 ## Lane addresses and messages
 
 The main checkout holds one ignored file per long-lived agent in
-`.mercury/agents/<lane>/<harness>-<session>.yaml`, unless the project names another directory.
+`.mercury/agents/<lane>/<harness>-<session>.yaml`. The directory is fixed, so every agent and the lane tool find the
+same files; a project that kept address files elsewhere moves them here.
 Before any agent writes there, the project's `.gitignore` must ignore `/.mercury/agents/` and `/.tmp/msg/`:
 address files hold session IDs and message files hold task text, and neither belongs in a commit.
 `scripts/mercury_agents.py` (see "The lane tool" below) refuses to write a path that Git does not ignore.
@@ -208,7 +209,8 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    It writes `stepped-down: true` in its address file, sends one `handover` to each lane peer naming the successor's
    harness and session (or `pending` if unknown), then stops sending. After the acceptance check,
    the successor takes the seat by deleting the predecessor's file and writing its own in the same step, with the
-   roles from its starting prompt or the predecessor's roles. It does so before any message or write in the
+   roles from its starting prompt or the predecessor's roles; a successor already seated in the lane keeps its file
+   and adds the predecessor's roles to its own. It does so before any message or write in the
    handed-over scope, then sends one `report` announcing itself to its peers. Peers that received the `handover`
    treat the seat as vacant until that `report`, holding messages for that role or taking them to the user.
 
@@ -274,6 +276,8 @@ refuses, and if no lane tool command is running, the user removes the lock that 
   `PATH`, set `MERCURY_PASEO_LS` to that command as a JSON list whose first item is the CLI's full path.
 - `set-model --lane L --harness H --model M`: record the model the host reports now in your own file.
 - `step-down`, `seat --predecessor <harness>-<session>` and `remove`: the handoff steps in item 3 and the ordinary stop.
+  An agent already seated in the lane can take over too: `seat` keeps its file and start date and adds the
+  predecessor's roles to its own (or uses `--roles`).
 - `msg-write --from-harness --from-session --to-harness --to-session --type [--task] (--body-file F | --body -)`:
   write a CLI-fallback message file and print the one-line pointer to send.
 - `msg-read --lane L --harness H --pointer P [--sender-paseo-agent ID] [--check-paseo]`: pass the sender ID when the
