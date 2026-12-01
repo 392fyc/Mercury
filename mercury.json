@@ -14,9 +14,6 @@
     "lanes": {
       "enabled": true
     },
-    "dot-link": {
-      "enabled": true
-    },
     "deploy": {
       "enabled": true
     },

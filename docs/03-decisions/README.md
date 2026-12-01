@@ -7,6 +7,7 @@ in Git history.
 
 | Document | Status | Content |
 |---|---|---|
+| [DEC-2026-12-01-dot-link-retirement.md](DEC-2026-12-01-dot-link-retirement.md) | current | The dot-link pack is retired. Recover the previous implementation from the fixed Git commit if work resumes. |
 | [DEC-2026-11-30-agents-md-single-entry.md](DEC-2026-11-30-agents-md-single-entry.md) | current | Mercury writes no CLAUDE.md: `AGENTS.md` is the one entry file for Claude Code and Codex; the Claude Code part is the generated `.claude/rules/mercury-claude.md`; an update removes the old CLAUDE.md section and keeps the project's bytes, leaving an `@AGENTS.md` import |
 | [DEC-2026-11-30-paseo-orchestration-upstream.md](DEC-2026-11-30-paseo-orchestration-upstream.md) | current | Paseo is the one orchestration upstream (sessions, parallel agents, messages, notifications, workspaces) and Mercury the downstream adapter; no primary host among Claude Code, Codex and Pi, with the protections verified per host; shared rules name no models; Paseo reviewers count for the merge gate; the local guards protect against mistakes, not attacks; Codex enforcement layers as measured in 2026-08 |
 | [DEC-2026-11-17-lane-bus-delivery.md](DEC-2026-11-17-lane-bus-delivery.md) | current | Lane-bus messages between a lane's two seats: settle with the user before sending and send once; send only what the other seat needs; a wake line the user pastes approves that one message; one seat holds each task, with no second round trip. |
