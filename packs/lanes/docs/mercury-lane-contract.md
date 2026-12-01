@@ -9,6 +9,12 @@ A lane is a work route the user declares, possibly spanning repositories. It can
 and additional workers such as native subagents. Workers inherit their parent's lane, authorization and write scope, and use the parent's lane in
 the provenance tag. A worker whose harness the registry does not list for that lane sends no agent messages.
 Its parent reads the worker's named report file for execution or its final reply for a read-only review.
+
+Read-only roles such as reviewers and acceptance checkers run under a write guard enforced by the host or
+project configuration, for example a read-only sandbox or a tool-level hook. A permission mode the parent
+can override is insufficient on its own. A Codex subagent inherits its parent's sandbox and approval settings.
+If the parent does not block writes, the role is read-only by instruction. Record that gap in the review.
+
 Work that needs a second session of the same harness uses another lane declared by the user. Separate lanes
 collaborate as peers.
 
@@ -38,8 +44,11 @@ the registry and updates its own section. An agent does not infer a reassignment
   each new task the lane removes its own obsolete entries and files. Each agent owns its own handoff. When a successor takes
   over through handoff, the lane replaces the old agent's registry entry with the successor's. The old agent's
   handoff files stay until the successor has completed its acceptance check, then the successor
-  owns them and removes those it no longer needs. When the user closes a lane, move enduring decisions and evidence to the KB, an Issue, or a PR, then delete its section
-  and directory. Git, Issues, and the KB hold the history.
+  owns them and removes those it no longer needs. When the user closes a lane, move enduring decisions and
+  evidence to the KB, an Issue, or a PR. Delete the lane's directory and remove its registry section unless
+  the project's path resolver still needs fields from it. Mercury's `lane-paths.sh` reads
+  the `main` section's `Worktree path`. A closed `main` lane leaves only that field in its section while the
+  project uses the resolver. Git, Issues, and the KB hold the history.
 - Use the project's ignored work area for drafts, raw data, and review notes. A task worktree serves work
   delivered or reviewed through a PR. Move material worth keeping to the work area before cleanup.
 - Long-lived peer agents may have the main checkout as their working directory. There they write only

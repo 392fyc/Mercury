@@ -18,7 +18,7 @@ This example uses placeholders for all project values.
 - **User declaration**: “<exact user quote authorizing this state>”
 - **Peers**: <allowed peer lane ids, or none>
 - **Integration and Git writes**: <agent named below, or omit to use the lead harness>
-- **Worktree path**: <main checkout path for the main lane when the resolver uses it>
+- **Worktree path**: <main checkout path for the main lane when the resolver uses it; kept when the lane closes>
 - **Short name**: <optional suffix for task branches>
 - **Agents**:
   - <agent name> | Harness: <harness> | Transport agent ID: <optional id, e.g. Paseo agent ID> | Roles: <roles>
@@ -29,4 +29,6 @@ or review. The `Integration and Git writes` field and role assignments must agre
 with the version precondition in the [lane contract](mercury-lane-contract.md). Replace the old agent's entry
 when its successor takes over. Keep the old handoff files through the successor's acceptance check, then the
 successor owns them and removes those it no longer needs. On closure, preserve
-enduring material in Git, the KB, Issues, or PRs, then remove the section and the lane's private directory.
+enduring material in Git, the KB, Issues, or PRs. Remove the lane's private directory.
+Remove its registry section unless the resolver still uses it. In that case, a closed `main` section keeps
+only `Worktree path`.
