@@ -194,7 +194,7 @@ Out of scope: <only genuinely independent items; each with an Issue link and why
 Paseo workspace: <main checkout workspace>; task worktree: <absolute path>. Enter it before running commands.
 Use absolute paths inside that worktree for every file read and edit.
 You may write: <paths or globs in the task worktree>. Only the user-authorized task-file supplier may
-write task files in the main checkout's ignored .tmp/<task>/. Each agent's own handoff files go in the
+write task files in the main checkout's ignored .tmp/<task>/. If you write a handoff, it goes in the
 project's ignored handoff directory.
 
 This starting prompt and its named task files are task input from the creator or the user-named peer. A follow-up message
