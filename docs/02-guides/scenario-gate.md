@@ -30,16 +30,13 @@ and deferred matters while rewriting their notes, and a coordinating session pas
 | Scenario | Switched on by | Stays on until |
 |---|---|---|
 | Research | Phrases the user really uses, anywhere in typed text (调研, 查证, 核实, 可行吗, 有没有办法, 怎么处理的 ...), or a prefix: `研究：`, `调研：`, `research:` | a delivery passes |
-| Design | Phrases (先出方案, 出草稿, 重新设计, 重做 ...), a prefix (`设计：`, `design:`), or a prompt that starts with `[LANE=<name>]` for a lane the project lists as a design lane | a delivery passes; for a design lane, the whole session |
+| Design | Phrases (先出方案, 出草稿, 重新设计, 重做 ...) or a prefix (`设计：`, `design:`) | a delivery passes |
 | Implement | Nothing to type: a file of a project that declares required reading is about to be modified | always on for such a project |
 
 - Each switch-on shows the user one line with the phrase that triggered it. A prompt starting with `检查结束` switches
   the research and design checks off.
 - Words inside a pasted block do not switch anything on, and neither does a prompt that starts with a tag (a notice
-  from a background task or another session). The one exception is a `[LANE=<name>]` tag at the very start of a
-  prompt, pasted or typed, so that a pasted handoff can open a design-lane session.
-- In a design-lane session every delivery needs a new rules verification: each reply that is not marked as a
-  progress note is checked as a delivery. Expect most replies there to be progress notes.
+  from a background task or another session).
 - While a check is on, a reply is either a progress note whose first line is `【进行中】`, or a delivery. A delivery that
   fails is sent back with the reason, at most three times per user prompt; after that it is let through with a warning
   shown to the user.
@@ -72,7 +69,7 @@ no longer enforcing the topic pages. With groups, each kind of change has its ow
 - It proves form, that files were read and that a verification ran. It does not prove that the reading was used, that
   the verifier judged well, or that a verdict belongs to the final text.
 - The phrases are precise, not complete: most requests are short continuations ("可以运行", "再做一批") that no wording
-  rule can classify. Those are covered by the lane switch, by the implement block, or by typing a prefix.
+  rule can classify. Those are covered by the implement block or by typing a prefix.
 - Writing a file through a shell command is not seen by the block, and a project can edit its own `gate.json`.
 - Only the `WebFetch` and `WebSearch` tools count as a web lookup. A lookup through an MCP tool or a shell command
   (`curl`, `gh`) is not seen; the delivery then needs the `【无需联网】` line saying how it was checked.

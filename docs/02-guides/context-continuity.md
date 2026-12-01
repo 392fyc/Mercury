@@ -32,7 +32,6 @@ The hook reads the project brief from the project's bucket in its memory root. I
 brief in the main checkout's ignored `.mercury/memory/brief.md`. The hook walks up from the worktree to find
 `.mercury/memory/`. Long-lived Paseo peers reread the project brief and AGENTS.md at the start of each new task.
 AGENTS.md retention in the Paseo Codex session was not verified in #833.
-The user-level hook can also inject a lane brief for a session whose first message starts with `[LANE=<name>]`, in projects that keep one; Mercury itself keeps none.
 
 Rules for the pages:
 

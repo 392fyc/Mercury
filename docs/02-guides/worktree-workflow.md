@@ -114,8 +114,8 @@ Worktree management follows these steps when the integrating agent dispatches a 
 
 ## Dispatch and cleanup
 
-The integrating agent is named in the starting prompt. If no agent holds the role, the user-facing PR owner
-integrates. The integrating agent prepares the task before dispatch:
+The integrating agent is named in the starting prompt and integrates the pull requests it opened or was handed;
+any other pull request is integrated by the user-facing session that owns it. The integrating agent prepares the task before dispatch:
 
 1. **Create the branch and worktree:**
 

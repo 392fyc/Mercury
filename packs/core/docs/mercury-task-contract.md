@@ -5,8 +5,9 @@ The managed section of AGENTS.md points here.
 
 This contract supports bounded delegation and independent review when needed.
 The project chooses its execution and publication policy. The starting prompt names each agent's roles.
-The integration role includes Git writes. If no agent holds it, the user-facing session that owns the PR
-integrates. A single
+The integration role includes Git writes. Integration is per pull request: an agent with the role integrates the
+pull requests it opened or was handed; any other pull request is integrated by the user-facing session that owns it.
+A single
 executor may handle routine work; this contract does not require a pipeline or
 two separate model reviews for every task. Invoke a complex workflow or
 multi-stage pipeline only when the user explicitly calls for it or an established

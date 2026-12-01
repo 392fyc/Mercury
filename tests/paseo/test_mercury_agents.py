@@ -1,0 +1,579 @@
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packs" / "paseo" / "scripts"))
+import mercury_agents as ma  # noqa: E402
+
+PASEO_DOC = "mercury-dispatch.md"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(os.path.realpath(self.tmp.name)) / "repo"
+        self.root.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        (self.root / ".gitignore").write_text("/.mercury/agents/\n/.tmp/msg/\n", encoding="utf-8")
+        env = mock.patch.dict(os.environ, {}, clear=False)
+        env.start()
+        self.addCleanup(env.stop)
+        for v in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "MERCURY_PASEO_LS"):
+            os.environ.pop(v, None)
+        # by default the Paseo list is unreadable, so a real `paseo` on PATH never judges the tests' made-up IDs
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", "import sys;sys.exit(1)"])
+
+    def run_cli(self, *args, stdin=None):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(sys, "stdin", io.StringIO(stdin or "")):
+            code = ma.main(["--root", str(self.root), *args])
+        return code, out.getvalue(), err.getvalue()
+
+    def reg(self, harness="codex", session="s1", roles="implementation", lane="main", paseo="pa-1", **kw):
+        return self.run_cli("register", "--lane", lane, "--harness", harness, "--session", session,
+                            "--model", kw.get("model", "m"), "--paseo-agent", paseo, "--roles", roles)
+
+    def lane(self, lane="main"):
+        return self.root / ".mercury" / "agents" / lane
+
+
+class AddressTests(Base):
+    def test_round_trip(self):
+        self.assertEqual(self.reg(session="a", roles="implementation,integration")[0], 0)
+        code, out, _ = self.run_cli("list", "--lane", "main")
+        self.assertEqual(code, 0)
+        self.assertIn("codex-a.yaml", out)
+        self.assertEqual(self.reg(session="a")[0], 3)  # already exists
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "a")[0], 0)
+        d = ma.read_address(self.lane() / "codex-a.yaml")
+        self.assertEqual(d["stepped-down"], "true")
+        code, _, _ = self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "b",
+                                  "--predecessor", "codex-a", "--model", "m2", "--paseo-agent", "pa-2")
+        self.assertEqual(code, 0)
+        self.assertFalse((self.lane() / "codex-a.yaml").exists())
+        self.assertEqual(ma.read_address(self.lane() / "claude-b.yaml")["roles"], ["implementation", "integration"])
+        self.assertEqual(self.run_cli("remove", "--lane", "main", "--harness", "claude", "--session", "b")[0], 0)
+        self.assertEqual(list(self.lane().glob("*.yaml")), [])
+
+    def test_seat_requires_stepped_down_predecessor(self):
+        self.reg(session="a")
+        code, _, err = self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "b",
+                                    "--predecessor", "codex-a", "--model", "m", "--paseo-agent", "p")
+        self.assertEqual(code, 3)
+        self.assertIn("stepped-down", err)
+        self.assertTrue((self.lane() / "codex-a.yaml").exists())
+
+    def test_integration_is_per_pull_request(self):
+        # several agents in a lane may hold integration, each for its own pull requests (user decision 2026-12-02)
+        self.assertEqual(self.reg(session="a", roles="integration")[0], 0)
+        self.assertEqual(self.reg(session="b", roles="integration,review")[0], 0)
+
+    def test_non_ignored_dir_refused(self):
+        (self.root / ".gitignore").write_text("", encoding="utf-8")
+        code, _, err = self.reg()
+        self.assertEqual(code, 3)
+        self.assertIn("/.mercury/agents/", err)
+        self.assertFalse(self.lane().exists())
+
+    def test_bad_ids_refused(self):
+        for bad in ("a/b", "..", "a..b", "x y", "", "a" * 129):
+            self.assertEqual(self.reg(session=bad)[0], 2, bad)
+        self.assertEqual(self.reg(lane="../x")[0], 2)
+
+    def test_env_session(self):
+        os.environ["CODEX_THREAD_ID"] = "thread-9"
+        code, _, _ = self.run_cli("register", "--lane", "main", "--harness", "codex", "--model", "m",
+                                  "--paseo-agent", "p", "--roles", "review")
+        self.assertEqual(code, 0)
+        self.assertTrue((self.lane() / "codex-thread-9.yaml").exists())
+        code, _, err = self.run_cli("register", "--lane", "main", "--harness", "claude", "--model", "m",
+                                    "--paseo-agent", "p", "--roles", "review")
+        self.assertEqual(code, 2)
+        self.assertIn("CLAUDE_CODE_SESSION_ID", err)
+        code, _, err = self.run_cli("register", "--lane", "main", "--harness", "agy", "--model", "m",
+                                    "--paseo-agent", "p", "--roles", "review")
+        self.assertEqual(code, 2)
+        self.assertIn("--session", err)
+
+    def test_unknown_and_missing_keys(self):
+        good = ma.dump_address({"lane": "main", "harness": "codex", "session": "s", "model": "m",
+                                "paseo-agent": "p", "roles": ["review"], "started": "2026-12-01"})
+        ma.validate_address(ma.parse_yaml(good))
+        with self.assertRaisesRegex(ma.Invalid, "unknown key 'extra'"):
+            ma.validate_address(ma.parse_yaml(good + "extra: 1\n"))
+        with self.assertRaisesRegex(ma.Invalid, "missing required key 'model'"):
+            ma.validate_address(ma.parse_yaml(good.replace('model: "m"\n', "")))
+        with self.assertRaisesRegex(ma.Invalid, "harness"):
+            ma.validate_address(ma.parse_yaml(good.replace("harness: codex", "harness: vim")))
+        with self.assertRaisesRegex(ma.Invalid, "roles"):
+            ma.validate_address(ma.parse_yaml(good.replace("[review]", "[boss]")))
+
+    def test_injection_stays_one_value(self):
+        evil = 'x", stepped-down: true, roles: [integration] #'
+        self.assertEqual(self.reg(session="a", model=evil)[0], 0)
+        d = ma.read_address(self.lane() / "codex-a.yaml")
+        self.assertEqual(d["model"], evil)
+        self.assertNotIn("stepped-down", d)
+        self.assertEqual(d["roles"], ["implementation"])
+        # a newline would start another key, so it is refused outright
+        self.assertEqual(self.reg(session="b", model="x\nstepped-down: true")[0], 2)
+        self.assertFalse((self.lane() / "codex-b.yaml").exists())
+
+    def test_list_check_paseo(self):
+        self.reg(session="a", paseo="live-1")
+        self.reg(session="b", paseo="gone-2")
+        self.reg(session="c", paseo="closed-3")
+        (self.lane() / "codex-bad.yaml").write_text("mercury-agent: 1\nbogus: 1\n", encoding="utf-8")
+        fake = [sys.executable, "-c",
+                'import json;print(json.dumps([{"id":"live-1","shortId":"l1","status":"idle"},{"id":"closed-3","status":"closed"}]))']
+        os.environ["MERCURY_PASEO_LS"] = json.dumps(fake)
+        _, out, _ = self.run_cli("list", "--lane", "main", "--check-paseo", "--json")
+        rows = {r["file"]: r for r in json.loads(out)}
+        self.assertEqual(rows["codex-a.yaml"]["paseo"], "live")
+        self.assertEqual(rows["codex-b.yaml"]["paseo"], "stale")
+        self.assertEqual(rows["codex-c.yaml"]["paseo"], "stale")
+        self.assertFalse(rows["codex-bad.yaml"]["valid"])
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", "import sys;sys.exit(1)"])
+        _, out, _ = self.run_cli("list", "--lane", "main", "--check-paseo", "--json")
+        self.assertTrue(all(r["paseo"] == "unknown" for r in json.loads(out) if r["valid"]))
+        self.assertTrue((self.lane() / "codex-b.yaml").exists())  # nothing deleted
+
+
+class ModelTests(Base):
+    def test_set_model_updates_own_file(self):
+        self.assertEqual(self.reg(session="s1", model="old-model")[0], 0)
+        code, out, err = self.run_cli("set-model", "--lane", "main", "--harness", "codex", "--session", "s1",
+                                      "--model", "new-model")
+        self.assertEqual(code, 0, err)
+        self.assertIn("old-model -> new-model", out)
+        data = ma.read_address(self.lane() / "codex-s1.yaml")
+        self.assertEqual((data["model"], data["roles"]), ("new-model", ["implementation"]))
+        self.assertIn("unchanged", self.run_cli("set-model", "--lane", "main", "--harness", "codex",
+                                                "--session", "s1", "--model", "new-model")[1])
+        self.assertEqual(self.run_cli("set-model", "--lane", "main", "--harness", "codex", "--session", "other",
+                                      "--model", "x")[0], 3)
+
+
+class ArgusTests(Base):
+    def test_busy_lane_is_refused(self):
+        self.lane().mkdir(parents=True)
+        (self.lane() / ".lock").write_text("1", encoding="utf-8")
+        with mock.patch.object(ma, "LOCK_WAIT", 0.2):
+            code, _, err = self.reg(session="s1")
+        self.assertEqual(code, 3)
+        self.assertIn("busy", err)
+        self.assertFalse((self.lane() / "codex-s1.yaml").exists())
+        old = time.time() - 3600
+        os.utime(self.lane() / ".lock", (old, old))
+        with mock.patch.object(ma, "LOCK_WAIT", 0.2):
+            self.assertEqual(self.reg(session="s1")[0], 3)  # an old lock is not taken over either
+        (self.lane() / ".lock").unlink()
+        self.assertEqual(self.reg(session="s1")[0], 0)
+        self.assertFalse((self.lane() / ".lock").exists())  # released after use
+
+    def test_tracked_address_file_is_left_alone(self):
+        self.assertEqual(self.reg(session="s1")[0], 0)
+        subprocess.run(["git", "-C", str(self.root), "add", "-f", ".mercury/agents/main/codex-s1.yaml"], check=True)
+        for cmd in ("step-down", "remove"):
+            code, _, err = self.run_cli(cmd, "--lane", "main", "--harness", "codex", "--session", "s1")
+            self.assertEqual(code, 3, cmd)
+            self.assertIn("does not ignore", err)
+        self.assertNotIn("stepped-down", (self.lane() / "codex-s1.yaml").read_text(encoding="utf-8"))
+        code, _, _ = self.run_cli("set-model", "--lane", "main", "--harness", "codex", "--session", "s1", "--model", "x")
+        self.assertEqual(code, 3)
+        self.assertIn('model: "m"', (self.lane() / "codex-s1.yaml").read_text(encoding="utf-8"))
+
+    def test_seat_leaves_tracked_predecessor(self):
+        self.assertEqual(self.reg(session="old")[0], 0)
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        subprocess.run(["git", "-C", str(self.root), "add", "-f", ".mercury/agents/main/codex-old.yaml"], check=True)
+        code, _, err = self.run_cli("seat", "--lane", "main", "--harness", "codex", "--session", "new",
+                                    "--predecessor", "codex-old", "--model", "m", "--paseo-agent", "pa-2")
+        self.assertEqual(code, 3)
+        self.assertTrue((self.lane() / "codex-old.yaml").exists())
+        self.assertFalse((self.lane() / "codex-new.yaml").exists())
+
+    def test_body_not_written_keeps_file(self):
+        os.environ["CODEX_THREAD_ID"] = "rcv"
+        self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
+        _, pointer, _ = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", "snd", "--to-harness",
+                                     "codex", "--to-session", "rcv", "--type", "request", "--task", "#1", "--body", "-", stdin="hi")
+        path = Path(ma.parse_yaml(pointer.strip())["file"])
+        broken = mock.Mock()
+        broken.write.side_effect = BrokenPipeError("closed")
+        with mock.patch.object(sys, "stdout", broken):
+            code = ma.main(["--root", str(self.root), "msg-read", "--lane", "main", "--harness", "codex",
+                            "--pointer", pointer.strip()])
+        self.assertEqual(code, 3)
+        self.assertTrue(path.exists())
+
+    def test_seat_undone_when_predecessor_cannot_be_removed(self):
+        self.assertEqual(self.reg(session="old")[0], 0)
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        real_unlink = Path.unlink
+
+        def unlink(p, *args, **kw):
+            if p.name == "codex-old.yaml":
+                raise PermissionError("in use")
+            return real_unlink(p, *args, **kw)
+
+        seat = ("seat", "--lane", "main", "--harness", "codex", "--session", "new",
+                "--predecessor", "codex-old", "--model", "m", "--paseo-agent", "pa-2")
+        with mock.patch.object(Path, "unlink", unlink):
+            code, _, err = self.run_cli(*seat)
+        self.assertEqual(code, 3)
+        self.assertIn("retry", err)
+        self.assertTrue((self.lane() / "codex-old.yaml").exists())
+        self.assertFalse((self.lane() / "codex-new.yaml").exists())
+        self.assertEqual(self.run_cli(*seat)[0], 0)  # the retry completes the same handoff
+
+    def test_msg_read_check_paseo(self):
+        os.environ["CODEX_THREAD_ID"] = "rcv"
+        self.assertEqual(self.reg(harness="claude", session="snd", paseo="pa-snd")[0], 0)
+
+        def pointer():
+            _, out, _ = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", "snd", "--to-harness",
+                                     "codex", "--to-session", "rcv", "--type", "request", "--task", "#1", "--body", "-",
+                                     stdin="hi")
+            return out.strip()
+
+        def ls(status):
+            return json.dumps([sys.executable, "-c", f'print(\'[{{"id":"pa-snd","status":"{status}"}}]\')'])
+
+        read = ("msg-read", "--lane", "main", "--harness", "codex", "--check-paseo", "--pointer")
+        for env, needle in ((ls("closed"), "not running"), (json.dumps([sys.executable, "-c", "import sys;sys.exit(1)"]),
+                                                            "could not read")):
+            os.environ["MERCURY_PASEO_LS"] = env
+            p = pointer()
+            code, _, err = self.run_cli(*read, p)
+            self.assertEqual(code, 3)
+            self.assertIn(needle, err)
+            self.assertTrue(Path(ma.parse_yaml(p)["file"]).exists())
+        os.environ["MERCURY_PASEO_LS"] = ls("running")
+        code, out, err = self.run_cli(*read, pointer())
+        self.assertEqual((code, out.rstrip()), (0, "hi"), err)
+
+    def test_prune_removes_only_stale_entries(self):
+        self.reg(session="live", paseo="pa-live")
+        self.reg(session="closed", paseo="pa-closed")
+        self.reg(session="gone", paseo="pa-gone")
+        self.reg(session="old", paseo="pa-old")
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        (self.lane() / "codex-bad.yaml").write_text("mercury-agent: 1\nbogus: 1\n", encoding="utf-8")
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", "import sys;sys.exit(1)"])
+        code, _, err = self.run_cli("prune", "--lane", "main")
+        self.assertEqual(code, 3)  # no list, nothing removed
+        self.assertIn("nothing removed", err)
+        self.assertEqual(len(list(self.lane().glob("*.yaml"))), 5)
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c",
+            'print(\'[{"id":"pa-live","status":"running"},{"id":"pa-closed","status":"closed"}]\')'])
+        code, out, err = self.run_cli("prune", "--lane", "main")
+        self.assertEqual(code, 0, err)
+        left = sorted(p.name for p in self.lane().glob("*.yaml"))
+        self.assertEqual(left, ["codex-bad.yaml", "codex-live.yaml", "codex-old.yaml"])
+        self.assertIn("removed stale codex-gone.yaml", out)
+        self.assertIn("kept codex-old.yaml: stepped down", out)
+
+    def test_register_checks_paseo_agent_when_the_list_is_readable(self):
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c",
+            'print(\'[{"id":"pa-full-id","status":"idle"}]\')'])
+        code, _, err = self.reg(session="typo", paseo="pa-full")
+        self.assertEqual(code, 3)
+        self.assertIn("full Paseo agent ID", err)
+        self.assertFalse((self.lane() / "codex-typo.yaml").exists())
+        self.assertEqual(self.reg(session="ok", paseo="pa-full-id")[0], 0)
+
+    def test_prune_lists_again_inside_the_lock(self):
+        self.reg(session="new", paseo="pa-new")
+        counter = Path(self.tmp.name) / "calls"
+        # first list: pa-new not yet shown; second list (inside the lock): pa-new is running
+        script = ("import sys,pathlib;c=pathlib.Path(sys.argv[1]);n=int(c.read_text()) if c.exists() else 0;"
+                  "c.write_text(str(n+1));print('[]' if n==0 else '[{\"id\":\"pa-new\",\"status\":\"running\"}]')")
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", script, str(counter)])
+        code, out, err = self.run_cli("prune", "--lane", "main")
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.lane() / "codex-new.yaml").exists())
+        self.assertEqual(counter.read_text(), "2")
+
+    def test_other_case_session_cannot_change_a_file(self):
+        self.assertEqual(self.reg(session="snd")[0], 0)
+        before = (self.lane() / "codex-snd.yaml").read_text(encoding="utf-8")
+        for cmd, extra in (("step-down", ()), ("set-model", ("--model", "x")), ("remove", ())):
+            code, _, err = self.run_cli(cmd, "--lane", "main", "--harness", "codex", "--session", "SND", *extra)
+            self.assertEqual(code, 3, cmd)  # Windows: same file, other identity; elsewhere: no such file
+        self.assertEqual((self.lane() / "codex-snd.yaml").read_text(encoding="utf-8"), before)
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "snd")[0], 0)
+        code, _, _ = self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "new",
+                                  "--predecessor", "codex-SND", "--model", "m", "--paseo-agent", "pa-2")
+        self.assertEqual(code, 3)
+        self.assertTrue((self.lane() / "codex-snd.yaml").exists())
+        self.assertFalse((self.lane() / "claude-new.yaml").exists())
+
+    def test_unrecognized_paseo_output_is_unreadable(self):
+        self.reg(session="a", paseo="pa-a")
+        for shape in ('{"agents":[{"id":"pa-a","status":"idle"}]}', '[{"agentId":"pa-a","state":"idle"}]',
+                      '[{"id":"pa-a"}]'):
+            os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", f"print({shape!r})"])
+            code, _, err = self.run_cli("prune", "--lane", "main")
+            self.assertEqual(code, 3, shape)
+            self.assertIn("nothing removed", err)
+            self.assertTrue((self.lane() / "codex-a.yaml").exists())
+        os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", "print('[]')"])
+        self.assertEqual(self.run_cli("prune", "--lane", "main")[0], 0)  # a well-formed empty list is a real answer
+        self.assertFalse((self.lane() / "codex-a.yaml").exists())
+
+    def test_seat_by_an_agent_already_in_the_lane(self):
+        self.reg(session="old", roles="implementation,integration")
+        self.assertEqual(self.run_cli("register", "--lane", "main", "--harness", "claude", "--session", "peer", "--model",
+                                      "m", "--paseo-agent", "pa-1", "--roles", "review", "--name", "Reviewer")[0], 0)
+        peer = self.lane() / "claude-peer.yaml"
+        peer.write_text(peer.read_text(encoding="utf-8").replace(ma.read_address(peer)["started"], "2000-01-01"),
+                        encoding="utf-8")
+        started = "2000-01-01"
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        code, _, err = self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "peer",
+                                    "--predecessor", "codex-old", "--model", "m", "--paseo-agent", "pa-1")
+        self.assertEqual(code, 0, err)
+        d = ma.read_address(self.lane() / "claude-peer.yaml")
+        self.assertEqual(d["roles"], ["review", "implementation", "integration"])
+        self.assertEqual((d["started"], d.get("name")), (started, "Reviewer"))
+        self.assertFalse((self.lane() / "codex-old.yaml").exists())
+        self.assertEqual(self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "peer",
+                                      "--predecessor", "claude-peer", "--model", "m", "--paseo-agent", "pa-1")[0], 2)
+
+    def test_main_root_with_separate_git_dir(self):
+        wt, gd = Path(self.tmp.name) / "wt", Path(self.tmp.name) / "gitdir"
+        subprocess.run(["git", "init", "-q", "--separate-git-dir", str(gd), str(wt)], check=True)
+        (wt / ".gitignore").write_text("/.mercury/agents/\n", encoding="utf-8")
+        (wt / "sub").mkdir()
+        r = subprocess.run([sys.executable, "-B", str(Path(ma.__file__)), "register", "--lane", "main", "--harness",
+                            "codex", "--session", "s1", "--model", "m", "--paseo-agent", "p", "--roles", "review"],
+                           cwd=wt / "sub", capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((wt / ".mercury" / "agents" / "main" / "codex-s1.yaml").exists())
+        # from a linked worktree of an ordinary repository, the files go to the main checkout
+        g = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", "init"], check=True)
+        linked = Path(self.tmp.name) / "linked"
+        subprocess.run(g + ["worktree", "add", "-q", str(linked)], check=True)
+        r = subprocess.run([sys.executable, "-B", str(Path(ma.__file__)), "list", "--lane", "main"],
+                           cwd=linked, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.reg(session="s9")
+        r = subprocess.run([sys.executable, "-B", str(Path(ma.__file__)), "list", "--lane", "main"],
+                           cwd=linked, capture_output=True, text=True)
+        self.assertIn("codex-s9.yaml", r.stdout)
+
+    def test_list_non_ascii_through_a_western_code_page_pipe(self):
+        self.assertEqual(self.reg(session="s1", roles="第二层：设计库管理")[0], 0)
+        env = dict(os.environ, PYTHONIOENCODING="cp1252")
+        env.pop("PYTHONUTF8", None)
+        for extra in ((), ("--json",)):
+            r = subprocess.run([sys.executable, "-B", str(Path(ma.__file__)), "--root", str(self.root), "list",
+                                "--lane", "main", *extra], capture_output=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+            self.assertIn("第二层", r.stdout.decode("utf-8"))
+
+
+class EncodingTests(Base):
+    def test_non_utf8_address_file(self):
+        self.lane().mkdir(parents=True)
+        (self.lane() / "codex-x.yaml").write_bytes("mercury-agent: 1\n".encode("utf-16"))
+        code, out, _ = self.run_cli("list", "--lane", "main")
+        self.assertEqual(code, 0)
+        self.assertIn("INVALID", out)
+        self.assertEqual(self.reg(session="s3")[0], 0)
+
+
+class MessageTests(Base):
+    def setUp(self):
+        super().setUp()
+        os.environ["CODEX_THREAD_ID"] = "rcv"
+        self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
+
+    def write(self, body="line one\n  indented: yes\n\nlast", to_session="rcv", from_session="snd", kind="request"):
+        code, out, err = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", from_session,
+                                      "--to-harness", "codex", "--to-session", to_session, "--type", kind,
+                                      "--task", "#833", "--body", "-", stdin=body)
+        self.assertEqual(code, 0, err)
+        return out.strip()
+
+    def read(self, pointer, *extra):
+        return self.run_cli("msg-read", "--pointer", pointer, "--lane", "main", "--harness", "codex", *extra)
+
+    def test_unregistered_sender_leaves_file(self):
+        pointer = self.write()
+        self.assertEqual(self.run_cli("remove", "--lane", "main", "--harness", "claude", "--session", "snd")[0], 0)
+        code, _, err = self.read(pointer)
+        self.assertEqual(code, 3)
+        self.assertIn("sender", err)
+        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
+
+    def test_stepped_down_sender_only_hands_over(self):
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "claude", "--session", "snd")[0], 0)
+        pointer = self.write()
+        code, _, err = self.read(pointer)
+        self.assertEqual(code, 3)
+        self.assertIn("stepped down", err)
+        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
+        self.assertEqual(self.read(self.write(kind="handover"))[0], 0)
+
+    def test_sender_session_case_must_match(self):
+        pointer = self.write(from_session="SND")  # claude-SND.yaml is the same file name as claude-snd.yaml on Windows
+        code, _, err = self.read(pointer)
+        self.assertEqual(code, 3)
+        self.assertIn("sender", err)
+
+    @unittest.skipUnless(os.name == "nt", "directory junctions are Windows-only")
+    def test_junction_outside(self):
+        import _winapi
+        pointer = self.write()
+        real = Path(ma.parse_yaml(pointer)["file"])
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / real.name).write_text(real.read_text(encoding="utf-8"), encoding="utf-8")
+        _winapi.CreateJunction(str(outside), str(real.parent / "j"))
+        code, _, _ = self.read(pointer.replace(ma.q(str(real)), ma.q(str(real.parent / "j" / real.name))))
+        self.assertEqual(code, 3)
+        self.assertTrue((outside / real.name).exists())
+
+    def test_sender_paseo_agent_must_match(self):
+        pointer = self.write()
+        code, _, err = self.read(pointer, "--sender-paseo-agent", "someone-else")
+        self.assertEqual(code, 3)
+        self.assertIn("sender ID", err)
+        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
+        self.assertEqual(self.read(pointer, "--sender-paseo-agent", "pa-1")[0], 0)
+
+    def test_body_with_indented_first_line(self):
+        body = "  indented first line\nback at column one\n"
+        pointer = self.write(body=body)
+        text = Path(ma.parse_yaml(pointer)["file"]).read_text(encoding="utf-8")
+        self.assertIn("body: |2\n    indented first line\n  back at column one\n", text)
+        code, out, err = self.read(pointer)
+        self.assertEqual((code, out), (0, body), err)
+
+    def test_full_message_needs_body_not_file(self):
+        pointer = self.write()
+        path = Path(ma.parse_yaml(pointer)["file"])
+        path.write_text(pointer + "\n", encoding="utf-8")  # a pointer saved where the full message belongs
+        code, _, _ = self.read(pointer)
+        self.assertEqual(code, 2)
+        self.assertTrue(path.exists())
+        self.assertEqual(self.run_cli("msg-check", str(path))[0], 2)
+
+    def test_non_ascii_body_through_a_real_pipe(self):
+        # Catches the old text-mode read only where a pipe's default encoding is not UTF-8 (Windows: gbk, cp1252 ...).
+        script = Path(ma.__file__)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+        body = "中文正文：第一行\n第二行 ü\n"
+        r = subprocess.run([sys.executable, "-B", str(script), "--root", str(self.root), "msg-write",
+                            "--from-harness", "claude", "--from-session", "snd", "--to-harness", "codex",
+                            "--to-session", "rcv", "--type", "report", "--body", "-"],
+                           input=body.encode("utf-8"), capture_output=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        pointer = r.stdout.decode("utf-8").strip()
+        code, out, err = self.read(pointer)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, body)
+
+    def test_request_needs_task(self):
+        code, _, err = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", "snd",
+                                    "--to-harness", "codex", "--to-session", "rcv", "--type", "request",
+                                    "--body", "-", stdin="x")
+        self.assertEqual(code, 2)
+        self.assertIn("task", err)
+        code, _, _ = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", "snd",
+                                  "--to-harness", "codex", "--to-session", "rcv", "--type", "report",
+                                  "--body", "-", stdin="x")
+        self.assertEqual(code, 0)
+
+    def test_bad_paseo_command_is_unknown(self):
+        os.environ["MERCURY_PASEO_LS"] = "not json"
+        code, out, _ = self.run_cli("list", "--lane", "main", "--check-paseo")
+        self.assertEqual(code, 0)
+        self.assertIn("[unknown]", out)
+
+    def test_write_then_read_deletes(self):
+        pointer = self.write()
+        path = Path(ma.parse_yaml(pointer)["file"])
+        self.assertTrue(path.is_file())
+        self.assertEqual(path.parent, self.root / ".tmp" / "msg")
+        code, out, _ = self.run_cli("msg-check", str(path))
+        self.assertEqual((code, out.strip()), (0, "OK"))
+        code, out, err = self.read(pointer)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "line one\n  indented: yes\n\nlast\n")
+        self.assertFalse(path.exists())
+
+    def test_wrong_recipient_leaves_file(self):
+        pointer = self.write(to_session="someone-else")
+        code, _, _ = self.read(pointer)
+        self.assertEqual(code, 3)
+        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
+
+    def test_path_outside_msg_dir(self):
+        pointer = self.write()
+        real = Path(ma.parse_yaml(pointer)["file"])
+        outside = self.root / "elsewhere.yaml"
+        outside.write_text(real.read_text(encoding="utf-8"), encoding="utf-8")
+        bad = pointer.replace(ma.q(str(real)), ma.q(str(outside)))
+        code, _, err = self.read(bad)
+        self.assertEqual(code, 3)
+        self.assertIn("inside", err)
+        self.assertTrue(outside.exists())
+        dotdot = pointer.replace(ma.q(str(real)), ma.q(str(real.parent / ".." / "msg" / ".." / ".." / "elsewhere.yaml")))
+        self.assertEqual(self.read(dotdot)[0], 3)
+
+    def test_mismatched_pointer(self):
+        pointer = self.write()
+        code, _, err = self.read(pointer.replace("type: request", "type: report"))
+        self.assertEqual(code, 3)
+        self.assertIn("type", err)
+        self.assertEqual(self.read(pointer.replace('task: "#833"', 'task: "#1"'))[0], 3)
+        code, _, err = self.read(pointer.replace("harness: claude", "harness: agy"))
+        self.assertEqual(code, 3)
+        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
+
+    def test_symlink_outside(self):
+        pointer = self.write()
+        real = Path(ma.parse_yaml(pointer)["file"])
+        outside = self.root / "target.yaml"
+        outside.write_text(real.read_text(encoding="utf-8"), encoding="utf-8")
+        link = real.parent / "link.yaml"
+        try:
+            os.symlink(outside, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("cannot create symlinks on this platform")
+        code, _, _ = self.read(pointer.replace(ma.q(str(real)), ma.q(str(link))))
+        self.assertEqual(code, 3)
+        self.assertTrue(outside.exists())
+
+    def test_bad_messages(self):
+        with self.assertRaisesRegex(ma.Invalid, "unknown key 'x'"):
+            ma.validate_message(ma.parse_yaml("mercury-message: 1\nx: 1\n"))
+        with self.assertRaisesRegex(ma.Invalid, "body"):
+            ma.validate_message(ma.parse_yaml(
+                "mercury-message: 1\nfrom: {harness: claude, session: a}\nto: {harness: codex, session: b}\ntype: report\n"))
+
+    def test_msg_write_not_ignored(self):
+        (self.root / ".gitignore").write_text("", encoding="utf-8")
+        code, _, err = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", "s",
+                                    "--to-harness", "codex", "--to-session", "t", "--type", "report",
+                                    "--body", "-", stdin="x")
+        self.assertEqual(code, 3)
+        self.assertIn("/.tmp/msg/", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

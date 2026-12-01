@@ -6,8 +6,8 @@ remove these.
 
 ## Who does what
 
-- **The integrating agent** is the agent assigned integration and Git writes in its starting prompt. If no agent
-  holds that role, the user-facing session that owns the PR integrates.
+- **The integrating agent** is the agent assigned integration and Git writes in its starting prompt, for the pull
+  requests it opened or was handed; any other pull request is integrated by the user-facing session that owns it.
   The integrating agent carries its pull request through review, repairs, Argus, and merge and reports the result.
   It finishes or closes its open pull requests before handing over the role. If the user explicitly hands an open
   pull request to the successor, the successor confirms its current head, obtains a fresh independent review
@@ -68,7 +68,11 @@ Checking fenced examples or looking up references is outside the local guard's t
      not cover.
 3. **Argus on the final head.** When steps 1 and 2 hold, request a review using the configured Argus trigger (in the
    documented Mercury deployment, comment `@argus-review review`) once. Wait for Argus's review of that head with a
-   deadline (15 minutes); if it does not arrive, or Argus reports that its budget is used up,
+   deadline (15 minutes). Read every review, review comment and pull request comment on the pull request without
+   filtering by author: the pull request is the project's own, and a wrong login filter silently finds nothing (in the
+   documented deployment Argus writes as `argus-review[bot]`). Use `gh api --paginate`, because these endpoints
+   return 30 items per page by default.
+   If the review does not arrive, or Argus reports that its budget is used up,
    say so in the pull request and continue: Argus is advisory. After Argus has reviewed a head, do not run it again
    for later commits when every file those commits change is review-exempt as step 1 defines it (an instruction
    file or a path with a segment that starts with a dot never is); state in one sentence in

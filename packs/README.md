@@ -496,6 +496,9 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 - [Dispatch guide](paseo/docs/mercury-dispatch.md): agent addresses, direct YAML messages, task worktrees, independent
   review fingerprints, and short-lived agent cleanup.
 - [Peer starting-prompt template](paseo/docs/peer-start-prompt.md): the user fills it in when creating a long-lived peer.
+- `scripts/mercury_agents.py`: the lane tool, which writes and checks the address files and the CLI message files
+  (see the dispatch guide). A project that selects `paseo` ignores `/.mercury/agents/` and `/.tmp/msg/` in its
+  `.gitignore`; the tool refuses to write otherwise.
 - `rules/mercury-paseo.rules`, installed to `.codex/rules/`: Codex prefix rules that refuse the Paseo control-plane
   commands (permit, agent mode, daemon and its root aliases, onboard); the file lists what they do not cover.
   This pack does not install an equivalent Claude Code rules file; Mercury's own project configuration adds the

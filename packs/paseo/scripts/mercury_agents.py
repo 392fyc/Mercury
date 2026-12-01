@@ -1,0 +1,760 @@
+#!/usr/bin/env python3
+"""Read and write Mercury lane address files and CLI-fallback message files.
+
+Implements the contract in packs/paseo/docs/mercury-dispatch.md, section "Lane addresses and messages"
+(Mercury Issue #833): one ignored address file per long-lived agent under `<main>/.mercury/agents/<lane>/`, and
+full messages under `<main>/.tmp/msg/` that a one-line flow-mapping pointer refers to. The tool reads and writes
+only the fixed YAML subset the guide shows; it never edits another agent's file and never deletes a stale one.
+Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule, conflict).
+"""
+import argparse
+import contextlib
+import datetime
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HARNESSES = ("claude", "codex", "agy")
+ROLES = ("design", "implementation", "verification", "review", "integration")
+TYPES = ("request", "report", "handover")
+ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+ENV_SESSION = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+LOCK_WAIT = 10  # seconds to wait for another command on the same lane
+
+
+class Invalid(Exception):  # exit 2
+    pass
+
+
+class Refused(Exception):  # exit 3
+    pass
+
+
+# ---------------------------------------------------------------- YAML subset
+def q(s):
+    """Double-quoted scalar; JSON string syntax is valid YAML, so no value can add a key or a line."""
+    return json.dumps(str(s), ensure_ascii=False)
+
+
+class Quoted(str):
+    """A string written in double quotes (so `true` and `1` stay distinguishable from text)."""
+
+
+def _skip_ws(t, i):
+    while i < len(t) and t[i] in " \t":
+        i += 1
+    return i
+
+
+def _scalar(t, i, stops):
+    i = _skip_ws(t, i)
+    if i < len(t) and t[i] == '"':
+        try:
+            val, j = json.JSONDecoder().raw_decode(t, i)
+        except ValueError as e:
+            raise Invalid(f"bad quoted string: {e}")
+        if not isinstance(val, str):
+            raise Invalid("bad quoted string")
+        return Quoted(val), j
+    j = i
+    while j < len(t) and t[j] not in stops:
+        j += 1
+    return re.split(r"\s#", t[i:j].strip(), maxsplit=1)[0].strip(), j
+
+
+def _flow(t, i):
+    """Parse a flow value (`[a, b]`, `{k: v}` or a scalar) starting at i; return (value, next index)."""
+    i = _skip_ws(t, i)
+    if i < len(t) and t[i] == "[":
+        out, i = [], i + 1
+        while True:
+            i = _skip_ws(t, i)
+            if i < len(t) and t[i] == "]":
+                return out, i + 1
+            v, i = _scalar(t, i, ",]")
+            out.append(v)
+            i = _skip_ws(t, i)
+            if i < len(t) and t[i] == ",":
+                i += 1
+            elif not (i < len(t) and t[i] == "]"):
+                raise Invalid("unterminated list")
+    if i < len(t) and t[i] == "{":
+        out, i = {}, i + 1
+        while True:
+            i = _skip_ws(t, i)
+            if i < len(t) and t[i] == "}":
+                return out, i + 1
+            k, i = _scalar(t, i, ":,}")
+            if not (i < len(t) and t[i] == ":") or not k or k in out:
+                raise Invalid(f"bad or duplicate mapping key {k!r}")
+            out[str(k)], i = _flow(t, i + 1)
+            i = _skip_ws(t, i)
+            if i < len(t) and t[i] == ",":
+                i += 1
+            elif not (i < len(t) and t[i] == "}"):
+                raise Invalid("unterminated mapping")
+    return _scalar(t, i, ",]}")
+
+
+def _value(text):
+    text = text.strip()
+    v, i = _flow(text, 0)
+    rest = text[i:].strip()
+    if rest and not rest.startswith("#"):
+        raise Invalid(f"unexpected text after value: {rest[:30]!r}")
+    return v
+
+
+def parse_yaml(text):
+    """Parse top-level `key: value` lines, one nested mapping level, flow values and `|` literal blocks."""
+    text = text.replace("\r\n", "\n").lstrip("﻿")
+    if text.lstrip().startswith("{"):
+        v = _value(text)
+        if not isinstance(v, dict):
+            raise Invalid("expected a mapping")
+        return v
+    lines, doc, i = text.split("\n"), {}, 0
+    while i < len(lines):
+        raw = lines[i]
+        i += 1
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        m = re.match(r"([A-Za-z][A-Za-z0-9-]*):(?:[ \t]+(.*))?$", raw)
+        if not m:
+            raise Invalid(f"line {i}: cannot parse {raw[:40]!r}")
+        key, rest = m.group(1), (m.group(2) or "").strip()
+        if key in doc:
+            raise Invalid(f"duplicate key '{key}'")
+        block = []
+        while i < len(lines) and (lines[i].startswith((" ", "\t")) or not lines[i].strip()):
+            block.append(lines[i])
+            i += 1
+        has_block = any(b.strip() for b in block)
+        if rest.startswith("|"):
+            mod = re.sub(r"^2", "", rest[1:]).strip()  # `|2` states the two-space indentation the writer uses
+            if mod and not mod.startswith("#"):
+                raise Invalid(f"key '{key}': only a plain `|` or `|2` block is supported")
+            body = []
+            for b in block:
+                if b.strip() and not b.startswith("  "):
+                    raise Invalid(f"key '{key}': block line is not indented by two spaces")
+                body.append(b[2:])
+            doc[key] = "\n".join(body).rstrip("\n") + "\n" if has_block else ""
+        elif rest == "" or rest.startswith("#"):
+            doc[key] = parse_yaml("\n".join(b.lstrip() for b in block)) if has_block else ""
+        else:
+            if has_block:
+                raise Invalid(f"key '{key}': unexpected indented lines")
+            doc[key] = _value(rest)
+    return doc
+
+
+def _check_id(name, v):
+    if not isinstance(v, str) or not ID_RE.fullmatch(v) or ".." in v:
+        raise Invalid(f"{name}: must match [A-Za-z0-9_.-]{{1,128}} and not contain '..': {str(v)[:40]!r}")
+    return v
+
+
+def _check_enum(name, v, allowed):
+    if v not in allowed:
+        raise Invalid(f"{name}: must be one of {'|'.join(allowed)}, got {str(v)[:40]!r}")
+
+
+def _check_keys(doc, required, optional, what):
+    for k in doc:
+        if k not in required and k not in optional:
+            raise Invalid(f"{what}: unknown key '{k}'")
+    for k in required:
+        if k not in doc:
+            raise Invalid(f"{what}: missing required key '{k}'")
+
+
+def _check_version(doc, key):
+    if isinstance(doc[key], Quoted) or doc[key] != "1":
+        raise Invalid(f"{key}: must be 1")
+
+
+def _check_str(name, v):
+    if not isinstance(v, str) or not v.strip() or "\n" in v:
+        raise Invalid(f"{name}: must be a non-empty one-line string")
+
+
+def validate_address(d):
+    _check_keys(d, ("mercury-agent", "lane", "harness", "session", "model", "paseo-agent", "roles", "started"),
+                ("name", "stepped-down"), "address file")
+    _check_version(d, "mercury-agent")
+    _check_id("lane", d["lane"])
+    _check_enum("harness", d["harness"], HARNESSES)
+    _check_id("session", d["session"])
+    for k in ("model", "paseo-agent", "name"):
+        if k in d:
+            _check_str(k, d[k])
+    r = d["roles"]
+    if isinstance(r, list):
+        if not r:
+            raise Invalid("roles: list is empty")
+        for x in r:
+            _check_enum("roles", x, ROLES)
+    else:
+        _check_str("roles", r)
+        if len(r) > 300:
+            raise Invalid("roles: description is too long (use one or two sentences)")
+    if not isinstance(d["started"], str) or not DATE_RE.fullmatch(d["started"]):
+        raise Invalid("started: must be YYYY-MM-DD")
+    if "stepped-down" in d and (isinstance(d["stepped-down"], Quoted) or d["stepped-down"] not in ("true", True)):
+        raise Invalid("stepped-down: must be true when present")
+    return d
+
+
+def _check_party(name, p):
+    if not isinstance(p, dict):
+        raise Invalid(f"{name}: must be a mapping with harness and session")
+    _check_keys(p, ("harness", "session"), (), name)
+    _check_enum(f"{name}.harness", p["harness"], HARNESSES)
+    _check_id(f"{name}.session", p["session"])
+
+
+def validate_message(d, pointer=False):
+    """A full message carries `body` and never `file`; a CLI pointer carries `file` and never `body`."""
+    if pointer:
+        _check_keys(d, ("mercury-message", "from", "to", "type", "file"), ("task",), "pointer")
+    else:
+        _check_keys(d, ("mercury-message", "from", "to", "type", "body"), ("task",), "message")
+    _check_version(d, "mercury-message")
+    _check_party("from", d["from"])
+    _check_party("to", d["to"])
+    _check_enum("type", d["type"], TYPES)
+    if d["type"] == "request" and "task" not in d:
+        raise Invalid("message: a request must name its task (the receiver answers it with a report on that task)")
+    for k in ("task", "file"):
+        if k in d:
+            _check_str(k, d[k])
+    if "body" in d and not isinstance(d["body"], str):
+        raise Invalid("body: must be a literal block")
+    if not pointer and not d["body"].strip():
+        raise Invalid("message: body is empty")
+    return d
+
+
+def read_stdin():
+    """Standard input as UTF-8 whatever the console code page is (a Windows pipe defaults to the ANSI code page)."""
+    raw = getattr(sys.stdin, "buffer", None)
+    if raw is None:  # a text stream with no bytes underneath (tests)
+        return sys.stdin.read()
+    try:
+        return raw.read().decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise Invalid(f"standard input is not UTF-8: {e.reason}")
+
+
+def dump_address(d):
+    roles = d["roles"]
+    roles_s = "[" + ", ".join(roles) + "]" if isinstance(roles, list) else q(roles)
+    out = ["mercury-agent: 1", f"lane: {d['lane']}", f"harness: {d['harness']}", f"session: {q(d['session'])}",
+           f"model: {q(d['model'])}", f"paseo-agent: {q(d['paseo-agent'])}"]
+    if d.get("name"):
+        out.append(f"name: {q(d['name'])}")
+    out += [f"roles: {roles_s}", f"started: {q(d['started'])}"]
+    if d.get("stepped-down"):
+        out.append("stepped-down: true")
+    return "\n".join(out) + "\n"
+
+
+def dump_message(m):
+    out = ["mercury-message: 1", "from:", f"  harness: {m['from']['harness']}", f"  session: {q(m['from']['session'])}",
+           "to:", f"  harness: {m['to']['harness']}", f"  session: {q(m['to']['session'])}", f"type: {m['type']}"]
+    if m.get("task"):
+        out.append(f"task: {q(m['task'])}")
+    out.append("body: |2")  # explicit indentation: a body whose first line is indented still parses in standard YAML
+    out += [("  " + ln) if ln else "" for ln in m["body"].replace("\r\n", "\n").rstrip("\n").split("\n")]
+    return "\n".join(out) + "\n"
+
+
+def dump_pointer(m, path):
+    f, t = m["from"], m["to"]
+    task = f", task: {q(m['task'])}" if m.get("task") else ""
+    return (f"{{mercury-message: 1, from: {{harness: {f['harness']}, session: {q(f['session'])}}}, "
+            f"to: {{harness: {t['harness']}, session: {q(t['session'])}}}, type: {m['type']}{task}, file: {q(path)}}}")
+
+
+# ------------------------------------------------------------------ locations
+def _git(root, *args):
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8")
+
+
+def main_root(arg):
+    if arg:
+        return Path(os.path.realpath(arg))
+    r = _git(".", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-toplevel")
+    out = r.stdout.splitlines() if r.returncode == 0 else []
+    if len(out) != 3:
+        raise Invalid("not inside a Git work tree; pass --root <main checkout>")
+    git_dir, common = (os.path.normcase(os.path.realpath(x)) for x in out[:2])
+    if git_dir == common:  # in the main worktree, also when it uses --separate-git-dir
+        return Path(os.path.realpath(out[2]))
+    parent = os.path.dirname(common)  # in a linked worktree: the usual layout keeps the common dir at <main>/.git
+    if os.path.normcase(os.path.realpath(os.path.join(parent, ".git"))) == common:
+        return Path(os.path.realpath(parent))
+    raise Invalid("cannot locate the main checkout from this linked worktree; pass --root <main checkout>")
+
+
+def require_ignored(root, path, hint):
+    rel = os.path.relpath(path, root).replace(os.sep, "/")
+    if _git(root, "check-ignore", "-q", rel).returncode != 0:
+        raise Refused(f"refusing to write {rel}: Git does not ignore it. Ignore {hint} in the project's .gitignore first.")
+
+
+def lane_dir(root, lane):
+    return root / ".mercury" / "agents" / _check_id("lane", lane)
+
+
+def msg_dir(root):
+    return root / ".tmp" / "msg"
+
+
+def resolve_session(harness, session):
+    _check_enum("harness", harness, HARNESSES)
+    if session:
+        return _check_id("session", session)
+    var = ENV_SESSION.get(harness)
+    if not var:
+        raise Invalid(f"{harness} has no session environment variable; pass --session")
+    if not os.environ.get(var):
+        raise Invalid(f"--session not given and {var} is not set; the session ID is never guessed")
+    return _check_id("session", os.environ[var])
+
+
+def addr_path(root, lane, harness, session):
+    return lane_dir(root, lane) / f"{harness}-{session}.yaml"
+
+
+def read_text(path):
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:  # for example a file saved as UTF-16 by Windows PowerShell 5.1
+        raise Invalid(f"{Path(path).name} is not UTF-8: {e.reason}")
+
+
+def read_address(path):
+    return validate_address(parse_yaml(read_text(path)))
+
+
+def write_file(path, text, exclusive=False):
+    """Create `path` (exclusive) or replace it atomically (temp file in the same directory, then os.replace)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if exclusive:
+        try:
+            with open(path, "x", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        except FileExistsError:
+            raise Refused(f"{path.name} already exists; run `remove` first if it is yours")
+        return
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+@contextlib.contextmanager
+def lane_lock(root, lane):
+    """Hold `<lane dir>/.lock` while one command checks and changes the lane's files, so that a seat change
+    (write the successor, delete the predecessor) is not interleaved with another command on the same lane."""
+    folder = lane_dir(root, lane)
+    folder.mkdir(parents=True, exist_ok=True)
+    lock = folder / ".lock"
+    require_ignored(root, lock, "/.mercury/agents/")
+    deadline = time.monotonic() + LOCK_WAIT
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:  # never taken over automatically: two takers could both end up holding it
+            if time.monotonic() > deadline:
+                raise Refused(f"lane {lane} is busy ({lock}, held by another command); retry. If no lane tool command "
+                              f"is running, a command that died left it: ask the user to remove it")
+            time.sleep(0.1)
+    try:
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            lock.unlink()
+
+
+def parse_roles(text):
+    parts = [p.strip() for p in text.split(",")]
+    return parts if all(p in ROLES for p in parts) else text.strip()
+
+
+def paseo_status():
+    """Return {paseo-agent id: status} from `paseo ls`, or None if the list could not be read."""
+    try:
+        argv = json.loads(os.environ["MERCURY_PASEO_LS"]) if os.environ.get("MERCURY_PASEO_LS") else \
+            ["paseo", "ls", "--global", "--background", "--json"]
+        # On Windows the CLI is `paseo.cmd`, which a plain argv does not find; resolve it through PATH first.
+        argv[0] = shutil.which(argv[0]) or argv[0]
+        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        if r.returncode != 0:
+            return None
+        # Paseo 0.18.2 prints a list of objects with a full `id` and a `status`. Any other shape counts as unreadable,
+        # never as an empty list: prune would otherwise take every live agent for stale.
+        data = json.loads(r.stdout)
+        if not isinstance(data, list) or not all(
+                isinstance(x, dict) and isinstance(x.get("id"), str) and x["id"] and isinstance(x.get("status"), str)
+                for x in data):
+            return None
+        return {x["id"]: x["status"] for x in data}
+    except (OSError, ValueError, TypeError, IndexError, subprocess.TimeoutExpired):
+        return None
+
+
+# ------------------------------------------------------------------- commands
+def new_address(a, session, roles):
+    d = {"mercury-agent": "1", "lane": a.lane, "harness": a.harness, "session": session, "model": a.model,
+         "paseo-agent": a.paseo_agent, "roles": roles, "started": datetime.date.today().isoformat()}
+    if a.name:
+        d["name"] = a.name
+    d = validate_address(d)
+    live = paseo_status()  # a wrong ID would make a live agent's file look stale, and prune would remove it
+    if live is None:
+        print("note: the Paseo agent list could not be read; --paseo-agent was not checked", file=sys.stderr)
+    elif live.get(a.paseo_agent, "closed") == "closed":
+        raise Refused(f"paseo-agent {a.paseo_agent} is not a running agent in `paseo ls`; give your full Paseo agent ID")
+    return d
+
+
+def cmd_register(a):
+    root = main_root(a.root)
+    session = resolve_session(a.harness, a.session)
+    d = new_address(a, session, parse_roles(a.roles))
+    path = addr_path(root, a.lane, a.harness, session)
+    require_ignored(root, path, "/.mercury/agents/")
+    with lane_lock(root, a.lane):
+        write_file(path, dump_address(d), exclusive=True)
+    print(f"registered {path}")
+
+
+def cmd_list(a):
+    root = main_root(a.root)
+    live = paseo_status() if a.check_paseo else None
+    rows = []
+    for p in sorted(lane_dir(root, a.lane).glob("*.yaml")):
+        row = {"file": p.name, "valid": True, "errors": []}
+        try:
+            row["data"] = read_address(p)
+        except (Invalid, OSError) as e:
+            row.update(valid=False, errors=[str(e)])
+        if a.check_paseo:
+            pid = row.get("data", {}).get("paseo-agent")
+            row["paseo"] = "unknown" if live is None or pid is None else \
+                "live" if live.get(pid, "closed") != "closed" else "stale"
+        rows.append(row)
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return
+    for r in rows:
+        if not r["valid"]:
+            print(f"{r['file']}: INVALID: {r['errors'][0]}")
+            continue
+        d = r["data"]
+        roles = ",".join(d["roles"]) if isinstance(d["roles"], list) else d["roles"]
+        extra = (" stepped-down" if d.get("stepped-down") else "") + (f" [{r['paseo']}]" if "paseo" in r else "")
+        print(f"{r['file']}: model={d['model']} paseo-agent={d['paseo-agent']} roles={roles} started={d['started']}{extra}")
+    if not rows:
+        print("(no address files)")
+
+
+def _own(a):
+    """Your own address file, after checking that Git ignores it: a tracked file is never changed or deleted."""
+    root = main_root(a.root)
+    session = resolve_session(a.harness, a.session)
+    path = addr_path(root, a.lane, a.harness, session)
+    require_ignored(root, path, "/.mercury/agents/")
+    return root, session, path
+
+
+def read_own(path, a, session):
+    """Read your own file and check the identity recorded in it: file names ignore case on Windows, session IDs do not."""
+    if not path.is_file():
+        raise Refused(f"{path.name} does not exist; only your own file can be changed")
+    d = read_address(path)
+    if (d["lane"], d["harness"], d["session"]) != (a.lane, a.harness, session):
+        raise Refused(f"{path.name} records lane {d['lane']}, {d['harness']} session {d['session']}, not you; "
+                      "only your own file can be changed")
+    return d
+
+
+def cmd_step_down(a):
+    root, session, path = _own(a)
+    with lane_lock(root, a.lane):
+        d = read_own(path, a, session)
+        d["stepped-down"] = True
+        write_file(path, dump_address(d))
+    print(f"stepped down: {path}")
+
+
+def cmd_set_model(a):
+    """The model is the user's choice for the session: record the current one in your own file."""
+    root, session, path = _own(a)
+    _check_str("model", a.model)
+    with lane_lock(root, a.lane):
+        d = read_own(path, a, session)
+        if d["model"] == a.model:
+            print(f"model unchanged: {a.model}")
+            return
+        old, d["model"] = d["model"], a.model
+        write_file(path, dump_address(validate_address(d)))
+    print(f"model updated: {old} -> {a.model} in {path}")
+
+
+def cmd_seat(a):
+    root, session, path = _own(a)
+    if not re.fullmatch(r"(claude|codex|agy)-[A-Za-z0-9_.-]{1,128}", a.predecessor) or ".." in a.predecessor:
+        raise Invalid("--predecessor must look like <harness>-<session>")
+    pre = lane_dir(root, a.lane) / f"{a.predecessor}.yaml"
+    require_ignored(root, pre, "/.mercury/agents/")
+    with lane_lock(root, a.lane):
+        if not pre.is_file():
+            raise Refused(f"predecessor file {pre.name} does not exist")
+        if os.path.normcase(str(pre)) == os.path.normcase(str(path)):
+            raise Invalid("--predecessor names your own file")
+        pd = read_address(pre)
+        if (pd["lane"], f"{pd['harness']}-{pd['session']}") != (a.lane, a.predecessor):
+            raise Refused(f"{pre.name} records lane {pd['lane']}, {pd['harness']}-{pd['session']}, not "
+                          f"{a.predecessor}; name the predecessor exactly")
+        if not pd.get("stepped-down"):
+            raise Refused(f"predecessor {pre.name} has not set stepped-down: true")
+        old_text = read_text(path) if path.is_file() else None  # an agent already seated in the lane takes over too
+        if old_text is not None:
+            read_own(path, a, session)
+        roles = parse_roles(a.roles) if a.roles else pd["roles"]
+        if old_text is not None and not a.roles:
+            mine = read_address(path)["roles"]
+            if not (isinstance(mine, list) and isinstance(roles, list)):
+                raise Invalid("your file or the predecessor's lists roles as a description; pass --roles")
+            roles = mine + [r for r in roles if r not in mine]
+        d = new_address(a, session, roles)
+        if old_text is not None:
+            own = read_address(path)
+            d["started"] = own["started"]
+            if not a.name and own.get("name"):
+                d["name"] = own["name"]
+        write_file(path, dump_address(d), exclusive=old_text is None)
+        try:
+            pre.unlink()
+        except OSError as e:  # e.g. the file is open in an editor on Windows: undo the seat so a retry starts clean
+            if old_text is None:
+                path.unlink()
+            else:
+                write_file(path, old_text)
+            raise Refused(f"could not remove {pre.name} ({e}); your address file is as before, retry later")
+    print(f"seated {path}; removed {pre.name}")
+
+
+def cmd_prune(a):
+    """Remove address files whose agent a successful Paseo list shows closed or does not show (#833)."""
+    root = main_root(a.root)
+    live = paseo_status()
+    if live is None:
+        raise Refused("could not read the Paseo agent list; nothing removed, ask the user")
+    removed, kept, stale = [], [], []
+    with lane_lock(root, a.lane):
+        for p in sorted(lane_dir(root, a.lane).glob("*.yaml")):
+            try:
+                d = read_address(p)
+            except (Invalid, OSError) as e:
+                kept.append(f"{p.name}: invalid, left for the user ({e})")
+                continue
+            if live.get(d["paseo-agent"], "closed") != "closed":
+                continue
+            if d.get("stepped-down"):
+                kept.append(f"{p.name}: stepped down, left for its successor's seat")
+                continue
+            try:
+                require_ignored(root, p, "/.mercury/agents/")
+            except Refused as e:
+                kept.append(f"{p.name}: {e}")
+                continue
+            stale.append((p, d["paseo-agent"]))
+        if stale:  # an agent may have started and registered since the first list: list again inside the lock
+            live = paseo_status()
+            if live is None:
+                raise Refused("could not read the Paseo agent list again; nothing removed, ask the user")
+            for p, pid in stale:
+                if live.get(pid, "closed") == "closed":
+                    p.unlink()
+                    removed.append(p.name)
+    for n in removed:
+        print(f"removed stale {n}")
+    for k in kept:
+        print(f"kept {k}")
+    if not removed and not kept:
+        print("(nothing stale)")
+
+
+def cmd_remove(a):
+    root, session, path = _own(a)
+    with lane_lock(root, a.lane):
+        read_own(path, a, session)
+        path.unlink()
+    print(f"removed {path}")
+
+
+def cmd_msg_write(a):
+    root = main_root(a.root)
+    body = read_stdin() if a.body == "-" else read_text(a.body_file)
+    m = {"mercury-message": "1", "from": {"harness": a.from_harness, "session": a.from_session},
+         "to": {"harness": a.to_harness, "session": a.to_session}, "type": a.type, "body": body}
+    if a.task:
+        m["task"] = a.task
+    validate_message(m)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    path = msg_dir(root) / f"{stamp}-{a.from_session}-{secrets.token_hex(4)}.yaml"
+    require_ignored(root, path, "/.tmp/msg/")
+    write_file(path, dump_message(m), exclusive=True)
+    print(dump_pointer(m, str(path)))
+
+
+def cmd_msg_read(a):
+    root = main_root(a.root)
+    me = resolve_session(a.harness, a.session)
+    ptr = validate_message(parse_yaml(a.pointer), pointer=True)
+    if ptr["to"] != {"harness": a.harness, "session": me}:
+        raise Refused("pointer is addressed to someone else; take no action and tell the user")
+    sender = addr_path(root, a.lane, ptr["from"]["harness"], ptr["from"]["session"])
+    try:
+        sd = read_address(sender)
+    except (Invalid, OSError):
+        sd = None
+    # Compare the file's own values: file names do not keep case on Windows, session IDs do.
+    if sd is None or sd["lane"] != a.lane or (sd["harness"], sd["session"]) != (ptr["from"]["harness"], ptr["from"]["session"]):
+        raise Refused(f"sender has no valid address file in lane {a.lane}; take no action and tell the user")
+    if sd.get("stepped-down") and ptr["type"] != "handover":
+        raise Refused("sender has stepped down and can only send a handover; take no action and tell the user")
+    if a.sender_paseo_agent is not None and a.sender_paseo_agent != sd["paseo-agent"]:
+        raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
+    if a.check_paseo:
+        live = paseo_status()
+        if live is None:
+            raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
+        if live.get(sd["paseo-agent"], "closed") == "closed":
+            raise Refused("the sender's paseo-agent is not running (stale address file); leaving the file in place, "
+                          "tell the user")
+    base = os.path.normcase(os.path.realpath(msg_dir(root)))
+    real = os.path.realpath(ptr["file"])
+    try:
+        inside = os.path.commonpath([base, os.path.normcase(real)]) == base != os.path.normcase(real)
+    except ValueError:  # another drive on Windows
+        inside = False
+    if not inside or not os.path.isfile(real):
+        raise Refused(f"file does not resolve to a regular file inside {base}; leaving it in place")
+    if _git(root, "check-ignore", "-q", os.path.relpath(real, root).replace(os.sep, "/")).returncode != 0:
+        raise Refused("the message directory is not ignored by Git; leaving the file in place")
+    text = read_text(real)
+    msg = validate_message(parse_yaml(text))
+    for k in ("from", "to", "type", "task"):
+        if msg.get(k) != ptr.get(k):
+            raise Refused(f"message {k} differs from the pointer; leaving the file in place")
+    try:  # the body must reach the reader before the only copy is deleted
+        print(text if a.raw else msg.get("body", ""), end="")
+        sys.stdout.flush()
+    except (OSError, ValueError) as e:
+        raise Refused(f"could not write the message out ({e}); leaving the file in place")
+    os.unlink(real)
+
+
+def cmd_msg_check(a):
+    text = read_stdin() if a.file == "-" else read_text(a.file)
+    validate_message(parse_yaml(text))
+    print("OK")
+
+
+def build_parser():
+    p = argparse.ArgumentParser(description="Mercury lane address and message files (see mercury-dispatch.md).")
+    p.add_argument("--root", help="main checkout (default: found through git rev-parse --git-common-dir)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, lane=True, harness=True, session=True):
+        s = sub.add_parser(name)
+        s.set_defaults(fn=fn)
+        if lane:
+            s.add_argument("--lane", required=True)
+        if harness:
+            s.add_argument("--harness", required=True, choices=HARNESSES)
+        if session:
+            s.add_argument("--session", help="default: CLAUDE_CODE_SESSION_ID (claude) or CODEX_THREAD_ID (codex)")
+        return s
+
+    s = add("register", cmd_register)
+    s.add_argument("--model", required=True)
+    s.add_argument("--paseo-agent", required=True)
+    s.add_argument("--roles", required=True, help="comma list of roles, or a short description")
+    s.add_argument("--name")
+    s = add("list", cmd_list, harness=False, session=False)
+    s.add_argument("--check-paseo", action="store_true")
+    s.add_argument("--json", action="store_true")
+    add("step-down", cmd_step_down)
+    s = add("set-model", cmd_set_model)
+    s.add_argument("--model", required=True, help="the model the host reports for this session now")
+    s = add("seat", cmd_seat)
+    s.add_argument("--predecessor", required=True, help="<harness>-<session> of the stepped-down agent")
+    s.add_argument("--model", required=True)
+    s.add_argument("--paseo-agent", required=True)
+    s.add_argument("--roles", help="default: the predecessor's roles")
+    s.add_argument("--name")
+    add("remove", cmd_remove)
+    add("prune", cmd_prune, harness=False, session=False)
+    s = add("msg-write", cmd_msg_write, lane=False, harness=False, session=False)
+    s.add_argument("--from-harness", required=True, choices=HARNESSES)
+    s.add_argument("--from-session", required=True)
+    s.add_argument("--to-harness", required=True, choices=HARNESSES)
+    s.add_argument("--to-session", required=True)
+    s.add_argument("--type", required=True, choices=TYPES)
+    s.add_argument("--task")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--body-file")
+    g.add_argument("--body", choices=["-"], help="'-' reads the body from stdin")
+    s = add("msg-read", cmd_msg_read)
+    s.add_argument("--pointer", required=True)
+    s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
+    s.add_argument("--check-paseo", action="store_true", help="refuse unless paseo ls shows the sender running")
+    s.add_argument("--raw", action="store_true")
+    s = add("msg-check", cmd_msg_check, lane=False, harness=False, session=False)
+    s.add_argument("file")
+    return p
+
+
+def main(argv=None):
+    a = build_parser().parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):  # roles, bodies and paths may be non-ASCII whatever the console code page
+        sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        a.fn(a)
+    except Invalid as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    except Refused as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 3
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

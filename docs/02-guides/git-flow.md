@@ -274,8 +274,8 @@ instructions in `paseo.json` (see
 
 ## Dev Agent Git Permissions
 
-The agent with the integration role in its starting prompt owns integration and Git writes.
-If no agent holds that role, the user-facing session that owns the PR integrates.
+The agent with the integration role in its starting prompt owns integration and Git writes for the pull requests
+it opened or was handed; any other pull request is integrated by the user-facing session that owns it.
 The table applies to executors without the integration and Git writes role. They hand back checks requiring
 staging (Paseo dispatch rule 2). An agent that holds that role makes Git writes only through the guarded
 entries in [Workflow](#workflow), and the branch protection rules still apply.

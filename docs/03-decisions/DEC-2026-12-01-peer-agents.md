@@ -13,30 +13,37 @@ Status: current. Decided by the user on 2026-12-01 (#833, phases 3 and 5).
 - “roles可以支持字符串来进行一段小心description。handoff执行时依然要保证旧agent退位并要求接手的agent落座”
 - “harness上其实还存在agy，字段还需要加入模型”
 - “这一轮可以先只确定文档和规则，扩散到下游后再把读写lane文档专用的工具加上。”
+- 2026-12-02, Poke migration review (#833): integration is per pull request, not per lane (the user chose "按 PR 归属"), and every request gets a report (the user chose "request 必回 report").
+- “model以用户选择的为准，如果读到的lane 登记文件内自身所对应角色下的model和当前model不符合，应该更新lane 登记文件内的model而不是拒绝工作。”（2026-12-02）
 
 ## Working rules
 
 A lane is the group of agents the user starts for one work route. The user's starting prompt gives each agent its
 roles as a list or a short job description. Only a list containing `integration` grants the integration and
-Git-write role. At most one agent per lane holds it. If none does, the user-facing
-session that owns the PR integrates. The agents share one Paseo workspace and use Git task worktrees.
+Git-write role for the pull requests that agent opened or was handed; several agents in a lane may hold it, and
+no agent writes to another's pull request branch. A pull request that no agent with the role opened or was
+handed is integrated by the user-facing session that owns it. The agents share one Paseo workspace and use Git task worktrees.
 
 The Paseo pack defines a small address book. Each long-lived agent keeps one YAML file with its lane, harness,
-session ID, host-reported model, Paseo agent ID, roles and start date. The harness is `claude`, `codex` or `agy`.
-The default is the main checkout's ignored `.mercury/agents/` directory. An agent writes its own file at start and
+session ID, host-reported model, Paseo agent ID, roles and start date. The model is the user's choice: an agent
+whose own file names another model updates the file and keeps working. The harness is `claude`, `codex` or `agy`.
+The files live in the main checkout's ignored `.mercury/agents/` directory, a fixed location. An agent writes its own file at start and
 removes it on an ordinary stop. Use only files whose agent Paseo still lists as not closed for addressing and counting roles; ask the user when the list cannot be read.
-Until the lane tools follow the downstream rollout, agents skip stale address files and tell the user, who removes them.
+Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` acts only on a successful Paseo list and keeps stepped-down, invalid and Git-tracked files for the user.
 Short-lived workers deliver only in their final replies to their creators.
 
 In a handoff, the outgoing agent stops writing, deals with running operations, marks its file `stepped-down: true`,
 then sends a handover message and stops sending. Peers treat the marked file as a vacant seat and still accept
-its handover. After acceptance, the successor removes the predecessor's file and writes its own in the same step
+its handover. After acceptance, the successor removes the predecessor's file and writes its own in the same step (a successor already in the lane
+keeps its file and adds the predecessor's roles)
 before sending or writing in the handed-over scope, then sends a report announcing itself. Until that report,
 peers hold messages for the vacant role or take them to the user.
 
 Peers send task instructions, corrections and reports directly using the fixed YAML message format. The receiver
 checks the sender's harness and session against the address book and checks that the message is addressed to
 it. Settle questions before sending and give the recipient only what it needs. One agent holds each task.
+Every request names its task and gets one report when the work is done or refused; the sender follows up on a
+request without one. There is no unread list: Paseo MCP delivers a message into the receiver's session.
 An out-of-role request is returned once with the reason. The project's docs provide shared knowledge.
 
 Paseo MCP delivered multiline messages during the 2026-12-01 probe. The CLI delivered only the first line of a
