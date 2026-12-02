@@ -231,8 +231,8 @@ new route to reconcile the task records. Never forward an old pointer addressed 
 
 When an existing peer registers a new session under the same Paseo ID, verify the new lane entry under rule 2
 and check its Paseo ID against the previous address. If the continuity is uncertain, confirm it with the user.
-Send held work or redeliver a confirmed missed request to the verified new session with the original version,
-task, content and request ID when present. Write a new CLI pointer for that recipient. For work already
+Send held work or apply the retry rules below to a missed request at the verified new session. Keep the
+original version, task, content and request ID when present. Write a new CLI pointer for that recipient. For work already
 accepted, give the peer the current return address and ask for its status or saved result.
 
 Short-lived workers (native subagents, reviewers and executors created by an agent) are unregistered and send no
@@ -266,20 +266,24 @@ Quote IDs as strings. Use 1–128 ASCII letters, digits, underscores, hyphens or
 
 Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
 the requester checks the peer's current address and asks for the status, even if neither seat changed.
-Use the status report described below for this check. Compare both records before redelivering.
-If the peer confirms it missed the request, resend the original
-content with the same wire version and request ID when present. If the peer accepted it, agree on the next
-check or ask for its saved result. If the peer is unreachable or the effect is uncertain, keep the request
-open and report the gap to the user. Carry the deadline or next check in the handoff for pending outbound work.
+Use the status report described below for this check. Compare both records before redelivering. If the peer
+confirms it missed the request, resend the original content with the same wire version and ID when present.
+For a version 1 request, first verify that the original can no longer arrive or that the receiver has confirmed
+it will execute that run reference only once. If the peer accepted the request, agree on the next check or ask
+for its saved result. If the peer is unreachable or a retry could duplicate work, keep the request open and
+report the gap to the user. Carry the deadline or next check in the handoff for pending outbound work.
 Before ending a turn with a request still pending, arrange the check. Use a bounded wait in the current turn
 under the project's task contract or an authorized host reminder whose trigger you can verify. If neither can
 run, transfer follow-up to an authorized peer who confirms ownership and the deadline. If no peer accepts,
 report the open request, deadline and next check to the user so they can resume follow-up. An idle session's
 task record does not schedule a check.
 
-**Compatibility.** At startup or after updating the guide, advertise support for version 2 to seated peers in
-the body of a version 1 announcement. Use version 2 with a session after it advertises support or sends a valid
-version 2 message. Otherwise use the original version 1 envelope without `request-id`, with at most one
+**Compatibility.** At startup or after loading this guide in an already seated session, send available peers
+a version 1 `report` without a `task` that announces version 2 support. A peer supporting version 2 acknowledges
+such an announcement once per announcing session with a version 1 `report` without a `task`. Label the body
+as an acknowledgment and state its supported version. An acknowledgment needs no reply.
+Use version 2 with a session after its announcement, acknowledgment or valid version 2 message shows support.
+Otherwise use the original version 1 envelope without `request-id`, with at most one
 outstanding request in each direction per peer and task. Finish pending version 1 work with version 1 replies
 before sending new requests for that peer and task. Match a legacy report against both open and completed
 requests for that task and peer. For repeated work, put a distinct run reference in the request body and ask
@@ -297,14 +301,16 @@ version 2 work and hold the version 2 exchange until support is confirmed.
 **Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
 direction, peer, wire version, task, request ID when present, state, next owner and evidence. For every
 unresolved request, include its original content or a durable reference the successor can read. A CLI message
-file may already have been removed by `msg-read`. Include where to find completed results for replay and any
-earlier run references needed to distinguish delayed version 1 reports from current work.
+file may already have been removed by `msg-read`. When a completed or refused request may still be retried,
+preserve its original requester, version, task, ID or run reference and scope alongside its saved result or
+refusal and any execution evidence. Put this record or its durable reference in the numbered handoff even when
+its result has already been sent. Keep the earlier run references needed to distinguish delayed version 1 reports.
 
 | State at handoff | Who acts next |
 | --- | --- |
 | Accepted here, including completed work awaiting a reply | The seated successor takes over the authorized work or returns the saved result to the requester's current seat. Transfer any running operation and its owner first. |
 | Sent by this seat, reply outstanding | The requester’s successor follows up with the executing peer and gives its verified return address. Execution stays with that peer or its own successor. |
-| Sent, receipt or outcome unknown | The requester retains the original request. Compare both sides’ records, then redeliver to the verified seat using the original ID if the work was missed. If an effect may already have occurred, inspect its evidence or ask the user before repeating it. |
+| Sent, receipt or outcome unknown | The requester retains the original request. Verify the new address and compare both records. Apply the retry rules above. If an effect may already have occurred, inspect its evidence or ask the user before repeating it. |
 
 A queued send is not confirmation of acceptance. If a session ended before it could hand off, recover from the
 surviving task records and refer uncertain ownership or effects to the user. Request transfer carries only the
