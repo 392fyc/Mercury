@@ -26,7 +26,7 @@
     ".codex/agents/mercury-reviewer.toml": "54250f1566b03d53e68d9d29712727f13f787fabd4a8e7a53c87672c7280a3c1",
     ".codex/rules/mercury-git-safety.rules": "a755ec542cfbbc42dd496613fc7978a3c9d0c02b94868c8c1e8338be656b22c7",
     ".codex/rules/mercury-paseo.rules": "981d9f1b4cffc413de89bcecf3e032ea40f9ad797cc017fc50e91f6eefc97b81",
-    ".mercury/packs/core/agents.md": "41f3ab6a0b28ae64a267a41e69e6f456d91efc8f661c08a30a23ca29e8cd9e09",
+    ".mercury/packs/core/agents.md": "b800a813590812d0900ad9208ffb560324b012395928f53c42bfb250b0b64b6c",
     ".mercury/packs/core/claude.md": "3b0679cd55b7a3faa69b8d0eecfc6d10bd08a0047152e31ce93bfcdcd792b72d",
     ".mercury/packs/core/docs/mercury-gate.template.json": "5108484d618f60bf507a36c00dbd623db5a179d771f9c6383a9debf0d36bd84a",
     ".mercury/packs/core/docs/mercury-harness-ownership.md": "5d1e20cd2477dccba45f0f6ecd228991e0522be9fd34e7921868fb2849adcdb4",
@@ -54,7 +54,7 @@
     ".mercury/packs/core/skills/test-file-delivery/references/transfer.md": "58ecc6f9a47805686ee5f5533d3364cb6c4433662a80b767fe9cb06a9816e00c",
     ".mercury/packs/core/skills/test-file-delivery/scripts/transfer.py": "b88eac7ee15bc3d7152850d0eafff01235ca9943fd79fbce32d8061ac4398178",
     ".mercury/packs/core/skills/web-research/LICENSE-deerflow": "b23dff4d4bac8d17b6efaaa7e88c2b730149c4dda45699ce676b719cfdffe7e1",
-    ".mercury/packs/core/skills/web-research/SKILL.md": "0191d5965446729ba95e5b444bbbca36dc8bfcaf7071223eb470540fb1a94d4d",
+    ".mercury/packs/core/skills/web-research/SKILL.md": "57d80f5bd0958fbe803e9c49f4485bf735aa83a41ccbdc8f4e843a05fed40e3a",
     ".mercury/packs/core/skills/web-research/deerflow.md": "2f759e749d0c8fcd024bc861bae55a249cd69c33f432c3a6a2fc66f6f158a7e0",
     ".mercury/packs/kb/agents.md": "fb48440d25353faa2039f3bd3c9e890f18bec04390df9293c28d76bda072de76",
     ".mercury/packs/kb/docs/kb-conventions.md": "41d9b396795680c7ed8a77581340bbc5cf22b72ddf24d7ecddc483d29423a0a6",
@@ -88,7 +88,7 @@
   "mercury_json_sha256": "64fe4340f51c45d5f2913c436f0be075483c624d153a16a1c3264aac25a246e7",
   "schema_version": 1,
   "sections": {
-    "AGENTS.md": "8d3d29fc26933b854cd9bdb8f2560dc7099358fc1a1ef880bed2ca4867f74e3c"
+    "AGENTS.md": "0f290932a3d8152315aee062cc1e8b32632ae10948b13e71cf720454d4fdde80"
   },
   "source": "self"
 }

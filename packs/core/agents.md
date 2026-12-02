@@ -15,7 +15,9 @@ constraints. Restate both rules when delegating to an agent that does not load t
 
 When investigating unexpected behavior in a third-party tool, check the maintainer's issue tracker or discussions
 alongside its documentation. Cite a matching report and compare its conditions with the observation, or give the
-search terms and tracker if nothing relevant turns up. Use public symptoms and versions in search queries.
+search terms and tracker if nothing relevant turns up. Use public symptoms and versions in public queries and
+cite public sources by default. Before sharing a restricted report or its link, verify that the intended audience
+is authorized to receive it.
 
 ## Scope, verification, and completion
 

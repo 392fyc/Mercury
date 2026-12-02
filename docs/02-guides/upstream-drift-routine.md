@@ -36,7 +36,7 @@ Mercury 挂载/借鉴了若干外部组件(cherry-pick 的 skill/agent 文件、
 
 ## 覆盖面与边界
 
-DeerFlow 的研究技能按原文随 core 分发。更新固定版本时，从 `sources/deer-flow/` 复制 `skills/public/deep-research/SKILL.md` 和 `LICENSE` 到 `packs/core/skills/web-research/`，分别命名为 `deerflow.md` 和 `LICENSE-deerflow`。核对这两份文件、技能入口的来源信息及 manifest 后，运行 Mercury 安装器重新生成宿主入口。下游只需现有的 core pack。
+DeerFlow 的研究技能按原文随 core 分发。在任务工作树运行 `python tools/mercury.py source update deer-flow --to <sha>` 更新子模块和 `mercury.json` 的登记，把 `tests/tools/test_mercury_install.py` 中 `RepositorySources` 对 DeerFlow 的预期提交同步到该 SHA。从 `sources/deer-flow/` 复制 `skills/public/deep-research/SKILL.md` 和 `LICENSE` 到 `packs/core/skills/web-research/`，分别命名为 `deerflow.md` 和 `LICENSE-deerflow`。核对这两份文件、技能入口的来源信息及 manifest 后，运行 Mercury 安装器重新生成宿主入口。下游只需现有的 core pack。
 
 - manifest(因而 Tier-1)覆盖 **cherry-pick 文件 + 显式 adapter version-pin**。**纯 transitive npm/cargo 依赖**(`package-lock.json` / `Cargo.lock` 里的间接依赖)不进 manifest —— 由 lockfile 钉版本 + Tier-2 审计(其 discover agent 会扫 lockfile/pin)兜底。
 - **用户级组件**(OMC plugin、`~/.claude/scripts/` 模型 ID 等)漂移走 [#259](https://github.com/392fyc/Mercury/issues/259) user-level governance,不在本 repo PR 流程内 —— Tier-2 会标出,由用户在其全局环境执行更新。
