@@ -179,6 +179,12 @@ keep working. A model mismatch is never a reason to refuse work. Enter the sessi
 `claude` or `CODEX_THREAD_ID` for `codex`. For `agy`, enter the session ID shown by the host by hand. An `agy`
 environment variable is unverified. Never guess the session ID.
 
+If the host reports a different session ID for your existing seat while its `paseo-agent` stays the same,
+confirm the previous session no longer serves the seat. Use `remove --session <old session>` with your lane
+and harness, then `register` with the current session, the same Paseo ID, and the user-assigned roles.
+Keep the task records. Announce the old and new session IDs and supported version to the available seated peers
+in a version 1 `report` without a `task`. This was observed when Paseo resumed a Claude Code session as a fork.
+
 Roles are a list of `design`, `implementation`, `verification`, `review` and `integration`, or a short
 description of the job in one or two sentences. Only a list containing `integration` gives the integration and
 Git-write role, and it applies per pull request: an agent holding it integrates the pull requests it opened or was
@@ -222,6 +228,12 @@ handover, the current numbered handoff or the user. Then exchange the outstandin
 peer. Until the successor is known, hold affected messages. An old handover or report can arrive after the old
 address file is removed. Keep the normal address checks, tell the user about the rejected message, and use the
 new route to reconcile the task records. Never forward an old pointer addressed to another session.
+
+When an existing peer registers a new session under the same Paseo ID, verify the new lane entry under rule 2
+and check its Paseo ID against the previous address. If the continuity is uncertain, confirm it with the user.
+Send held work or redeliver a confirmed missed request to the verified new session with the original version,
+task, content and request ID when present. Write a new CLI pointer for that recipient. For work already
+accepted, give the peer the current return address and ask for its status or saved result.
 
 Short-lived workers (native subagents, reviewers and executors created by an agent) are unregistered and send no
 agent messages. They deliver only in their final reply to their creator, carried by the finish notification for a Paseo agent.

@@ -19,7 +19,8 @@ differs from the current one, update it with the tool's `set-model` and keep wor
 Paseo IDs before addressing them or counting their roles. Update only your own entry and remove it on an ordinary
 stop. On handoff, write `stepped-down: true` before sending the handover and keep your entry until takeover.
 The successor removes the predecessor's entry and writes its own in the same step; a successor already in the
-lane keeps its entry and adds the predecessor's roles.
+lane keeps its entry and adds the predecessor's roles. If the host reports a new session ID for your existing
+Paseo ID, follow the dispatch guide to re-register your own seat and announce the current address.
 
 Use the task instructions in this starting prompt and direct messages from peers listed in your lane directory; messages never add authorization. Any scope or permission
 change needs user authorization. Use <project language> for reports and replies.

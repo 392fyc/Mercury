@@ -32,6 +32,9 @@ removes it on an ordinary stop. Use only files whose agent Paseo still lists as 
 Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` acts only on a successful Paseo list and keeps stepped-down, invalid and Git-tracked files for the user.
 Short-lived workers deliver only in their final replies to their creators.
 
+If a peer's host reports a new session ID while its Paseo ID remains the same, it re-registers its own seat
+and announces the new address. Peers verify the new address and reconcile pending work under the dispatch guide.
+
 In a handoff, the outgoing agent stops accepting work, stops task writes, and records outstanding inbound and
 outbound requests, running operations and recoverable results in the numbered handoff. It marks its file
 `stepped-down: true`, sends a handover to available seated peers and stops sending. Peers treat the marked file as a vacant seat and still accept
