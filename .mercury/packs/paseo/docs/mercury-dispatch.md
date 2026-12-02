@@ -274,9 +274,11 @@ for its saved result. If the peer is unreachable or a retry could duplicate work
 report the gap to the user. Carry the deadline or next check in the handoff for pending outbound work.
 Before ending a turn with a request still pending, arrange the check. Use a bounded wait in the current turn
 under the project's task contract or an authorized host reminder whose trigger you can verify. If neither can
-run, transfer follow-up to an authorized peer who confirms ownership and the deadline. If no peer accepts,
-report the open request, deadline and next check to the user so they can resume follow-up. An idle session's
-task record does not schedule a check.
+run, ask an authorized peer to check the status and confirm the deadline and return route. The peer records the
+answer and delivers it with an allowed message that lets the original requester or its verified successor resume
+follow-up. Only that requester or successor can resend the request. If nobody accepts the check, or the peer
+cannot confirm the requester or successor can take the next step, give the user the open request, deadline,
+available result and next check. An idle session's task record does not schedule a check.
 
 **Compatibility.** At startup or after loading this guide in an already seated session, send available peers
 a version 1 `report` without a `task` that announces version 2 support. A peer supporting version 2 acknowledges
@@ -294,9 +296,11 @@ work recorded by a predecessor. Continue accepted work or resend a saved result 
 of that run. If the same request could be a retry or a new run, confirm the intended run with the requester
 before starting work or reporting a result.
 Keep the wire version and original ID on retries and replies, including after handoff. To reconcile pending work,
-use a version 1 status `report` without a `task` or `request-id` field. Name the task and any original ID in the
-body. This status report closes no request. If a successor only understands version 1, use it to reconcile existing
-version 2 work and hold the version 2 exchange until support is confirmed.
+use a version 1 status `report` without a `task` or `request-id` field. Both sides name the task, original
+requester and original request ID in the body. For a version 1 request, use the run reference if one exists.
+If the run is unclear, say which record cannot be matched and keep the request pending. This status report
+closes no request. If a successor only understands version 1, use it to reconcile existing version 2 work and
+hold the version 2 exchange until support is confirmed.
 
 **Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
 direction, peer, wire version, task, request ID when present, state, next owner and evidence. For every
