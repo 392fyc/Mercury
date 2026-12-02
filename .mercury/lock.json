@@ -26,7 +26,7 @@
     ".codex/agents/mercury-reviewer.toml": "54250f1566b03d53e68d9d29712727f13f787fabd4a8e7a53c87672c7280a3c1",
     ".codex/rules/mercury-git-safety.rules": "a755ec542cfbbc42dd496613fc7978a3c9d0c02b94868c8c1e8338be656b22c7",
     ".codex/rules/mercury-paseo.rules": "981d9f1b4cffc413de89bcecf3e032ea40f9ad797cc017fc50e91f6eefc97b81",
-    ".mercury/packs/core/agents.md": "36a7b037dd954c186592b127e83e2d677918367e71a6407e0979448545bf9647",
+    ".mercury/packs/core/agents.md": "41f3ab6a0b28ae64a267a41e69e6f456d91efc8f661c08a30a23ca29e8cd9e09",
     ".mercury/packs/core/claude.md": "3b0679cd55b7a3faa69b8d0eecfc6d10bd08a0047152e31ce93bfcdcd792b72d",
     ".mercury/packs/core/docs/mercury-gate.template.json": "5108484d618f60bf507a36c00dbd623db5a179d771f9c6383a9debf0d36bd84a",
     ".mercury/packs/core/docs/mercury-harness-ownership.md": "5d1e20cd2477dccba45f0f6ecd228991e0522be9fd34e7921868fb2849adcdb4",
@@ -88,7 +88,7 @@
   "mercury_json_sha256": "64fe4340f51c45d5f2913c436f0be075483c624d153a16a1c3264aac25a246e7",
   "schema_version": 1,
   "sections": {
-    "AGENTS.md": "1b2fb82f63d62ac1594db27e088068a4500f2692b8a2d492c39dfdfced2d448e"
+    "AGENTS.md": "8d3d29fc26933b854cd9bdb8f2560dc7099358fc1a1ef880bed2ca4867f74e3c"
   },
   "source": "self"
 }

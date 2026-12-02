@@ -13,6 +13,10 @@ In research, design, and investigation, start from the goal, hard constraints, a
 against primary sources or direct observation and mark uncertainty. User decisions and authorization are
 constraints. Restate both rules when delegating to an agent that does not load them.
 
+When investigating unexpected behavior in a third-party tool, check the maintainer's issue tracker or discussions
+alongside its documentation. Cite a matching report and compare its conditions with the observation, or give the
+search terms and tracker if nothing relevant turns up. Use public symptoms and versions in search queries.
+
 ## Scope, verification, and completion
 
 Use `.mercury/packs/core/docs/mercury-task-contract.md` for scope, evidence, review, and completion.
