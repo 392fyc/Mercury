@@ -75,5 +75,30 @@
     ],
     "revisit_when": "The rider is removed and direct messages through Paseo become insufficient.",
     "issue": "392fyc/Mercury#712"
+  },
+  {
+    "upstream_repo": "Graphify-Labs/graphify",
+    "evaluated_at": "2026-12-03",
+    "sha_at_evaluation": "9d5aaf128f36a4b58fdff617434b3fb114dbbd19",
+    "license": "Apache-2.0 text; GitHub reports NOASSERTION at the pinned commit",
+    "scope": "Repository code and Markdown navigation",
+    "decision": "not-imported",
+    "reasons": [
+      "Local structural extraction indexed both Python and Markdown and explained callers of a known symbol. The natural-language protocol question did not retrieve its answer.",
+      "The source installer could not verify a permissive SPDX identifier at the pinned revision."
+    ],
+    "revisit_when": "A task needs persistent cross-file graph traversal and the pinned license can be verified by the installer.",
+    "issue": "392fyc/Mercury#851"
+  },
+  {
+    "upstream_repo": "aoci-spec/aoci-code",
+    "evaluated_at": "2026-12-03",
+    "sha_at_evaluation": "b419b4f5d4dfe2d55ec7d8fde1e6301c0f8ca027",
+    "license": "FSL-1.1-MIT",
+    "scope": "Repository code and Markdown navigation",
+    "decision": "not-imported",
+    "reasons": ["The evaluated revision restricts competing uses under the Functional Source License."],
+    "revisit_when": "An eligible revision is available under a permissive license.",
+    "issue": "392fyc/Mercury#851"
   }
 ]

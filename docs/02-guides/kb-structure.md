@@ -17,10 +17,23 @@ Mercury 的知识库是本仓库的 `docs/`，同时是一个 Obsidian vault。�
 - **随任务一起推进**：研究、决策和设计说明与它解释的代码改动在同一个任务 worktree 中修改、在同一个 PR 中交付。PR 描述写 `KB:` 行，列出更新或删除的文档，没有影响就写 `KB: no impact` 和理由；`guard.ps1 pre-merge` 会检查这一行。
 - **过时即删除**：改动规则、决策或进度时，在同一 PR 里更新 `01-rules/`、`00-progress/` 或 `03-decisions/README.md`，并删除因此过时或错误的文档、规则和登记行，连同指向它们的链接。不保留“已取代”或“历史”标记，也不设归档目录：代理靠搜索和链接找文档，看不到状态标记，留下的旧文会被当成现行内容读到。旧文需要引用时，用固定提交的永久链接（`https://github.com/392fyc/Mercury/blob/<sha>/<路径>`）；用户原话写进对应的 Issue 或 PR。
 - **检查**：`python -B .mercury/packs/kb/scripts/kb_check.py docs`，CI 在每个 PR 上运行。它检查每篇文档里的每个链接（包括 `[[wikilink]]`），指向已删除文件的链接会报错。
-- **读写方式**：代理直接读写 `docs/` 下的文件。Obsidian 打开主 checkout 的 `docs/` 浏览；Obsidian MCP 指向主 checkout，只看得到已合并内容，代理不经它写入。在 Obsidian 中编辑时，关掉“设置 → 文件与链接 → `Use [[Wikilinks]]`”，让它写标准 Markdown 链接。
+- **读写方式**：代理直接读写当前工作树的 `docs/`。Obsidian 可以打开主 checkout 的 `docs/` 浏览已合并内容。在 Obsidian 中编辑时，关掉“设置 → 文件与链接 → `Use [[Wikilinks]]`”，让它写标准 Markdown 链接。
 - **公开边界**：本仓库公开。`docs/` 中不得出现凭据、本机绝对路径（用 `<repo-root>`、`<workspace>` 等占位）、家庭或私有基础设施细节、私有项目内容和个人信息。`docs/.obsidian/` 整体被 Git 忽略（插件 `data.json` 含 API 密钥）。
 - **引用写法**：`docs/` 内提到 `docs/` 以外的仓库文件时写代码格式的仓库相对路径（如 `AGENTS.md`、`packs/README.md`），不写 Markdown 链接，因为 Obsidian 只能打开 vault 内的文件；Mercury 自身其他文件用相对链接指向 `docs/<路径>`；会被安装到下游项目的 pack 文档写 “Mercury `docs/<路径>`”，避免与下游项目自己的 `docs/` 混淆。
 - **研究过程状态**：研究流程的机器状态写在被忽略的 `.research/state/`，不进入 `docs/`。
+
+## 同时查规则和实现
+
+Mercury 可选用 [Probe CLI](https://github.com/probelabs/probe) 搜索当前工作树的 Markdown、实现和测试。源码由 `mercury.json` 固定在 `sources/probe`。安装时选用与固定提交对应的[发行包](https://github.com/probelabs/probe/releases/tag/v0.6.0-rc347)，核对发行资产的 SHA-256 后解压，以下命令中的 `probe` 可替换为可执行文件的完整路径。普通搜索按需在本机运行，无需模型、持久索引或 MCP 服务。
+
+例如，核对派发协议如何处理缺少关联编号的回报时，在 Mercury 根目录运行：
+
+```sh
+probe search '"request-id" AND report' packs/paseo --max-results 5 --max-tokens 1200
+probe search 'correlation AND file' tests/paseo --allow-tests --max-results 5 --max-tokens 1200
+```
+
+第一条一起返回规则段落和校验代码，第二条定位保留原文件的回归测试。按返回的文件和行号打开原文核对。已知确切符号时直接用 `rg -n -F`；用中文描述找英文代码时，先换成协议字段或代码术语。
 
 ## 交接文档
 

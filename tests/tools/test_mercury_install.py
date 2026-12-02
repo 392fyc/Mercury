@@ -819,6 +819,7 @@ class RepositorySources(unittest.TestCase):
         self.assertEqual(got, {
             "claude-plugins-community": "88003be1129c09381d27100b37a8fdc21b3214bf",
             "deer-flow": "95bc9a402fbfef0218ce6f47cfc612864c31f8ea",
+            "probe": "9b64fe253adccc8c960e10f836df010be41cdf34",
             "superpowers": "d884ae04edebef577e82ff7c4e143debd0bbec99",
         })
 

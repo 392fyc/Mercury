@@ -42,6 +42,14 @@
       "rationale": "Source of the deep-research skill used by the core web research entry."
     },
     {
+      "name": "probe",
+      "url": "https://github.com/probelabs/probe.git",
+      "commit": "9b64fe253adccc8c960e10f836df010be41cdf34",
+      "license": "Apache-2.0",
+      "added": "2026-12-03",
+      "rationale": "Optional local structural search over Mercury source code, Markdown and tests."
+    },
+    {
       "name": "superpowers",
       "url": "https://github.com/obra/superpowers.git",
       "commit": "d884ae04edebef577e82ff7c4e143debd0bbec99",
