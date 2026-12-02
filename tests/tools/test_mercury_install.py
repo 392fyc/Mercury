@@ -811,11 +811,16 @@ class SourceCommands(unittest.TestCase):
         with self.assertRaises(tool.BuildError):
             tool.load_sources([good, {**good, "name": "A"}])
 
-    def test_the_repository_records_its_two_submodules(self):
-        master, _ = self.tool.load_master(ROOT)
+
+class RepositorySources(unittest.TestCase):
+    def test_the_repository_records_its_pinned_submodules(self):
+        master, _ = load_tool().load_master(ROOT)
         got = {e["name"]: e["commit"] for e in master["sources"]}
-        self.assertEqual(got, {"claude-plugins-community": "88003be1129c09381d27100b37a8fdc21b3214bf",
-                               "superpowers": "d884ae04edebef577e82ff7c4e143debd0bbec99"})
+        self.assertEqual(got, {
+            "claude-plugins-community": "88003be1129c09381d27100b37a8fdc21b3214bf",
+            "deer-flow": "95bc9a402fbfef0218ce6f47cfc612864c31f8ea",
+            "superpowers": "d884ae04edebef577e82ff7c4e143debd0bbec99",
+        })
 
 
 if __name__ == "__main__":

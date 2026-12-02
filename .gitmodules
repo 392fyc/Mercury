@@ -6,3 +6,7 @@
 	path = sources/superpowers
 	url = https://github.com/obra/superpowers.git
 	shallow = true
+[submodule "sources/deer-flow"]
+	path = sources/deer-flow
+	url = https://github.com/bytedance/deer-flow.git
+	shallow = true

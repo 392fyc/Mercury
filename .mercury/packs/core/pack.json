@@ -22,7 +22,8 @@
     },
     "web-research": {
       "hosts": [
-        "codex"
+        "codex",
+        "claude"
       ]
     }
   }
