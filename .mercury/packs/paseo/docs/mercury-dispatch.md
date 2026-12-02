@@ -271,6 +271,11 @@ If the peer confirms it missed the request, resend the original
 content with the same wire version and request ID when present. If the peer accepted it, agree on the next
 check or ask for its saved result. If the peer is unreachable or the effect is uncertain, keep the request
 open and report the gap to the user. Carry the deadline or next check in the handoff for pending outbound work.
+Before ending a turn with a request still pending, arrange the check. Use a bounded wait in the current turn
+under the project's task contract or an authorized host reminder whose trigger you can verify. If neither can
+run, transfer follow-up to an authorized peer who confirms ownership and the deadline. If no peer accepts,
+report the open request, deadline and next check to the user so they can resume follow-up. An idle session's
+task record does not schedule a check.
 
 **Compatibility.** At startup or after updating the guide, advertise support for version 2 to seated peers in
 the body of a version 1 announcement. Use version 2 with a session after it advertises support or sends a valid
