@@ -42,6 +42,14 @@
       "rationale": "Source of the deep-research skill used by the core web research entry."
     },
     {
+      "name": "graphify",
+      "url": "https://github.com/Graphify-Labs/graphify.git",
+      "commit": "9d5aaf128f36a4b58fdff617434b3fb114dbbd19",
+      "license": "Apache-2.0",
+      "added": "2026-12-03",
+      "rationale": "On-demand offline structural navigation of Mercury source code and Markdown."
+    },
+    {
       "name": "superpowers",
       "url": "https://github.com/obra/superpowers.git",
       "commit": "d884ae04edebef577e82ff7c4e143debd0bbec99",
