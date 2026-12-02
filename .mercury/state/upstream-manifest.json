@@ -1,5 +1,29 @@
 [
   {
+    "path": "packs/core/skills/web-research/deerflow.md",
+    "scope": "project",
+    "upstream_repo": "bytedance/deer-flow",
+    "upstream_path": "skills/public/deep-research/SKILL.md",
+    "upstream_sha_at_import": "95bc9a402fbfef0218ce6f47cfc612864c31f8ea",
+    "upstream_license": "MIT",
+    "import_pr": 850,
+    "import_date": "2026-12-02",
+    "import_rationale": "Ship the upstream research method as a reference for Mercury's existing web-research skill.",
+    "last_drift_check": null
+  },
+  {
+    "path": "packs/core/skills/web-research/LICENSE-deerflow",
+    "scope": "project",
+    "upstream_repo": "bytedance/deer-flow",
+    "upstream_path": "LICENSE",
+    "upstream_sha_at_import": "95bc9a402fbfef0218ce6f47cfc612864c31f8ea",
+    "upstream_license": "MIT",
+    "import_pr": 850,
+    "import_date": "2026-12-02",
+    "import_rationale": "Distribute DeerFlow's copyright and license notice with the research method.",
+    "last_drift_check": null
+  },
+  {
     "path": "packs/subagent-dev/skills/mercury-subagent-driven-development/SKILL.md",
     "scope": "project",
     "upstream_repo": "obra/superpowers",

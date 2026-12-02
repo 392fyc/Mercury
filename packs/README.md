@@ -28,6 +28,10 @@ Packs: `core` (required: handoff, web-research, test-file-delivery, image-api, t
 `kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack"),
 `paseo` (the Paseo dispatch rules and the Paseo control-plane command rules; see "The paseo pack").
 
+The core `web-research` skill serves Codex and Claude. It uses upstream issue reports for troubleshooting and
+ByteDance DeerFlow's [deep-research method](core/skills/web-research/deerflow.md) for investigations that need
+several sources. Projects that skip `web-research` keep the same selection.
+
 Pack-relative paths are the paths inside the installed pack. For example, `packs/kb/scripts/kb_check.py` installs as
 `.mercury/packs/kb/scripts/kb_check.py`. Files refer to each other with paths relative to the pack.
 
