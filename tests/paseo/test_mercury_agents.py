@@ -543,6 +543,29 @@ class ArgusTests(Base):
         self.assertFalse(predecessor.exists())
         self.assertTrue((self.lane() / "codex-new.yaml").exists())
 
+    def test_prune_preserves_schema_valid_addresses_with_mismatched_location(self):
+        cases = {"wrong-lane": {"lane": "other"}, "wrong-filename": {"session": "other"}}
+        before = {}
+        for session, change in cases.items():
+            self.assertEqual(self.reg(session=session, paseo=f"pa-{session}")[0], 0)
+            path = self.lane() / f"codex-{session}.yaml"
+            address = dict(ma.read_address(path), **change)
+            path.write_text(ma.dump_address(address), encoding="utf-8")
+            before[path] = path.read_bytes()
+        self.assertEqual(self.reg(session="stale", paseo="pa-stale")[0], 0)
+        self.set_paseo_rows([])
+
+        code, out, err = self.run_cli("list", "--lane", "main", "--check-paseo", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual({r["file"] for r in json.loads(out) if not r["valid"]}, {p.name for p in before})
+        code, out, err = self.run_cli("prune", "--lane", "main")
+        self.assertEqual(code, 0, err)
+        for path, content in before.items():
+            self.assertIn(f"kept {path.name}: invalid", out)
+            self.assertEqual(path.read_bytes(), content)
+        self.assertIn("removed stale codex-stale.yaml", out)
+        self.assertFalse((self.lane() / "codex-stale.yaml").exists())
+
     def test_prune_lists_again_inside_the_lock(self):
         self.assertEqual(self.reg(session="new", paseo="pa-new")[0], 0)
         lock = self.lane() / ".lock"
@@ -751,6 +774,41 @@ class MessageTests(Base):
         self.assertEqual(self.run_cli("remove", "--lane", "main", "--harness", "codex", "--session", "duplicate")[0], 0)
         self.assertEqual(self.read(pointer, "--check-paseo", "--sender-paseo-agent", "pa-1")[0], 0)
         self.assertFalse(path.exists())
+
+    def test_sender_changes_during_paseo_query_leave_payload(self):
+        pointer = self.write()
+        path = Path(ma.parse_yaml(pointer)["file"])
+        original = path.read_bytes()
+        source = self.lane() / "claude-snd.yaml"
+        other = self.lane() / "claude-other.yaml"
+        original_address = source.read_bytes()
+        scope = ("--lane", "main", "--harness", "claude")
+        statuses = {"pa-1": "idle"}
+        changes = [
+            (("register", *scope, "--session", "other", "--model", "m", "--paseo-agent", "pa-1",
+              "--roles", "review"), "ambiguous"),
+            (("step-down", *scope, "--session", "snd"), "has stepped down"),
+            (("move-session", *scope, "--from-session", "snd", "--session", "other", "--paseo-agent", "pa-1"),
+             "no valid address"),
+        ]
+        for command, expected in changes:
+            with self.subTest(command=command[0]):
+                source.write_bytes(original_address)
+                other.unlink(missing_ok=True)
+
+                def change_during_query():
+                    self.assertFalse((self.lane() / ".lock").exists())
+                    with mock.patch.object(ma, "paseo_status", return_value=statuses):
+                        code, _, err = self.run_cli(*command)
+                    self.assertEqual(code, 0, err)
+                    return statuses
+
+                with mock.patch.object(ma, "paseo_status", side_effect=change_during_query):
+                    code, out, err = self.read(pointer, "--check-paseo", "--sender-paseo-agent", "pa-1")
+                self.assertEqual(code, 3)
+                self.assertEqual(out, "")
+                self.assertIn(expected, err)
+                self.assertEqual(path.read_bytes(), original)
 
     def test_unregistered_sender_leaves_file(self):
         pointer = self.write()

@@ -356,6 +356,14 @@ def read_address(path):
     return validate_address(parse_yaml(read_text(path)))
 
 
+def read_lane_address(path, lane):
+    address = read_address(path)
+    name = f"{address['harness']}-{address['session']}.yaml"
+    if address["lane"] != lane or os.path.normcase(path.name) != os.path.normcase(name):
+        raise Invalid("the address identity does not match its lane or filename")
+    return address
+
+
 def write_file(path, text, exclusive=False):
     """Create `path` (exclusive) or replace it atomically (temp file in the same directory, then os.replace)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -482,11 +490,7 @@ def address_rows(paths, lane):
     for path in paths:
         row = {"file": path.name, "valid": True, "errors": []}
         try:
-            address = read_address(path)
-            name = f"{address['harness']}-{address['session']}.yaml"
-            if address["lane"] != lane or os.path.normcase(path.name) != os.path.normcase(name):
-                raise Invalid("the address identity does not match its lane or filename")
-            row["data"] = address
+            row["data"] = read_lane_address(path, lane)
         except (Invalid, OSError) as e:
             row.update(valid=False, errors=[str(e)])
         rows.append(row)
@@ -682,7 +686,7 @@ def cmd_prune(a):
     with lane_lock(root, a.lane):
         for p in sorted(lane_dir(root, a.lane).glob("*.yaml")):
             try:
-                d = read_address(p)
+                d = read_lane_address(p, a.lane)
             except (Invalid, OSError) as e:
                 kept.append(f"{p.name}: invalid, left for the user ({e})")
                 continue
@@ -746,49 +750,49 @@ def cmd_msg_read(a):
     if ptr["to"] != {"harness": a.harness, "session": me}:
         raise Refused("pointer is addressed to someone else; take no action and tell the user")
     folder = lane_dir(root, a.lane)
-    rows = []
-    if folder.is_dir():
-        with lane_lock(root, a.lane):
-            rows = address_rows(sorted(folder.glob("*.yaml")), a.lane)
-    source = (ptr["from"]["harness"], ptr["from"]["session"])
-    sd = next((r["data"] for r in rows if r["valid"] and (r["data"]["harness"], r["data"]["session"]) == source), None)
-    if sd is None:
+    if not folder.is_dir():
         raise Refused(f"sender has no valid address file in lane {a.lane}; take no action and tell the user")
-    if paseo_address_counts(rows)[sd["paseo-agent"]] > 1:
-        raise Refused(f"the sender's paseo-agent is ambiguous in lane {a.lane}; leaving the file in place, tell the user")
-    if sd.get("stepped-down") and ptr["type"] != "handover":
-        raise Refused("sender has stepped down and can only send a handover; take no action and tell the user")
-    transport_verified = a.sender_paseo_agent is not None and a.sender_paseo_agent == sd["paseo-agent"]
-    if a.sender_paseo_agent is not None and not transport_verified:
-        raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
-    if a.check_paseo:
-        statuses = paseo_status()
-        if statuses is None:
-            raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
-        availability = paseo_availability(statuses, sd["paseo-agent"])
-        if availability != "live" and not (availability == "unavailable" and transport_verified):
-            raise Refused(f"the sender's paseo-agent is {availability}; leaving the file in place, tell the user")
-    base = os.path.normcase(os.path.realpath(msg_dir(root)))
-    real = os.path.realpath(ptr["file"])
-    try:
-        inside = os.path.commonpath([base, os.path.normcase(real)]) == base != os.path.normcase(real)
-    except ValueError:  # another drive on Windows
-        inside = False
-    if not inside or not os.path.isfile(real):
-        raise Refused(f"file does not resolve to a regular file inside {base}; leaving it in place")
-    if _git(root, "check-ignore", "-q", os.path.relpath(real, root).replace(os.sep, "/")).returncode != 0:
-        raise Refused("the message directory is not ignored by Git; leaving the file in place")
-    text = read_text(real)
-    msg = validate_message(parse_yaml(text))
-    for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
-        if msg.get(k) != ptr.get(k):
-            raise Refused(f"message {k} differs from the pointer; leaving the file in place")
-    try:  # the body must reach the reader before the only copy is deleted
-        print(text if a.raw else msg.get("body", ""), end="")
-        sys.stdout.flush()
-    except (OSError, ValueError) as e:
-        raise Refused(f"could not write the message out ({e}); leaving the file in place")
-    os.unlink(real)
+    statuses = paseo_status() if a.check_paseo else None
+    with lane_lock(root, a.lane):
+        rows = address_rows(sorted(folder.glob("*.yaml")), a.lane)
+        source = (ptr["from"]["harness"], ptr["from"]["session"])
+        sd = next((r["data"] for r in rows if r["valid"] and (r["data"]["harness"], r["data"]["session"]) == source), None)
+        if sd is None:
+            raise Refused(f"sender has no valid address file in lane {a.lane}; take no action and tell the user")
+        if paseo_address_counts(rows)[sd["paseo-agent"]] > 1:
+            raise Refused(f"the sender's paseo-agent is ambiguous in lane {a.lane}; leaving the file in place, tell the user")
+        if sd.get("stepped-down") and ptr["type"] != "handover":
+            raise Refused("sender has stepped down and can only send a handover; take no action and tell the user")
+        transport_verified = a.sender_paseo_agent is not None and a.sender_paseo_agent == sd["paseo-agent"]
+        if a.sender_paseo_agent is not None and not transport_verified:
+            raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
+        if a.check_paseo:
+            if statuses is None:
+                raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
+            availability = paseo_availability(statuses, sd["paseo-agent"])
+            if availability != "live" and not (availability == "unavailable" and transport_verified):
+                raise Refused(f"the sender's paseo-agent is {availability}; leaving the file in place, tell the user")
+        base = os.path.normcase(os.path.realpath(msg_dir(root)))
+        real = os.path.realpath(ptr["file"])
+        try:
+            inside = os.path.commonpath([base, os.path.normcase(real)]) == base != os.path.normcase(real)
+        except ValueError:  # another drive on Windows
+            inside = False
+        if not inside or not os.path.isfile(real):
+            raise Refused(f"file does not resolve to a regular file inside {base}; leaving it in place")
+        if _git(root, "check-ignore", "-q", os.path.relpath(real, root).replace(os.sep, "/")).returncode != 0:
+            raise Refused("the message directory is not ignored by Git; leaving the file in place")
+        text = read_text(real)
+        msg = validate_message(parse_yaml(text))
+        for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
+            if msg.get(k) != ptr.get(k):
+                raise Refused(f"message {k} differs from the pointer; leaving the file in place")
+        try:  # the body must reach the reader before the only copy is deleted
+            print(text if a.raw else msg.get("body", ""), end="")
+            sys.stdout.flush()
+        except (OSError, ValueError) as e:
+            raise Refused(f"could not write the message out ({e}); leaving the file in place")
+        os.unlink(real)
 
 
 def cmd_msg_check(a):
