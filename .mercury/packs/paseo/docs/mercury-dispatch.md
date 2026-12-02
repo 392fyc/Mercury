@@ -181,10 +181,16 @@ environment variable is unverified. Never guess the session ID.
 
 If the host reports a different session ID for your existing seat while its `paseo-agent` stays the same,
 first verify your previous entry exists without `stepped-down: true` and the previous session no longer serves the seat.
+Before removing it, save the verified active entry and intended new session ID in your private project records.
 Use `remove --session <old session>` with your lane and harness, then `register` with the current session,
-the same Paseo ID, and the user-assigned roles. Keep the task records. Announce the old and new session IDs and
-supported version to available seated peers in a version 1 `report` without a `task`. A session ID change was
-observed in a Claude Code fork under Paseo. A stepped-down agent leaves its entry for
+the same Paseo ID, and the user-assigned roles. Read back the new entry before using it.
+If interrupted after removal, use the saved record to resume only when the host still reports that new
+session under the same live Paseo ID, and current lane and handoff records show no later transfer or
+conflicting registration for the seat. If the intended new entry is already present and matches, finish the
+read-back and announcement without registering again. Ask the user if continuity cannot be established. Keep
+the task records. Announce the old and new session IDs and supported version to available seated peers in
+a version 1 `report` without a `task`, then mark the move complete. A session ID change was observed in a
+Claude Code fork under Paseo. A stepped-down agent leaves its entry for
 its successor and stays stopped even if a late message wakes it under a new session ID.
 
 Roles are a list of `design`, `implementation`, `verification`, `review` and `integration`, or a short
@@ -313,8 +319,9 @@ closes no request. If a successor only understands version 1, use it to reconcil
 hold the version 2 exchange until support is confirmed.
 
 **Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
-direction, peer, wire version, task, request ID when present, state, next owner and evidence. For every
-unresolved request, include its original content or a durable reference the successor can read. A CLI message
+direction, original requester's harness and session, current reply address when verified, peer, wire version,
+task, request ID when present, state, next owner and evidence. Keep the original requester through any number
+of seat changes. Include the original content or a durable reference the successor can read. A CLI message
 file may already have been removed by `msg-read`. If receipt of a result or refusal is unconfirmed, or the request
 may still be retried, preserve its original requester, version, task, ID or run reference, scope, saved outcome and
 any execution evidence. Put this record or its durable reference in the numbered handoff even when
