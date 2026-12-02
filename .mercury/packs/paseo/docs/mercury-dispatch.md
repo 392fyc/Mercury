@@ -252,6 +252,14 @@ requires reconciliation before acting. Every version 2 report with a task requir
 An announcement has no task or request ID and closes no version 2 request.
 Quote IDs as strings. Use 1–128 ASCII letters, digits, underscores, hyphens or dots, excluding consecutive dots.
 
+Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
+the requester checks the peer's current address and asks for the status, even if neither seat changed.
+Use the status report described below for this check. Compare both records before redelivering.
+If the peer confirms it missed the request, resend the original
+content with the same wire version and request ID when present. If the peer accepted it, agree on the next
+check or ask for its saved result. If the peer is unreachable or the effect is uncertain, keep the request
+open and report the gap to the user. Carry the deadline or next check in the handoff for pending outbound work.
+
 **Compatibility.** At startup or after updating the guide, advertise support for version 2 to seated peers in
 the body of a version 1 announcement. Use version 2 with a session after it advertises support or sends a valid
 version 2 message. Otherwise use the original version 1 envelope without `request-id`, with at most one
@@ -264,10 +272,10 @@ Before acting on a legacy request, check the accepted and completed work for tha
 work recorded by a predecessor. Continue accepted work or resend a saved result when the request is a retry
 of that run. If the same request could be a retry or a new run, confirm the intended run with the requester
 before starting work or reporting a result.
-Keep the wire version and original ID on retries and replies, including after handoff. If a successor only
-understands version 1, reconcile existing version 2 work using a version 1 `report` without a `task`
-or `request-id` field. Name the task and original ID in the body. This status report closes no request.
-Hold the version 2 exchange until support is confirmed.
+Keep the wire version and original ID on retries and replies, including after handoff. To reconcile pending work,
+use a version 1 status `report` without a `task` or `request-id` field. Name the task and any original ID in the
+body. This status report closes no request. If a successor only understands version 1, use it to reconcile existing
+version 2 work and hold the version 2 exchange until support is confirmed.
 
 **Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
 direction, peer, wire version, task, request ID when present, state, next owner and evidence. For every
