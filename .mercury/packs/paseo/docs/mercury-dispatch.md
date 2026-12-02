@@ -189,13 +189,14 @@ environment variable is unverified. Never guess the session ID.
 At turn start, before sending and after a peer reports a refusal or an apparently closed seat, compare the
 host session ID with your registered address. If it differs while the `paseo-agent` stays the same,
 first verify your previous entry exists without `stepped-down: true` and the previous session no longer serves the seat.
-Before removing it, save the verified active entry and intended new session ID in your private project records.
-Use `remove --session <old session>` with your lane and harness, then `register` with the current session,
-the same Paseo ID, and the user-assigned roles. Read back the new entry before using it.
-If interrupted after removal, use the saved record to resume only when the host still reports that new
-session under the same live Paseo ID, and current lane and handoff records show no later transfer or
-conflicting registration for the seat. If the intended new entry is already present and matches, finish the
-read-back and announcement without registering again. Ask the user if continuity cannot be established. Keep
+Save the verified active entry and intended new session ID in your private project records. Use
+`move-session --lane L --harness H --from-session OLD --session NEW --paseo-agent ID`. This checks that
+the same Paseo ID is reachable before changing either registration. An unavailable route leaves the old entry
+intact. On interruption, check the saved intent, host identity and current lane and handoff records for a later
+transfer or conflicting registration before retrying. If both entries exist, repeat the move to reconcile the
+matching pair under the lane lock. If only the verified new entry exists, read it back and finish the announcement.
+An older interrupted move may have left neither entry. Register only after establishing from the saved active
+entry, the live host and handoff records that the seat is still yours, then read the registration back. Ask the user if continuity cannot be established. Keep
 the task records. Announce the old and new session IDs and supported version to available seated peers in
 a version 1 `report` without a `task`, then mark the move complete. A session ID change was observed in a
 Claude Code fork under Paseo. A stepped-down agent leaves its entry for
@@ -222,7 +223,7 @@ no agent with the role opened or was handed is integrated by the user-facing ses
 3. An agent removes its own file when permanently leaving its seat. For routing, check its full Paseo ID with
    `paseo ls --global --background --json`. A listed `running` or `idle` agent is reachable unless the user has
    paused it. A listed `initializing`, `error` or `closed` agent is temporarily unavailable. Hold delivery to it
-   and retain its file. A future status or an unreadable list also leaves the route unverified. In Paseo 0.18.2
+   and retain its file. A future status or an unreadable list also leaves the route unverified. In [Paseo 0.18.2](https://github.com/getpaseo/paseo/blob/v0.18.2/docs/agent-lifecycle.md)
    a stored agent can appear `closed` and later serve the same session. The list excludes archived agents by
    default. Only an ID missing from two successful lists, including the recheck under the lane lock, qualifies
    for automatic cleanup by `prune`. Stepped-down, invalid and tracked files stay in place.
@@ -426,7 +427,9 @@ refuses, and if no lane tool command is running, the user removes the lock that 
   file `live` (reachable), `unavailable` (listed but temporarily unavailable), `stale` (absent) or `unknown` from `paseo ls --global --background --json`; when the `paseo` CLI is not on
   `PATH`, set `MERCURY_PASEO_LS` to that command as a JSON list whose first item is the CLI's full path.
 - `set-model --lane L --harness H --model M`: record the model the host reports now in your own file.
-- `step-down`, `seat --predecessor <harness>-<session>` and `remove`: the handoff steps in item 3 and the ordinary stop.
+- `move-session --from-session OLD --session NEW --paseo-agent ID` takes the lane and harness, verifies the original
+  active entry and reachable Paseo ID, and carries the registration to the new host session under the lane lock.
+- `step-down`, `seat --predecessor <harness>-<session>` and `remove`: the handoff steps in item 3 and permanent departure.
   An agent already seated in the lane can take over too: `seat` keeps its file and start date and adds the
   predecessor's roles to its own (or uses `--roles`).
 - `msg-write --from-harness --from-session --to-harness --to-session --type [--task] [--request-id ID] (--body-file F | --body -)`:

@@ -162,6 +162,113 @@ class AddressTests(Base):
         self.assertTrue((self.lane() / "codex-gone.yaml").exists())
 
 
+class MoveSessionTests(Base):
+    def setUp(self):
+        super().setUp()
+        code, _, err = self.run_cli("register", "--lane", "main", "--harness", "codex", "--session", "old",
+                                    "--paseo-agent", "pa-1", "--model", "old-model", "--name", "Peer",
+                                    "--roles", "implementation,integration")
+        self.assertEqual(code, 0, err)
+        self.old = self.lane() / "codex-old.yaml"
+        self.new = self.lane() / "codex-new.yaml"
+        self.original = self.old.read_bytes()
+        self.moved = dict(ma.read_address(self.old), session="new")
+        os.environ["CODEX_THREAD_ID"] = "new"
+
+    def move(self, *args, paseo="pa-1"):
+        return self.run_cli("move-session", "--lane", "main", "--harness", "codex", "--from-session", "old",
+                            "--paseo-agent", paseo, *args)
+
+    def test_unreadable_or_unavailable_then_success_with_environment_session(self):
+        code, _, err = self.move()
+        self.assertEqual(code, 3)
+        self.assertIn("could not read", err)
+        self.assertEqual(self.old.read_bytes(), self.original)
+        self.assertFalse(self.new.exists())
+        self.set_paseo_rows([{"id": "pa-1", "status": "closed"}])
+        code, _, err = self.move()
+        self.assertEqual(code, 3)
+        self.assertIn("unavailable", err)
+        self.assertEqual(self.old.read_bytes(), self.original)
+        self.assertFalse(self.new.exists())
+
+        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
+        code, _, err = self.move()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(self.old.exists())
+        self.assertEqual(ma.read_address(self.new), self.moved)
+        code, _, err = self.move()
+        self.assertEqual(code, 3)
+        self.assertIn("codex-old.yaml does not exist", err)
+        self.assertEqual(ma.read_address(self.new), self.moved)
+
+    def test_refuses_identity_conflict_same_file_and_stepped_down_source(self):
+        self.set_paseo_rows([{"id": "pa-1", "status": "running"}, {"id": "pa-2", "status": "running"}])
+        for session in (("old", "OLD") if os.name == "nt" else ("old",)):
+            code, _, err = self.move("--session", session)
+            self.assertEqual(code, 2)
+            self.assertIn("same address file", err)
+        code, _, err = self.move(paseo="pa-2")
+        self.assertEqual(code, 3)
+        self.assertIn("different Paseo agent ID", err)
+        self.assertEqual(self.old.read_bytes(), self.original)
+        self.assertFalse(self.new.exists())
+
+        wrong_source = dict(ma.read_address(self.old), session="other")
+        self.old.write_text(ma.dump_address(wrong_source), encoding="utf-8")
+        code, _, err = self.move()
+        self.assertEqual(code, 3)
+        self.assertIn("session other", err)
+        self.assertEqual(ma.read_address(self.old), wrong_source)
+        self.assertFalse(self.new.exists())
+        self.old.write_bytes(self.original)
+
+        conflict = dict(self.moved, model="different")
+        self.new.write_text(ma.dump_address(conflict), encoding="utf-8")
+        code, _, err = self.move()
+        self.assertEqual(code, 3)
+        self.assertIn("different address data", err)
+        self.assertEqual(ma.read_address(self.new), conflict)
+        self.assertEqual(self.old.read_bytes(), self.original)
+        self.new.unlink()
+
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        stepped_down = self.old.read_bytes()
+        code, _, err = self.move()
+        self.assertEqual(code, 3)
+        self.assertIn("has stepped down", err)
+        self.assertEqual(self.old.read_bytes(), stepped_down)
+        self.assertFalse(self.new.exists())
+
+    def test_write_failure_and_retry_after_target_published(self):
+        self.set_paseo_rows([{"id": "pa-1", "status": "running"}])
+        with mock.patch.object(ma.os, "replace", side_effect=PermissionError("publication failed")):
+            code, _, err = self.move("--session", "new")
+        self.assertEqual(code, 2)
+        self.assertIn("publication failed", err)
+        self.assertEqual(self.old.read_bytes(), self.original)
+        self.assertEqual(list(self.lane().iterdir()), [self.old])
+
+        original_unlink = Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path == self.old:
+                raise PermissionError("source is open")
+            return original_unlink(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "unlink", unlink):
+            code, _, err = self.move()
+        self.assertEqual(code, 3)
+        self.assertIn("retry the same move", err)
+        self.assertEqual(self.old.read_bytes(), self.original)
+        self.assertEqual(ma.read_address(self.new), self.moved)
+        with mock.patch.object(ma, "write_file", side_effect=AssertionError("target already published")):
+            code, _, err = self.move()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(self.old.exists())
+        self.assertEqual(ma.read_address(self.new), self.moved)
+
+
 class ModelTests(Base):
     def test_set_model_updates_own_file(self):
         self.assertEqual(self.reg(session="s1", model="old-model")[0], 0)

@@ -53,7 +53,7 @@ against the record first and is not turned into a new question for the user.
 Another agent's statement that no decision exists is a claim to check, not a
 finding. Keep each genuine choice in the task record with its owner and affected work. The agent speaking to
 the user presents the current behavior, why the choice matters now, the options and consequences, its
-recommendation, and which step waits. For example: “The export currently omits drafts. Including them would
+recommendation, which step waits, and which work can proceed while waiting. For example: “The export currently omits drafts. Including them would
 expose unfinished entries to readers. I recommend keeping them private. The publication step waits for your
 choice; validation can continue.” A later reminder or handoff carries that context and any changed facts.
 Peer updates do not require repeating the question. Apply the user's answer once, record it against the

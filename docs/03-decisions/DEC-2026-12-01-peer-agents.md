@@ -33,7 +33,7 @@ Agents skip stale address files. The address book cleans itself, as the user dec
 Short-lived workers deliver only in their final replies to their creators.
 
 If a peer's host reports a new session ID while its Paseo ID remains the same, a peer still in its active seat
-re-registers and announces the new address. A stepped-down entry remains for the successor. Peers verify
+moves its registration under the lane lock when its Paseo ID is reachable and announces the new address. A stepped-down entry remains for the successor. Peers verify
 the new address and reconcile pending work under the dispatch guide.
 
 In a handoff, the outgoing agent stops accepting work, stops task writes, and records outstanding inbound and

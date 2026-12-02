@@ -378,8 +378,7 @@ def write_file(path, text, exclusive=False):
 
 @contextlib.contextmanager
 def lane_lock(root, lane):
-    """Hold `<lane dir>/.lock` while one command checks and changes the lane's files, so that a seat change
-    (write the successor, delete the predecessor) is not interleaved with another command on the same lane."""
+    """Serialize commands that check and change a lane's files under `<lane dir>/.lock`."""
     folder = lane_dir(root, lane)
     folder.mkdir(parents=True, exist_ok=True)
     lock = folder / ".lock"
@@ -547,6 +546,52 @@ def cmd_set_model(a):
         old, d["model"] = d["model"], a.model
         write_file(path, dump_address(validate_address(d)))
     print(f"model updated: {old} -> {a.model} in {path}")
+
+
+def cmd_move_session(a):
+    root = main_root(a.root)
+    session = resolve_session(a.harness, a.session)
+    previous = _check_id("--from-session", a.from_session)
+    _check_str("--paseo-agent", a.paseo_agent)
+    old = addr_path(root, a.lane, a.harness, previous)
+    new = addr_path(root, a.lane, a.harness, session)
+    if os.path.normcase(str(old)) == os.path.normcase(str(new)):
+        raise Invalid("--from-session and --session identify the same address file")
+    with lane_lock(root, a.lane):
+        for path in (old, new):
+            require_ignored(root, path, "/.mercury/agents/")
+        if old.is_symlink():
+            raise Refused(f"source address {old.name} is a symbolic link")
+        address = read_own(old, a, previous)
+        if address.get("stepped-down"):
+            raise Refused(f"{old.name} has stepped down; leave that address for its successor")
+        if address["paseo-agent"] != a.paseo_agent:
+            raise Refused(f"{old.name} records a different Paseo agent ID")
+        statuses = paseo_status()
+        if statuses is None:
+            raise Refused("could not read the Paseo agent list; the original address is still in place")
+        availability = paseo_availability(statuses, a.paseo_agent)
+        if availability != "live":
+            raise Refused(f"paseo-agent {a.paseo_agent} is {availability}; the original address is still in place")
+        address["session"] = session
+        if os.path.lexists(new):
+            # A previous attempt may have published the new file and stopped before removing the source.
+            if new.is_symlink() or not new.is_file() or old.samefile(new):
+                raise Refused(f"{new.name} already exists and must be a distinct regular address file")
+            try:
+                target = read_address(new)
+            except Invalid as e:
+                raise Refused(f"{new.name} already exists with an invalid address ({e})") from e
+            if target != address:
+                raise Refused(f"{new.name} already exists with different address data")
+        else:
+            # The lane lock protects the existence check and the atomic write from other lane tool commands.
+            write_file(new, dump_address(address))
+        try:
+            old.unlink()
+        except OSError as e:
+            raise Refused(f"could not remove {old.name} ({e}); both address files are in place, retry the same move") from e
+    print(f"moved {old} to {new}")
 
 
 def cmd_seat(a):
@@ -741,6 +786,9 @@ def build_parser():
     add("step-down", cmd_step_down)
     s = add("set-model", cmd_set_model)
     s.add_argument("--model", required=True, help="the model the host reports for this session now")
+    s = add("move-session", cmd_move_session)
+    s.add_argument("--from-session", required=True, help="the previous host session for this Paseo agent")
+    s.add_argument("--paseo-agent", required=True)
     s = add("seat", cmd_seat)
     s.add_argument("--predecessor", required=True, help="<harness>-<session> of the stepped-down agent")
     s.add_argument("--model", required=True)
