@@ -321,6 +321,14 @@ If the run is unclear, say which record cannot be matched and keep the request p
 closes no request. If a successor only understands version 1, use it to reconcile existing version 2 work and
 hold the version 2 exchange until support is confirmed.
 
+After accepting a matching result or refusal, the requester sends one status report confirming receipt of
+that outcome using the original requester, task and ID or run reference. The executor only counts a matching
+receipt from the requester or its verified successor. It needs no reply. Receipt may also be confirmed
+while reconciling records. The executor may omit the full outcome from the next
+handoff once receipt is confirmed and no replay needs it. Keep the request-to-outcome record and a readable
+result or execution reference while a retry or late message can still match it. Use the project's normal
+retention rules for any later cleanup.
+
 **Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
 direction, original requester's harness and session, current reply address when verified, peer, wire version,
 task, request ID when present, state, next owner and evidence. Keep the original requester through any number
