@@ -285,7 +285,11 @@ a version 1 `report` without a `task` that announces version 2 support. A peer s
 such an announcement once per announcing session with a version 1 `report` without a `task`. Label the body
 as an acknowledgment and state its supported version. An acknowledgment needs no reply.
 Use version 2 with a session after its announcement, acknowledgment or valid version 2 message shows support.
-Otherwise use the original version 1 envelope without `request-id`, with at most one
+If support is still unknown at the follow-up deadline, send one version 1 `report` without a `task` marked
+as a capability check to the verified session. A peer supporting version 2 replies to that check once per
+sender session with a capability acknowledgment, even if it already acknowledged an announcement.
+These messages do not close or retry any request. If support stays unknown, hold pending version 2 work
+and report it to the user. Use the original version 1 envelope without `request-id` for new work, with at most one
 outstanding request in each direction per peer and task. Finish pending version 1 work with version 1 replies
 before sending new requests for that peer and task. Match a legacy report against both open and completed
 requests for that task and peer. For repeated work, put a distinct run reference in the request body and ask
@@ -305,9 +309,9 @@ hold the version 2 exchange until support is confirmed.
 **Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
 direction, peer, wire version, task, request ID when present, state, next owner and evidence. For every
 unresolved request, include its original content or a durable reference the successor can read. A CLI message
-file may already have been removed by `msg-read`. When a completed or refused request may still be retried,
-preserve its original requester, version, task, ID or run reference and scope alongside its saved result or
-refusal and any execution evidence. Put this record or its durable reference in the numbered handoff even when
+file may already have been removed by `msg-read`. If receipt of a result or refusal is unconfirmed, or the request
+may still be retried, preserve its original requester, version, task, ID or run reference, scope, saved outcome and
+any execution evidence. Put this record or its durable reference in the numbered handoff even when
 its result has already been sent. For earlier outgoing version 1 requests whose reports could still arrive,
 also include the closed request and its saved report or result evidence. Mark recorded requests without a run
 reference as having none. If a successor cannot rule out an earlier run, keep the current request open until
