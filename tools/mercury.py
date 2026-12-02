@@ -24,6 +24,7 @@ for the rules.
 Exit codes: 0 in sync / applied, 1 differences or conflicts, 2 invalid input or configuration.
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -2152,6 +2153,30 @@ def github_repo(url):
     return parsed
 
 
+def license_file_identity(record):
+    """Return the path, verified Git blob id and exact bytes of a GitHub license file."""
+    if not isinstance(record, dict) or record.get("type") != "file" or record.get("encoding") != "base64":
+        return None
+    path, encoded = record.get("path"), record.get("content")
+    if not isinstance(path, str) or not path or not isinstance(encoded, str):
+        return None
+    try:
+        content = base64.b64decode("".join(encoded.splitlines()), validate=True)
+    except ValueError:
+        return None
+    if not content or record.get("size") != len(content):
+        return None
+    blob = hashlib.sha1(f"blob {len(content)}\0".encode("ascii") + content).hexdigest()
+    if blob != record.get("sha"):
+        return None
+    return path, blob, content
+
+
+def license_spdx(record):
+    license_data = record.get("license") if isinstance(record, dict) else None
+    return license_data.get("spdx_id") if isinstance(license_data, dict) else None
+
+
 def verified_commit(ext, owner, repo, ref):
     """(full commit id, SPDX license at that commit). Refuses a license that is not on the permissive list."""
     info = ext.gh_api(f"repos/{owner}/{repo}/commits/{urllib.parse.quote(check_ref(ref), safe='/')}")
@@ -2161,7 +2186,13 @@ def verified_commit(ext, owner, repo, ref):
     if SHA_RE.match(ref) and ref != sha:
         raise BuildError(f"{owner}/{repo}: {ref} resolved to a different commit {sha}")
     lic = ext.gh_api(f"repos/{owner}/{repo}/license?ref={sha}")
-    spdx = ((lic.get("license") or {}).get("spdx_id")) if isinstance(lic, dict) else None
+    spdx = license_spdx(lic)
+    if spdx == "NOASSERTION":
+        pinned = license_file_identity(lic)
+        if pinned is not None:
+            classified = ext.gh_api(f"repos/{owner}/{repo}/license")
+            if license_file_identity(classified) == pinned:
+                spdx = license_spdx(classified)
     if spdx not in PERMISSIVE:
         raise BuildError(f"{owner}/{repo}: license {spdx!r} is not on the permissive list ({', '.join(PERMISSIVE)})")
     return sha, spdx

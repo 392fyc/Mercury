@@ -22,18 +22,19 @@ Mercury 的知识库是本仓库的 `docs/`，同时是一个 Obsidian vault。�
 - **引用写法**：`docs/` 内提到 `docs/` 以外的仓库文件时写代码格式的仓库相对路径（如 `AGENTS.md`、`packs/README.md`），不写 Markdown 链接，因为 Obsidian 只能打开 vault 内的文件；Mercury 自身其他文件用相对链接指向 `docs/<路径>`；会被安装到下游项目的 pack 文档写 “Mercury `docs/<路径>`”，避免与下游项目自己的 `docs/` 混淆。
 - **研究过程状态**：研究流程的机器状态写在被忽略的 `.research/state/`，不进入 `docs/`。
 
-## 同时查规则和实现
+## 用 Graphify 查代码和文档的关系
 
-Mercury 可选用 [Probe CLI](https://github.com/probelabs/probe) 搜索当前工作树的 Markdown、实现和测试。源码由 `mercury.json` 固定在 `sources/probe`。安装时选用与固定提交对应的[发行包](https://github.com/probelabs/probe/releases/tag/v0.6.0-rc347)，核对发行资产的 SHA-256 后解压，以下命令中的 `probe` 可替换为可执行文件的完整路径。普通搜索按需在本机运行，无需模型、持久索引或 MCP 服务。
+Mercury 用 [Graphify](https://github.com/Graphify-Labs/graphify) 在本机按需生成结构图。项目根目录的 `.graphifyignore` 选择源代码、pack、文档和测试。每个 checkout 的索引保存在 Git 忽略的 `graphify-out/`。改动代码或文档后，从同一 checkout 重新运行更新命令。
 
-例如，核对派发协议如何处理缺少关联编号的回报时，在 Mercury 根目录运行：
+用已初始化的固定子模块安装 CLI：`uv tool install --from ./sources/graphify graphifyy`。也可使用与 `mercury.json` 中提交一致的独立安装。以下操作使用本地解析器，不需要模型服务。
 
 ```sh
-probe search '"request-id" AND report' packs/paseo --max-results 5 --max-tokens 1200
-probe search 'correlation AND file' tests/paseo --allow-tests --max-results 5 --max-tokens 1200
+graphify update . --no-cluster
+graphify explain verified_commit
+graphify section "用 Graphify 查代码和文档的关系"
 ```
 
-第一条一起返回规则段落和校验代码，第二条定位保留原文件的回归测试。按返回的文件和行号打开原文核对。已知确切符号时直接用 `rg -n -F`；用中文描述找英文代码时，先换成协议字段或代码术语。
+`explain` 可从函数找到调用者及源文件行号；`section` 读取指定 Markdown 标题下的原文。已知精确字段时可直接用 `rg -n -F`。图中的调用关系和推断边是导航线索，判断实际行为仍需回到源文件、测试或运行记录。
 
 ## 交接文档
 

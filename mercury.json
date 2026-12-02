@@ -42,12 +42,12 @@
       "rationale": "Source of the deep-research skill used by the core web research entry."
     },
     {
-      "name": "probe",
-      "url": "https://github.com/probelabs/probe.git",
-      "commit": "9b64fe253adccc8c960e10f836df010be41cdf34",
+      "name": "graphify",
+      "url": "https://github.com/Graphify-Labs/graphify.git",
+      "commit": "9d5aaf128f36a4b58fdff617434b3fb114dbbd19",
       "license": "Apache-2.0",
       "added": "2026-12-03",
-      "rationale": "Optional local structural search over Mercury source code, Markdown and tests."
+      "rationale": "On-demand offline structural navigation of Mercury source code and Markdown."
     },
     {
       "name": "superpowers",

@@ -1,0 +1,10 @@
+# Index Mercury's authored code, guides and tests. Keep local state, generated
+# installations and pinned upstream repositories outside the graph.
+/*
+!/docs/
+!/packs/
+!/scripts/
+!/tests/
+!/tools/
+.obsidian/
+.env*

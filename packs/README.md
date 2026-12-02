@@ -525,7 +525,10 @@ python tools/mercury.py source update <name> [--to <ref>]
 
 - `add` asks `gh api repos/{owner}/{repo}/commits/{ref}` for the full commit id (default ref `HEAD`) and
   `gh api repos/{owner}/{repo}/license?ref=<sha>` for the SPDX license at that commit. Only MIT, Apache-2.0,
-  BSD-2-Clause, BSD-3-Clause, ISC, 0BSD and Unlicense are accepted. It fetches that one commit (`--depth 1`) into
+  BSD-2-Clause, BSD-3-Clause, ISC, 0BSD and Unlicense are accepted. When the pinned response says
+  `NOASSERTION`, the default-branch license response may supply its SPDX identifier only if both
+  responses describe regular files at the same path with the same verified Git blob ID and identical decoded bytes.
+  It fetches that one commit (`--depth 1`) into
   `sources/<name>/` with the layout `git submodule add` produces: the Git directory under the `modules/` directory of
   the superproject (per work tree), a `.git` file with a relative `gitdir:` and a relative `core.worktree` in the module
   config. It appends the `.gitmodules` entry (with `shallow = true`), writes the `submodule.<path>.url` and `.active`

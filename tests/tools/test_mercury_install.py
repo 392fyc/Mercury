@@ -2,6 +2,7 @@
 
 No test touches the network: `source add/update` run against a fake `Ext` that answers `gh api` from a table and redirects
 `git fetch origin` to a local repository."""
+import base64
 import contextlib
 import hashlib
 import importlib.util
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
@@ -812,6 +814,37 @@ class SourceCommands(unittest.TestCase):
             tool.load_sources([good, {**good, "name": "A"}])
 
 
+class LicenseClassification(unittest.TestCase):
+    def test_only_an_identical_verified_file_can_supply_a_missing_classification(self):
+        tool = load_tool()
+        commit = "a" * 40
+
+        def record(contents, license_id):
+            blob = b"blob %d\0" % len(contents) + contents
+            return {"type": "file", "encoding": "base64", "path": "LICENSE", "size": len(contents),
+                    "sha": hashlib.sha1(blob).hexdigest(), "content": base64.b64encode(contents).decode(),
+                    "license": {"spdx_id": license_id}}
+
+        pinned = record(b"original\n", "NOASSERTION")
+        classified = record(b"original\n", "Apache-2.0")
+        responses = {f"repos/o/r/commits/{commit}": {"sha": commit}, f"repos/o/r/license?ref={commit}": pinned,
+                     "repos/o/r/license": classified}
+        ext = SimpleNamespace(gh_api=responses.__getitem__)
+        self.assertEqual(tool.verified_commit(ext, "o", "r", commit), (commit, "Apache-2.0"))
+        for change in ({"path": "COPYING"}, {"type": "symlink"}, {"content": "%%%"},
+                       {"size": 0}, {"sha": "b" * 40}, record(b"different\n", "MIT"),
+                       {"license": {"spdx_id": "GPL-3.0"}}):
+            with self.subTest(change=change), self.assertRaises(tool.BuildError):
+                responses["repos/o/r/license"] = {**classified, **change}
+                tool.verified_commit(ext, "o", "r", commit)
+        # Explicitly classified or malformed pinned responses cannot use the fallback.
+        del responses["repos/o/r/license"]
+        for change in ({"license": {"spdx_id": "GPL-3.0"}}, {"content": ""}, {"license": None}):
+            with self.subTest(change=change), self.assertRaises(tool.BuildError):
+                responses[f"repos/o/r/license?ref={commit}"] = {**pinned, **change}
+                tool.verified_commit(ext, "o", "r", commit)
+
+
 class RepositorySources(unittest.TestCase):
     def test_the_repository_records_its_pinned_submodules(self):
         master, _ = load_tool().load_master(ROOT)
@@ -819,7 +852,7 @@ class RepositorySources(unittest.TestCase):
         self.assertEqual(got, {
             "claude-plugins-community": "88003be1129c09381d27100b37a8fdc21b3214bf",
             "deer-flow": "95bc9a402fbfef0218ce6f47cfc612864c31f8ea",
-            "probe": "9b64fe253adccc8c960e10f836df010be41cdf34",
+            "graphify": "9d5aaf128f36a4b58fdff617434b3fb114dbbd19",
             "superpowers": "d884ae04edebef577e82ff7c4e143debd0bbec99",
         })
 

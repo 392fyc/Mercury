@@ -2,6 +2,7 @@
 node_modules/
 
 # Build outputs
+/graphify-out/
 dist/
 dist-ssr/
 *.local

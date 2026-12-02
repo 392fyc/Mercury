@@ -77,28 +77,40 @@
     "issue": "392fyc/Mercury#712"
   },
   {
-    "upstream_repo": "Graphify-Labs/graphify",
-    "evaluated_at": "2026-12-03",
-    "sha_at_evaluation": "9d5aaf128f36a4b58fdff617434b3fb114dbbd19",
-    "license": "Apache-2.0 text; GitHub reports NOASSERTION at the pinned commit",
-    "scope": "Repository code and Markdown navigation",
-    "decision": "not-imported",
-    "reasons": [
-      "Local structural extraction indexed both Python and Markdown and explained callers of a known symbol. The natural-language protocol question did not retrieve its answer.",
-      "The source installer could not verify a permissive SPDX identifier at the pinned revision."
-    ],
-    "revisit_when": "A task needs persistent cross-file graph traversal and the pinned license can be verified by the installer.",
-    "issue": "392fyc/Mercury#851"
-  },
-  {
     "upstream_repo": "aoci-spec/aoci-code",
     "evaluated_at": "2026-12-03",
     "sha_at_evaluation": "b419b4f5d4dfe2d55ec7d8fde1e6301c0f8ca027",
     "license": "FSL-1.1-MIT",
     "scope": "Repository code and Markdown navigation",
     "decision": "not-imported",
-    "reasons": ["The evaluated revision restricts competing uses under the Functional Source License."],
+    "reasons": [
+      "The evaluated revision restricts competing uses under the Functional Source License."
+    ],
     "revisit_when": "An eligible revision is available under a permissive license.",
+    "issue": "392fyc/Mercury#851"
+  },
+  {
+    "upstream_repo": "probelabs/probe",
+    "evaluated_at": "2026-12-03",
+    "sha_at_evaluation": "9b64fe253adccc8c960e10f836df010be41cdf34",
+    "license": "Apache-2.0",
+    "scope": "Code and Markdown navigation",
+    "decision": "not-imported",
+    "reasons": [
+      "The scoped lexical search located a rule and its implementation in the Windows trial. The user requires a larger maintenance community for this dependency."
+    ],
+    "revisit_when": "The maintenance community expands sufficiently for the project.",
+    "issue": "392fyc/Mercury#851"
+  },
+  {
+    "upstream_repo": "yamadashy/repomix",
+    "evaluated_at": "2026-12-03",
+    "sha_at_evaluation": "20cc7837e9a72e646c7dbfeeb20dbf7b6f5ea12d",
+    "license": "MIT",
+    "scope": "Code and Markdown navigation",
+    "decision": "not-imported",
+    "reasons": ["Its compressed output retained the requested anchors after the files were supplied. This task benefits from finding related files and callers before their paths are known."],
+    "revisit_when": "The goal is to package a known set of files for an external reader.",
     "issue": "392fyc/Mercury#851"
   }
 ]

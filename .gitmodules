@@ -10,7 +10,7 @@
 	path = sources/deer-flow
 	url = https://github.com/bytedance/deer-flow.git
 	shallow = true
-[submodule "sources/probe"]
-	path = sources/probe
-	url = https://github.com/probelabs/probe.git
+[submodule "sources/graphify"]
+	path = sources/graphify
+	url = https://github.com/Graphify-Labs/graphify.git
 	shallow = true
