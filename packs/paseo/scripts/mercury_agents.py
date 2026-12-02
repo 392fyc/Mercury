@@ -4,7 +4,8 @@
 Implements the contract in packs/paseo/docs/mercury-dispatch.md, section "Lane addresses and messages"
 (Mercury Issue #833): one ignored address file per long-lived agent under `<main>/.mercury/agents/<lane>/`, and
 full messages under `<main>/.tmp/msg/` that a one-line flow-mapping pointer refers to. The tool reads and writes
-only the fixed YAML subset the guide shows; it never edits another agent's file and never deletes a stale one.
+only the fixed YAML subset the guide shows. It can delete another agent's address only when seating a successor
+or pruning an eligible address whose agent is absent from two successful Paseo lists.
 Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule, conflict).
 """
 import argparse
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 
 HARNESSES = ("claude", "codex", "agy")
@@ -354,6 +356,14 @@ def read_address(path):
     return validate_address(parse_yaml(read_text(path)))
 
 
+def read_lane_address(path, lane):
+    address = read_address(path)
+    name = f"{address['harness']}-{address['session']}.yaml"
+    if address["lane"] != lane or os.path.normcase(path.name) != os.path.normcase(name):
+        raise Invalid("the address identity does not match its lane or filename")
+    return address
+
+
 def write_file(path, text, exclusive=False):
     """Create `path` (exclusive) or replace it atomically (temp file in the same directory, then os.replace)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -377,8 +387,7 @@ def write_file(path, text, exclusive=False):
 
 @contextlib.contextmanager
 def lane_lock(root, lane):
-    """Hold `<lane dir>/.lock` while one command checks and changes the lane's files, so that a seat change
-    (write the successor, delete the predecessor) is not interleaved with another command on the same lane."""
+    """Serialize commands that check and change a lane's files under `<lane dir>/.lock`."""
     folder = lane_dir(root, lane)
     folder.mkdir(parents=True, exist_ok=True)
     lock = folder / ".lock"
@@ -408,7 +417,7 @@ def parse_roles(text):
 
 
 def paseo_status():
-    """Return {paseo-agent id: status} from `paseo ls`, or None if the list could not be read."""
+    """Return the listed IDs and their statuses, or None if the list could not be read."""
     try:
         argv = json.loads(os.environ["MERCURY_PASEO_LS"]) if os.environ.get("MERCURY_PASEO_LS") else \
             ["paseo", "ls", "--global", "--background", "--json"]
@@ -417,16 +426,35 @@ def paseo_status():
         r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=30)
         if r.returncode != 0:
             return None
-        # Paseo 0.18.2 prints a list of objects with a full `id` and a `status`. Any other shape counts as unreadable,
-        # never as an empty list: prune would otherwise take every live agent for stale.
         data = json.loads(r.stdout)
-        if not isinstance(data, list) or not all(
-                isinstance(x, dict) and isinstance(x.get("id"), str) and x["id"] and isinstance(x.get("status"), str)
-                for x in data):
+        if not isinstance(data, list):
             return None
-        return {x["id"]: x["status"] for x in data}
+        statuses = {}
+        for row in data:
+            # Without a valid ID we cannot trust this list to establish anyone's absence.
+            pid = row.get("id") if isinstance(row, dict) else None
+            if not isinstance(pid, str) or not pid.strip() or "\n" in pid:
+                return None
+            status = row.get("status")
+            if pid in statuses and statuses[pid] != status:
+                status = None  # conflicting rows establish presence but not a routable state
+            statuses[pid] = status
+        return statuses
     except (OSError, ValueError, TypeError, IndexError, subprocess.TimeoutExpired):
         return None
+
+
+def paseo_availability(statuses, pid):
+    if statuses is None or pid is None:
+        return "unknown"
+    if pid not in statuses:
+        return "stale"
+    status = statuses[pid]
+    if status in ("running", "idle"):
+        return "live"
+    if status in ("closed", "error", "initializing"):
+        return "unavailable"
+    return "unknown"
 
 
 # ------------------------------------------------------------------- commands
@@ -436,11 +464,13 @@ def new_address(a, session, roles):
     if a.name:
         d["name"] = a.name
     d = validate_address(d)
-    live = paseo_status()  # a wrong ID would make a live agent's file look stale, and prune would remove it
-    if live is None:
+    statuses = paseo_status()
+    availability = paseo_availability(statuses, a.paseo_agent)
+    if statuses is None:
         print("note: the Paseo agent list could not be read; --paseo-agent was not checked", file=sys.stderr)
-    elif live.get(a.paseo_agent, "closed") == "closed":
-        raise Refused(f"paseo-agent {a.paseo_agent} is not a running agent in `paseo ls`; give your full Paseo agent ID")
+    elif availability != "live":
+        raise Refused(f"paseo-agent {a.paseo_agent} is {availability} in `paseo ls`; "
+                      "give your full Paseo agent ID and verify it shows running or idle")
     return d
 
 
@@ -451,25 +481,73 @@ def cmd_register(a):
     path = addr_path(root, a.lane, a.harness, session)
     require_ignored(root, path, "/.mercury/agents/")
     with lane_lock(root, a.lane):
+        if not os.path.lexists(path):
+            require_unique_paseo_address(root, a.lane, d["paseo-agent"])
         write_file(path, dump_address(d), exclusive=True)
     print(f"registered {path}")
 
 
-def cmd_list(a):
-    root = main_root(a.root)
-    live = paseo_status() if a.check_paseo else None
+def address_rows(paths, lane):
     rows = []
-    for p in sorted(lane_dir(root, a.lane).glob("*.yaml")):
-        row = {"file": p.name, "valid": True, "errors": []}
+    for path in paths:
+        row = {"file": path.name, "valid": True, "errors": []}
         try:
-            row["data"] = read_address(p)
+            row["data"] = read_lane_address(path, lane)
         except (Invalid, OSError) as e:
             row.update(valid=False, errors=[str(e)])
-        if a.check_paseo:
-            pid = row.get("data", {}).get("paseo-agent")
-            row["paseo"] = "unknown" if live is None or pid is None else \
-                "live" if live.get(pid, "closed") != "closed" else "stale"
         rows.append(row)
+    return rows
+
+
+def paseo_address_counts(rows):
+    return Counter(r["data"]["paseo-agent"] for r in rows if r["valid"])
+
+
+def require_unique_paseo_address(root, lane, pid, *, allowed=()):
+    for path in sorted(lane_dir(root, lane).glob("*.yaml")):
+        if path in allowed:
+            continue
+        try:
+            address = read_lane_address(path, lane)
+        except Invalid:
+            continue
+        except OSError as e:
+            raise Refused(f"could not verify the unique Paseo address in {lane}: {e}") from e
+        if address["paseo-agent"] == pid:
+            raise Refused(f"paseo-agent {pid} already has an address in {lane} ({path.name}); "
+                          "use move-session to change sessions or complete an interrupted move")
+
+
+def lane_directory_stamp(folder):
+    try:
+        stat = folder.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def cmd_list(a):
+    root = main_root(a.root)
+    folder = lane_dir(root, a.lane)
+    statuses = paseo_status() if a.check_paseo else None
+    lock = folder / ".lock"
+    if a.check_paseo and lock.exists():
+        raise Refused(f"lane {a.lane} is busy; retry the address check")
+    stamp = lane_directory_stamp(folder) if a.check_paseo else None
+    paths = sorted(folder.glob("*.yaml"))
+    rows = address_rows(paths, a.lane)
+    if a.check_paseo:
+        message = f"lane {a.lane} changed during the address check; retry"
+        if lock.exists() or paths != sorted(folder.glob("*.yaml")):
+            raise Refused(message)
+        confirmed = address_rows(paths, a.lane)
+        if (lock.exists() or paths != sorted(folder.glob("*.yaml"))
+                or stamp != lane_directory_stamp(folder) or rows != confirmed):
+            raise Refused(message)
+        counts = paseo_address_counts(rows)
+        for row in rows:
+            pid = row.get("data", {}).get("paseo-agent")
+            row["paseo"] = "ambiguous" if counts[pid] > 1 else paseo_availability(statuses, pid)
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return
@@ -509,6 +587,7 @@ def cmd_step_down(a):
     root, session, path = _own(a)
     with lane_lock(root, a.lane):
         d = read_own(path, a, session)
+        require_unique_paseo_address(root, a.lane, d["paseo-agent"], allowed=(path,))
         d["stepped-down"] = True
         write_file(path, dump_address(d))
     print(f"stepped down: {path}")
@@ -520,12 +599,71 @@ def cmd_set_model(a):
     _check_str("model", a.model)
     with lane_lock(root, a.lane):
         d = read_own(path, a, session)
+        require_unique_paseo_address(root, a.lane, d["paseo-agent"], allowed=(path,))
         if d["model"] == a.model:
             print(f"model unchanged: {a.model}")
             return
         old, d["model"] = d["model"], a.model
         write_file(path, dump_address(validate_address(d)))
     print(f"model updated: {old} -> {a.model} in {path}")
+
+
+def cmd_move_session(a):
+    root = main_root(a.root)
+    session = resolve_session(a.harness, a.session)
+    previous = _check_id("--from-session", a.from_session)
+    _check_str("--paseo-agent", a.paseo_agent)
+    old = addr_path(root, a.lane, a.harness, previous)
+    new = addr_path(root, a.lane, a.harness, session)
+    if os.path.normcase(str(old)) == os.path.normcase(str(new)):
+        raise Invalid("--from-session and --session identify the same address file")
+    with lane_lock(root, a.lane):
+        for path in (old, new):
+            require_ignored(root, path, "/.mercury/agents/")
+        if old.is_symlink():
+            raise Refused(f"source address {old.name} is a symbolic link")
+        address = read_own(old, a, previous)
+        if address.get("stepped-down"):
+            raise Refused(f"{old.name} has stepped down; leave that address for its successor")
+        if address["paseo-agent"] != a.paseo_agent:
+            raise Refused(f"{old.name} records a different Paseo agent ID")
+        require_unique_paseo_address(root, a.lane, a.paseo_agent, allowed=(old, new))
+        statuses = paseo_status()
+        if statuses is None:
+            raise Refused("could not read the Paseo agent list; the original address is still in place")
+        availability = paseo_availability(statuses, a.paseo_agent)
+        if availability != "live":
+            raise Refused(f"paseo-agent {a.paseo_agent} is {availability}; the original address is still in place")
+        address["session"] = session
+        created = not os.path.lexists(new)
+        if not created:
+            # A previous attempt may have published the new file and stopped before removing the source.
+            if new.is_symlink() or not new.is_file() or old.samefile(new):
+                raise Refused(f"{new.name} already exists and must be a distinct regular address file")
+            try:
+                target = read_address(new)
+            except Invalid as e:
+                raise Refused(f"{new.name} already exists with an invalid address ({e})") from e
+            if target != address:
+                raise Refused(f"{new.name} already exists with different address data")
+        else:
+            # The lane lock protects the existence check and the atomic write from other lane tool commands.
+            write_file(new, dump_address(address))
+        try:
+            old.unlink()
+        except FileNotFoundError as e:
+            raise Refused(f"{old.name} disappeared during the move; check the new address {new.name}") from e
+        except OSError as e:
+            outcome = "both address files are in place"
+            if created:
+                try:
+                    new.unlink()
+                except OSError as rollback_error:
+                    outcome = f"could not roll back {new.name} ({rollback_error}); check both address files"
+                else:
+                    outcome = f"rolled back the new address {new.name}"
+            raise Refused(f"could not remove {old.name} ({e}); {outcome}, retry the same move") from e
+    print(f"moved {old} to {new}")
 
 
 def cmd_seat(a):
@@ -546,17 +684,19 @@ def cmd_seat(a):
         if not pd.get("stepped-down"):
             raise Refused(f"predecessor {pre.name} has not set stepped-down: true")
         old_text = read_text(path) if path.is_file() else None  # an agent already seated in the lane takes over too
-        if old_text is not None:
-            read_own(path, a, session)
+        own = read_own(path, a, session) if old_text is not None else None
         roles = parse_roles(a.roles) if a.roles else pd["roles"]
-        if old_text is not None and not a.roles:
-            mine = read_address(path)["roles"]
+        if own is not None and not a.roles:
+            mine = own["roles"]
             if not (isinstance(mine, list) and isinstance(roles, list)):
                 raise Invalid("your file or the predecessor's lists roles as a description; pass --roles")
             roles = mine + [r for r in roles if r not in mine]
         d = new_address(a, session, roles)
-        if old_text is not None:
-            own = read_address(path)
+        replaced = (path, pre)
+        require_unique_paseo_address(root, a.lane, d["paseo-agent"], allowed=replaced)
+        if own is not None:
+            if own["paseo-agent"] != d["paseo-agent"]:
+                require_unique_paseo_address(root, a.lane, own["paseo-agent"], allowed=replaced)
             d["started"] = own["started"]
             if not a.name and own.get("name"):
                 d["name"] = own["name"]
@@ -573,20 +713,20 @@ def cmd_seat(a):
 
 
 def cmd_prune(a):
-    """Remove address files whose agent a successful Paseo list shows closed or does not show (#833)."""
+    """Remove address files whose agent is absent from two successful Paseo lists."""
     root = main_root(a.root)
-    live = paseo_status()
-    if live is None:
+    statuses = paseo_status()
+    if statuses is None:
         raise Refused("could not read the Paseo agent list; nothing removed, ask the user")
     removed, kept, stale = [], [], []
     with lane_lock(root, a.lane):
         for p in sorted(lane_dir(root, a.lane).glob("*.yaml")):
             try:
-                d = read_address(p)
+                d = read_lane_address(p, a.lane)
             except (Invalid, OSError) as e:
                 kept.append(f"{p.name}: invalid, left for the user ({e})")
                 continue
-            if live.get(d["paseo-agent"], "closed") != "closed":
+            if paseo_availability(statuses, d["paseo-agent"]) != "stale":
                 continue
             if d.get("stepped-down"):
                 kept.append(f"{p.name}: stepped down, left for its successor's seat")
@@ -598,11 +738,11 @@ def cmd_prune(a):
                 continue
             stale.append((p, d["paseo-agent"]))
         if stale:  # an agent may have started and registered since the first list: list again inside the lock
-            live = paseo_status()
-            if live is None:
+            statuses = paseo_status()
+            if statuses is None:
                 raise Refused("could not read the Paseo agent list again; nothing removed, ask the user")
             for p, pid in stale:
-                if live.get(pid, "closed") == "closed":
+                if paseo_availability(statuses, pid) == "stale":
                     p.unlink()
                     removed.append(p.name)
     for n in removed:
@@ -645,46 +785,50 @@ def cmd_msg_read(a):
     ptr = validate_message(parse_yaml(a.pointer), pointer=True)
     if ptr["to"] != {"harness": a.harness, "session": me}:
         raise Refused("pointer is addressed to someone else; take no action and tell the user")
-    sender = addr_path(root, a.lane, ptr["from"]["harness"], ptr["from"]["session"])
-    try:
-        sd = read_address(sender)
-    except (Invalid, OSError):
-        sd = None
-    # Compare the file's own values: file names do not keep case on Windows, session IDs do.
-    if sd is None or sd["lane"] != a.lane or (sd["harness"], sd["session"]) != (ptr["from"]["harness"], ptr["from"]["session"]):
+    folder = lane_dir(root, a.lane)
+    if not folder.is_dir():
         raise Refused(f"sender has no valid address file in lane {a.lane}; take no action and tell the user")
-    if sd.get("stepped-down") and ptr["type"] != "handover":
-        raise Refused("sender has stepped down and can only send a handover; take no action and tell the user")
-    if a.sender_paseo_agent is not None and a.sender_paseo_agent != sd["paseo-agent"]:
-        raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
-    if a.check_paseo:
-        live = paseo_status()
-        if live is None:
-            raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
-        if live.get(sd["paseo-agent"], "closed") == "closed":
-            raise Refused("the sender's paseo-agent is not running (stale address file); leaving the file in place, "
-                          "tell the user")
-    base = os.path.normcase(os.path.realpath(msg_dir(root)))
-    real = os.path.realpath(ptr["file"])
-    try:
-        inside = os.path.commonpath([base, os.path.normcase(real)]) == base != os.path.normcase(real)
-    except ValueError:  # another drive on Windows
-        inside = False
-    if not inside or not os.path.isfile(real):
-        raise Refused(f"file does not resolve to a regular file inside {base}; leaving it in place")
-    if _git(root, "check-ignore", "-q", os.path.relpath(real, root).replace(os.sep, "/")).returncode != 0:
-        raise Refused("the message directory is not ignored by Git; leaving the file in place")
-    text = read_text(real)
-    msg = validate_message(parse_yaml(text))
-    for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
-        if msg.get(k) != ptr.get(k):
-            raise Refused(f"message {k} differs from the pointer; leaving the file in place")
-    try:  # the body must reach the reader before the only copy is deleted
-        print(text if a.raw else msg.get("body", ""), end="")
-        sys.stdout.flush()
-    except (OSError, ValueError) as e:
-        raise Refused(f"could not write the message out ({e}); leaving the file in place")
-    os.unlink(real)
+    statuses = paseo_status() if a.check_paseo else None
+    with lane_lock(root, a.lane):
+        rows = address_rows(sorted(folder.glob("*.yaml")), a.lane)
+        source = (ptr["from"]["harness"], ptr["from"]["session"])
+        sd = next((r["data"] for r in rows if r["valid"] and (r["data"]["harness"], r["data"]["session"]) == source), None)
+        if sd is None:
+            raise Refused(f"sender has no valid address file in lane {a.lane}; take no action and tell the user")
+        if paseo_address_counts(rows)[sd["paseo-agent"]] > 1:
+            raise Refused(f"the sender's paseo-agent is ambiguous in lane {a.lane}; leaving the file in place, tell the user")
+        if sd.get("stepped-down") and ptr["type"] != "handover":
+            raise Refused("sender has stepped down and can only send a handover; take no action and tell the user")
+        transport_verified = a.sender_paseo_agent is not None and a.sender_paseo_agent == sd["paseo-agent"]
+        if a.sender_paseo_agent is not None and not transport_verified:
+            raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
+        if a.check_paseo:
+            if statuses is None:
+                raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
+            availability = paseo_availability(statuses, sd["paseo-agent"])
+            if availability != "live" and not (availability == "unavailable" and transport_verified):
+                raise Refused(f"the sender's paseo-agent is {availability}; leaving the file in place, tell the user")
+        base = os.path.normcase(os.path.realpath(msg_dir(root)))
+        real = os.path.realpath(ptr["file"])
+        try:
+            inside = os.path.commonpath([base, os.path.normcase(real)]) == base != os.path.normcase(real)
+        except ValueError:  # another drive on Windows
+            inside = False
+        if not inside or not os.path.isfile(real):
+            raise Refused(f"file does not resolve to a regular file inside {base}; leaving it in place")
+        if _git(root, "check-ignore", "-q", os.path.relpath(real, root).replace(os.sep, "/")).returncode != 0:
+            raise Refused("the message directory is not ignored by Git; leaving the file in place")
+        text = read_text(real)
+        msg = validate_message(parse_yaml(text))
+        for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
+            if msg.get(k) != ptr.get(k):
+                raise Refused(f"message {k} differs from the pointer; leaving the file in place")
+        try:  # the body must reach the reader before the only copy is deleted
+            print(text if a.raw else msg.get("body", ""), end="")
+            sys.stdout.flush()
+        except (OSError, ValueError) as e:
+            raise Refused(f"could not write the message out ({e}); leaving the file in place")
+        os.unlink(real)
 
 
 def cmd_msg_check(a):
@@ -720,6 +864,9 @@ def build_parser():
     add("step-down", cmd_step_down)
     s = add("set-model", cmd_set_model)
     s.add_argument("--model", required=True, help="the model the host reports for this session now")
+    s = add("move-session", cmd_move_session)
+    s.add_argument("--from-session", required=True, help="the previous host session for this Paseo agent")
+    s.add_argument("--paseo-agent", required=True)
     s = add("seat", cmd_seat)
     s.add_argument("--predecessor", required=True, help="<harness>-<session> of the stepped-down agent")
     s.add_argument("--model", required=True)
@@ -742,7 +889,8 @@ def build_parser():
     s = add("msg-read", cmd_msg_read)
     s.add_argument("--pointer", required=True)
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
-    s.add_argument("--check-paseo", action="store_true", help="refuse unless paseo ls shows the sender running")
+    s.add_argument("--check-paseo", action="store_true",
+                   help="check sender in paseo ls; an unavailable sender requires a matching transport ID")
     s.add_argument("--raw", action="store_true")
     s = add("msg-check", cmd_msg_check, lane=False, harness=False, session=False)
     s.add_argument("file")

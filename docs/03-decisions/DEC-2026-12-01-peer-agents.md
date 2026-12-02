@@ -22,18 +22,18 @@ A lane is the group of agents the user starts for one work route. The user's sta
 roles as a list or a short job description. Only a list containing `integration` grants the integration and
 Git-write role for the pull requests that agent opened or was handed; several agents in a lane may hold it, and
 no agent writes to another's pull request branch. A pull request that no agent with the role opened or was
-handed is integrated by the user-facing session that owns it. The agents share one Paseo workspace and use Git task worktrees.
+handed is integrated by the user-facing session that owns it. The agents share one Paseo workspace and use Git task worktrees. Within a user-assigned objective, peers agree on in-scope work and start it under their roles. Model metadata changes are handled by the registered agent. The user-facing agent brings only unresolved decisions to the user and preserves their context through further messages or handoff (#847).
 
 The Paseo pack defines a small address book. Each long-lived agent keeps one YAML file with its lane, harness,
 session ID, host-reported model, Paseo agent ID, roles and start date. The model is the user's choice: an agent
-whose own file names another model updates the file and keeps working. The harness is `claude`, `codex` or `agy`.
+whose own file names another model completes any pending address move, then updates its unique entry and keeps working. The harness is `claude`, `codex` or `agy`.
 The files live in the main checkout's ignored `.mercury/agents/` directory, a fixed location. An agent writes its own file at start and
-removes it on an ordinary stop. Use only files whose agent Paseo still lists as not closed for addressing and counting roles; ask the user when the list cannot be read.
-Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` acts only on a successful Paseo list and keeps stepped-down, invalid and Git-tracked files for the user.
+removes it when permanently leaving its seat. Send new messages only to verified, reachable peers. A receiver may read an already delivered message from a temporarily unavailable sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
+Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` requires the ID to be missing from both successful Paseo lists and keeps stepped-down, invalid and Git-tracked files for the user.
 Short-lived workers deliver only in their final replies to their creators.
 
 If a peer's host reports a new session ID while its Paseo ID remains the same, a peer still in its active seat
-re-registers and announces the new address. A stepped-down entry remains for the successor. Peers verify
+moves its registration under the lane lock when its Paseo ID is reachable and announces the new address. A stepped-down entry remains for the successor. Peers verify
 the new address and reconcile pending work under the dispatch guide.
 
 In a handoff, the outgoing agent stops accepting work, stops task writes, and records outstanding inbound and
@@ -46,7 +46,7 @@ verifies a peer's succession before reconciling outstanding work. Simultaneous s
 
 Peers send task instructions, corrections and reports directly using the fixed YAML message format. The receiver
 checks the sender's harness and session against the address book and checks that the message is addressed to
-it. Settle questions before sending and give the recipient only what it needs. One agent holds each task.
+it. Resolve dependencies for the requested step and give the recipient only what it needs. One agent holds each task.
 Every request gets a result or refusal. Once the peer supports version 2, each request has a stable ID and
 its report repeats the task and ID. The executor's successor inherits accepted work and the requester's
 successor follows up on unanswered work. The dispatch guide covers version 1 peers and in-flight messages.
