@@ -243,9 +243,10 @@ body: |                     # CLI pointers replace body with file
 
 **Requests and replies.** The sender assigns a fresh ID (for example a UUID) to each new request and records the
 task, ID, intended peer and requested work in its task record before sending. The receiver records acceptance
-before starting the work and saves the result or reason for refusal before replying. Reply with one logical
-`report` carrying the same `task` and `request-id`. Only a matching reply from the expected peer or its verified
-successor closes that request. For a retry, check the same ID, task, work and issuing peer or verified successor.
+and the original request content in its task record before starting work. Save the result or reason for refusal
+before replying. Reply with one logical `report` carrying the same `task` and `request-id`. Only a matching
+reply from the expected peer or its verified successor closes that request. For a retry, check the same ID,
+task, work and issuing peer or verified successor.
 If they agree, continue the existing work or resend its saved result. A conflicting ID or uncertain effect
 requires reconciliation before acting. Every version 2 report with a task requires a request ID.
 An announcement has no task or request ID and closes no version 2 request.
@@ -264,13 +265,15 @@ work recorded by a predecessor. Continue accepted work or resend a saved result 
 of that run. If the same request could be a retry or a new run, confirm the intended run with the requester
 before starting work or reporting a result.
 Keep the wire version and original ID on retries and replies, including after handoff. If a successor only
-understands version 1, use a version 1 status message to reconcile existing version 2 work by its ID in the body
-and hold the version 2 exchange until support is confirmed.
+understands version 1, reconcile existing version 2 work using a version 1 `report` without a `task`
+or `request-id` field. Name the task and original ID in the body. This status report closes no request.
+Hold the version 2 exchange until support is confirmed.
 
 **Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
-direction, peer, wire version, task, ID (or original wording for version 1), state, next owner and evidence.
-Include where to find completed results for replay and any earlier run references needed to distinguish
-delayed version 1 reports from current work.
+direction, peer, wire version, task, request ID when present, state, next owner and evidence. For every
+unresolved request, include its original content or a durable reference the successor can read. A CLI message
+file may already have been removed by `msg-read`. Include where to find completed results for replay and any
+earlier run references needed to distinguish delayed version 1 reports from current work.
 
 | State at handoff | Who acts next |
 | --- | --- |
