@@ -296,17 +296,20 @@ a version 1 `report` without a `task` that announces version 2 support. A peer s
 such an announcement once per announcing session with a version 1 `report` without a `task`. Label the body
 as an acknowledgment and state its supported version. An acknowledgment needs no reply.
 Use version 2 with a session after its announcement, acknowledgment or valid version 2 message shows support.
-If support is still unknown at the follow-up deadline, send one version 1 `report` without a `task` marked
-as a capability check to the verified session. A peer supporting version 2 replies to that check once per
-sender session with a capability acknowledgment, even if it already acknowledged an announcement.
+When unknown peer support holds up a version 2 request or a saved result, the agent holding it sets and arranges
+a capability check by a deadline using the same follow-up rules. Transfer that deadline with the request or
+saved result at handoff. If support is still unknown at the deadline, send one version 1 `report` without a
+`task` marked as a capability check to the verified session. A peer supporting version 2 replies to that check
+once per sender session with a capability acknowledgment, even if it already acknowledged an announcement.
 These messages do not close or retry any request. If support stays unknown, hold pending version 2 work
 and report it to the user. Use the original version 1 envelope without `request-id` for new work, with at most one
 outstanding request in each direction per peer and task. Finish pending version 1 work with version 1 replies
 before sending new requests for that peer and task. Match a legacy report against both open and completed
-requests for that task and peer. Put a fresh run reference in the body of every new version 1 request and ask
-the peer to echo it, including for the first run. Keep the original wording on retries of pre-existing
-requests with no run reference. If a report could refer to more than one run, keep the open request pending. Close it
-only when the peer identifies the run it completed or independent result evidence identifies that run.
+requests for that task and peer. Use a UUID as the run reference in the body of every new version 1 request and
+ask the peer to echo it, including for the first run. This keeps run references unique across seats.
+Keep the original wording on retries of pre-existing requests with no run reference. If a report could refer
+to more than one run, keep the open request pending. Close it only when the peer identifies the run it
+completed or independent result evidence identifies that run.
 Before acting on a legacy request, check the accepted and completed work for that task and peer, including
 work recorded by a predecessor. Continue accepted work or resend a saved result when the request is a retry
 of that run. If the same request could be a retry or a new run, confirm the intended run with the requester
