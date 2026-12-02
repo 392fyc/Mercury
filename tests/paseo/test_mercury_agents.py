@@ -416,6 +416,7 @@ class MessageFormatTests(unittest.TestCase):
             ('"2"', "type: report", "mercury-message"),
             ("3", "type: report", "mercury-message"),
             ("2", "type: request\ntask: t", "request-id"),
+            ("2", "type: report\ntask: t", "request-id"),
             ("2", "type: report\nrequest-id: r", "task"),
             ("2", "type: handover\ntask: t\nrequest-id: r", "request-id"),
             ("2", 'type: request\ntask: t\nrequest-id: ""', "request-id"),
@@ -595,6 +596,20 @@ class MessageTests(Base):
             with self.subTest(pointer=wrong):
                 self.assertEqual(self.read(wrong)[0], 3)
                 self.assertTrue(file.is_file())
+        self.assertEqual(self.read(pointer)[0], 0)
+
+    def test_report_without_correlation_preserves_file(self):
+        pointer = self.write(kind="report", request_id="original")
+        file = Path(ma.parse_yaml(pointer)["file"])
+        message = file.read_text(encoding="utf-8")
+        file.write_text(message.replace('request-id: "original"\n', ""), encoding="utf-8")
+        for candidate in (pointer, pointer.replace(', request-id: "original"', "")):
+            with self.subTest(pointer=candidate):
+                code, _, err = self.read(candidate)
+                self.assertEqual(code, 2)
+                self.assertIn("request-id", err)
+                self.assertTrue(file.is_file())
+        file.write_text(message, encoding="utf-8")
         self.assertEqual(self.read(pointer)[0], 0)
 
     def test_symlink_outside(self):

@@ -233,8 +233,8 @@ def validate_message(d, pointer=False):
     _check_enum("type", d["type"], TYPES)
     if d["type"] == "request" and "task" not in d:
         raise Invalid("message: a request must name its task (the receiver answers it with a report on that task)")
-    if v2 and d["type"] == "request" and "request-id" not in d:
-        raise Invalid("message: a version 2 request must name its request-id")
+    if v2 and "task" in d and d["type"] in ("request", "report") and "request-id" not in d:
+        raise Invalid("message: a version 2 request or report with a task must name its request-id")
     if "request-id" in d:
         if d["type"] == "handover" or "task" not in d:
             raise Invalid("message: request-id belongs to a request or report with a task")

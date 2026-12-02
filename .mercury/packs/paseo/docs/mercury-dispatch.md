@@ -247,7 +247,8 @@ before starting the work and saves the result or reason for refusal before reply
 `report` carrying the same `task` and `request-id`. Only a matching reply from the expected peer or its verified
 successor closes that request. For a retry, check the same ID, task, work and issuing peer or verified successor.
 If they agree, continue the existing work or resend its saved result. A conflicting ID or uncertain effect
-requires reconciliation before acting. An announcement has no request ID and closes no version 2 request.
+requires reconciliation before acting. Every version 2 report with a task requires a request ID.
+An announcement has no task or request ID and closes no version 2 request.
 Quote IDs as strings. Use 1–128 ASCII letters, digits, underscores, hyphens or dots, excluding consecutive dots.
 
 **Compatibility.** At startup or after updating the guide, advertise support for version 2 to seated peers in
@@ -258,6 +259,10 @@ before sending new requests for that peer and task. Match a legacy report agains
 requests for that task and peer. For repeated work, put a distinct run reference in the request body and ask
 the peer to echo it. If a report could refer to more than one run, keep the open request pending. Close it
 only when the peer identifies the run it completed or independent result evidence identifies that run.
+Before acting on a legacy request, check the accepted and completed work for that task and peer, including
+work recorded by a predecessor. Continue accepted work or resend a saved result when the request is a retry
+of that run. If the same request could be a retry or a new run, confirm the intended run with the requester
+before starting work or reporting a result.
 Keep the wire version and original ID on retries and replies, including after handoff. If a successor only
 understands version 1, use a version 1 status message to reconcile existing version 2 work by its ID in the body
 and hold the version 2 exchange until support is confirmed.
