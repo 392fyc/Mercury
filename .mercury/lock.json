@@ -54,7 +54,7 @@
     ".mercury/packs/core/skills/test-file-delivery/references/transfer.md": "58ecc6f9a47805686ee5f5533d3364cb6c4433662a80b767fe9cb06a9816e00c",
     ".mercury/packs/core/skills/test-file-delivery/scripts/transfer.py": "b88eac7ee15bc3d7152850d0eafff01235ca9943fd79fbce32d8061ac4398178",
     ".mercury/packs/core/skills/web-research/LICENSE-deerflow": "b23dff4d4bac8d17b6efaaa7e88c2b730149c4dda45699ce676b719cfdffe7e1",
-    ".mercury/packs/core/skills/web-research/SKILL.md": "57d80f5bd0958fbe803e9c49f4485bf735aa83a41ccbdc8f4e843a05fed40e3a",
+    ".mercury/packs/core/skills/web-research/SKILL.md": "bd41a77c4afaaed1d0f676876297449d86b57d6bda6657a0e35a4dd1c4fedce5",
     ".mercury/packs/core/skills/web-research/deerflow.md": "2f759e749d0c8fcd024bc861bae55a249cd69c33f432c3a6a2fc66f6f158a7e0",
     ".mercury/packs/kb/agents.md": "fb48440d25353faa2039f3bd3c9e890f18bec04390df9293c28d76bda072de76",
     ".mercury/packs/kb/docs/kb-conventions.md": "41d9b396795680c7ed8a77581340bbc5cf22b72ddf24d7ecddc483d29423a0a6",
