@@ -308,7 +308,10 @@ unresolved request, include its original content or a durable reference the succ
 file may already have been removed by `msg-read`. When a completed or refused request may still be retried,
 preserve its original requester, version, task, ID or run reference and scope alongside its saved result or
 refusal and any execution evidence. Put this record or its durable reference in the numbered handoff even when
-its result has already been sent. Keep the earlier run references needed to distinguish delayed version 1 reports.
+its result has already been sent. For earlier outgoing version 1 requests whose reports could still arrive,
+also include the closed request and its saved report or result evidence. Mark recorded requests without a run
+reference as having none. If a successor cannot rule out an earlier run, keep the current request open until
+the peer or independent result evidence identifies the run.
 
 | State at handoff | Who acts next |
 | --- | --- |
