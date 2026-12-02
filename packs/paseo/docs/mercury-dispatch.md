@@ -180,10 +180,12 @@ keep working. A model mismatch is never a reason to refuse work. Enter the sessi
 environment variable is unverified. Never guess the session ID.
 
 If the host reports a different session ID for your existing seat while its `paseo-agent` stays the same,
-confirm the previous session no longer serves the seat. Use `remove --session <old session>` with your lane
-and harness, then `register` with the current session, the same Paseo ID, and the user-assigned roles.
-Keep the task records. Announce the old and new session IDs and supported version to the available seated peers
-in a version 1 `report` without a `task`. This was observed when Paseo resumed a Claude Code session as a fork.
+first verify your previous entry exists without `stepped-down: true` and the previous session no longer serves the seat.
+Use `remove --session <old session>` with your lane and harness, then `register` with the current session,
+the same Paseo ID, and the user-assigned roles. Keep the task records. Announce the old and new session IDs and
+supported version to available seated peers in a version 1 `report` without a `task`. A session ID change was
+observed in a Claude Code fork under Paseo. A stepped-down agent leaves its entry for
+its successor and stays stopped even if a late message wakes it under a new session ID.
 
 Roles are a list of `design`, `implementation`, `verification`, `review` and `integration`, or a short
 description of the job in one or two sentences. Only a list containing `integration` gives the integration and
