@@ -32,6 +32,11 @@ The core `web-research` skill serves Codex and Claude. It uses upstream issue re
 ByteDance DeerFlow's [deep-research method](core/skills/web-research/deerflow.md) for investigations that need
 several sources. Projects that skip `web-research` keep the same selection.
 
+If a host also has a personal `web-research` skill, check both entries in a fresh session. Back up the personal
+copy before retiring it. When projects without this pack still use that name, keep it as a forwarding entry:
+use the project's installed method when present, and provide a standalone fallback for other projects.
+The installer only owns entries inside the target project.
+
 Pack-relative paths are the paths inside the installed pack. For example, `packs/kb/scripts/kb_check.py` installs as
 `.mercury/packs/kb/scripts/kb_check.py`. Files refer to each other with paths relative to the pack.
 
