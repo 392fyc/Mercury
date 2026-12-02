@@ -26,7 +26,7 @@ handed is integrated by the user-facing session that owns it. The agents share o
 
 The Paseo pack defines a small address book. Each long-lived agent keeps one YAML file with its lane, harness,
 session ID, host-reported model, Paseo agent ID, roles and start date. The model is the user's choice: an agent
-whose own file names another model updates the file and keeps working. The harness is `claude`, `codex` or `agy`.
+whose own file names another model completes any pending address move, then updates its unique entry and keeps working. The harness is `claude`, `codex` or `agy`.
 The files live in the main checkout's ignored `.mercury/agents/` directory, a fixed location. An agent writes its own file at start and
 removes it when permanently leaving its seat. Send new messages only to verified, reachable peers. A receiver may read an already delivered message from a temporarily unavailable sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
 Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` requires the ID to be missing from both successful Paseo lists and keeps stepped-down, invalid and Git-tracked files for the user.

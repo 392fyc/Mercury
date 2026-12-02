@@ -481,6 +481,8 @@ def cmd_register(a):
     path = addr_path(root, a.lane, a.harness, session)
     require_ignored(root, path, "/.mercury/agents/")
     with lane_lock(root, a.lane):
+        if not os.path.lexists(path):
+            require_unique_paseo_address(root, a.lane, d["paseo-agent"])
         write_file(path, dump_address(d), exclusive=True)
     print(f"registered {path}")
 
@@ -501,6 +503,29 @@ def paseo_address_counts(rows):
     return Counter(r["data"]["paseo-agent"] for r in rows if r["valid"])
 
 
+def require_unique_paseo_address(root, lane, pid, *, allowed=()):
+    for path in sorted(lane_dir(root, lane).glob("*.yaml")):
+        if path in allowed:
+            continue
+        try:
+            address = read_lane_address(path, lane)
+        except Invalid:
+            continue
+        except OSError as e:
+            raise Refused(f"could not verify the unique Paseo address in {lane}: {e}") from e
+        if address["paseo-agent"] == pid:
+            raise Refused(f"paseo-agent {pid} already has an address in {lane} ({path.name}); "
+                          "use move-session to change sessions or complete an interrupted move")
+
+
+def lane_directory_stamp(folder):
+    try:
+        stat = folder.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_mtime_ns, stat.st_ctime_ns
+
+
 def cmd_list(a):
     root = main_root(a.root)
     folder = lane_dir(root, a.lane)
@@ -508,11 +533,17 @@ def cmd_list(a):
     lock = folder / ".lock"
     if a.check_paseo and lock.exists():
         raise Refused(f"lane {a.lane} is busy; retry the address check")
+    stamp = lane_directory_stamp(folder) if a.check_paseo else None
     paths = sorted(folder.glob("*.yaml"))
     rows = address_rows(paths, a.lane)
     if a.check_paseo:
+        message = f"lane {a.lane} changed during the address check; retry"
         if lock.exists() or paths != sorted(folder.glob("*.yaml")):
-            raise Refused(f"lane {a.lane} changed during the address check; retry")
+            raise Refused(message)
+        confirmed = address_rows(paths, a.lane)
+        if (lock.exists() or paths != sorted(folder.glob("*.yaml"))
+                or stamp != lane_directory_stamp(folder) or rows != confirmed):
+            raise Refused(message)
         counts = paseo_address_counts(rows)
         for row in rows:
             pid = row.get("data", {}).get("paseo-agent")
@@ -556,6 +587,7 @@ def cmd_step_down(a):
     root, session, path = _own(a)
     with lane_lock(root, a.lane):
         d = read_own(path, a, session)
+        require_unique_paseo_address(root, a.lane, d["paseo-agent"], allowed=(path,))
         d["stepped-down"] = True
         write_file(path, dump_address(d))
     print(f"stepped down: {path}")
@@ -567,6 +599,7 @@ def cmd_set_model(a):
     _check_str("model", a.model)
     with lane_lock(root, a.lane):
         d = read_own(path, a, session)
+        require_unique_paseo_address(root, a.lane, d["paseo-agent"], allowed=(path,))
         if d["model"] == a.model:
             print(f"model unchanged: {a.model}")
             return
@@ -594,6 +627,7 @@ def cmd_move_session(a):
             raise Refused(f"{old.name} has stepped down; leave that address for its successor")
         if address["paseo-agent"] != a.paseo_agent:
             raise Refused(f"{old.name} records a different Paseo agent ID")
+        require_unique_paseo_address(root, a.lane, a.paseo_agent, allowed=(old, new))
         statuses = paseo_status()
         if statuses is None:
             raise Refused("could not read the Paseo agent list; the original address is still in place")
@@ -650,17 +684,19 @@ def cmd_seat(a):
         if not pd.get("stepped-down"):
             raise Refused(f"predecessor {pre.name} has not set stepped-down: true")
         old_text = read_text(path) if path.is_file() else None  # an agent already seated in the lane takes over too
-        if old_text is not None:
-            read_own(path, a, session)
+        own = read_own(path, a, session) if old_text is not None else None
         roles = parse_roles(a.roles) if a.roles else pd["roles"]
-        if old_text is not None and not a.roles:
-            mine = read_address(path)["roles"]
+        if own is not None and not a.roles:
+            mine = own["roles"]
             if not (isinstance(mine, list) and isinstance(roles, list)):
                 raise Invalid("your file or the predecessor's lists roles as a description; pass --roles")
             roles = mine + [r for r in roles if r not in mine]
         d = new_address(a, session, roles)
-        if old_text is not None:
-            own = read_address(path)
+        replaced = (path, pre)
+        require_unique_paseo_address(root, a.lane, d["paseo-agent"], allowed=replaced)
+        if own is not None:
+            if own["paseo-agent"] != d["paseo-agent"]:
+                require_unique_paseo_address(root, a.lane, own["paseo-agent"], allowed=replaced)
             d["started"] = own["started"]
             if not a.name and own.get("name"):
                 d["name"] = own["name"]

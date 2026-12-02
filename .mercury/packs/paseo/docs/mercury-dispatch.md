@@ -178,9 +178,8 @@ started: "2026-12-01"       # required start date
 stepped-down: true          # optional; set before sending a handover
 ```
 
-Record the model alias or ID as reported by the host. The model is the one the user chose for the session: when
-your own file's `model` differs from the model the host reports now, update your file (the tool's `set-model`) and
-keep working. Observers continue using the verified address and roles when only a peer's model or display name
+Check the host session ID and finish any interrupted address move before updating registration details. Once
+your seat has one verified address, use `set-model` to record the user's chosen model as reported by the host and keep working. Observers continue using the verified address and roles when only a peer's model or display name
 changes. The owner handles its registration. A request to change a model or approve spending follows the project's
 existing authorization rules. Enter the session ID from `CLAUDE_CODE_SESSION_ID` for
 `claude` or `CODEX_THREAD_ID` for `codex`. For `agy`, enter the session ID shown by the host by hand. An `agy`
@@ -194,8 +193,8 @@ Save the verified active entry and intended new session ID in your private proje
 the same Paseo ID is reachable before changing either registration. An unavailable route leaves the old entry
 intact. If retiring the old file fails, the tool tries to withdraw the target it just created. On interruption, check the saved intent, host identity and current lane and handoff records for a later
 transfer or conflicting registration before retrying. If both entries exist, repeat the move to reconcile the
-matching pair under the lane lock. Until reconciled, duplicate entries for the same Paseo ID are unavailable for
-routing or accepting pointers. A mismatched pair needs its owner's investigation. If only the verified new entry exists, read it back and finish the announcement.
+matching pair under the lane lock before changing the model or stepping down. Until reconciled, duplicate
+entries for the same Paseo ID are unavailable for routing or accepting pointers. A mismatched pair needs its owner's investigation. If only the verified new entry exists, read it back and finish the announcement.
 An older interrupted move may have left neither entry. Register only after establishing from the saved active
 entry, the live host and handoff records that the seat is still yours, then read the registration back. Ask the user if continuity cannot be established. Keep
 the task records. Announce the old and new session IDs and supported version to available seated peers in
@@ -211,7 +210,7 @@ hold it. An agent without it hands its changes to the integrating agent of that 
 no agent with the role opened or was handed is integrated by the user-facing session that owns it. A file marked stepped-down: true holds no role; until the successor's report, its pull requests wait or go to the user.
 
 1. The user names the lane and roles in the starting prompt. An agent in a new seat first removes the lane's stale
-   files (step 3), then writes its own file at start.
+   files (step 3), then registers its own address. If the same Paseo ID already holds the seat under another session, follow the session migration procedure above.
    Each agent updates only its own file. For handoff, follow step 3.
 2. For a message, read the lane directory. Treat a file with `stepped-down: true` as a vacant seat and hold messages
    for that role or take them to the user. For a seated peer, use its harness and session in `to` and deliver to its `paseo-agent`.
@@ -431,7 +430,7 @@ refuses, and if no lane tool command is running, the user removes the lock that 
 - `list --lane L [--check-paseo] [--json]`: show the lane's files and any format errors. `--check-paseo` marks each
   file `live` (reachable), `unavailable` (temporarily unavailable), `stale` (absent), `unknown` (unverified) or `ambiguous` (competing registrations for the same Paseo ID) from `paseo ls --global --background --json`; when the `paseo` CLI is not on
   `PATH`, set `MERCURY_PASEO_LS` to that command as a JSON list whose first item is the CLI's full path.
-- `set-model --lane L --harness H --model M`: record the model the host reports now in your own file.
+- `set-model --lane L --harness H --model M`: record the model the host reports in your own verified, unique registration after any move is complete.
 - `move-session --from-session OLD --session NEW --paseo-agent ID` takes the lane and harness, verifies the original
   active entry and reachable Paseo ID, and carries the registration to the new host session under the lane lock.
 - `step-down`, `seat --predecessor <harness>-<session>` and `remove`: the handoff steps in item 3 and permanent departure.

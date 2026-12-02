@@ -80,7 +80,23 @@ class AddressTests(Base):
     def test_integration_is_per_pull_request(self):
         # several agents in a lane may hold integration, each for its own pull requests (user decision 2026-12-02)
         self.assertEqual(self.reg(session="a", roles="integration")[0], 0)
-        self.assertEqual(self.reg(session="b", roles="integration,review")[0], 0)
+        self.assertEqual(self.reg(session="b", roles="integration,review", paseo="pa-2")[0], 0)
+
+    def test_register_refuses_second_address_for_paseo_id_in_same_lane(self):
+        self.assertEqual(self.reg(session="old")[0], 0)
+        old = self.lane() / "codex-old.yaml"
+        before = old.read_bytes()
+        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
+        code, out, err = self.reg(session="new")
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("move-session", err)
+        self.assertEqual(old.read_bytes(), before)
+        self.assertFalse((self.lane() / "codex-new.yaml").exists())
+        code, _, err = self.reg(session="old")
+        self.assertEqual(code, 3)
+        self.assertIn("already exists", err)
+        self.assertEqual(old.read_bytes(), before)
+        self.assertEqual(self.reg(session="new", lane="other")[0], 0)
 
     def test_non_ignored_dir_refused(self):
         (self.root / ".gitignore").write_text("", encoding="utf-8")
@@ -181,6 +197,30 @@ class AddressTests(Base):
         self.assertEqual(code, 3)
         self.assertEqual(out, "")
         self.assertIn("changed during the address check", err)
+
+    def test_checked_list_refuses_same_filename_content_rolled_back_between_reads(self):
+        self.assertEqual(self.reg(session="peer", model="stable")[0], 0)
+        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
+        address = self.lane() / "codex-peer.yaml"
+        before = address.read_bytes()
+        read = ma.read_lane_address
+
+        def read_during_rollback(path, lane):
+            if observer.call_count == 1:
+                record = dict(read(path, lane), model="temporary", roles=["integration"])
+                path.write_text(ma.dump_address(record), encoding="utf-8")
+                temporary = read(path, lane)
+                path.write_bytes(before)
+                return temporary
+            return read(path, lane)
+
+        with mock.patch.object(ma, "read_lane_address", side_effect=read_during_rollback) as observer, \
+             mock.patch.object(ma, "lane_directory_stamp", return_value=(1, 1)):
+            code, out, err = self.run_cli("list", "--lane", "main", "--check-paseo", "--json")
+        self.assertEqual(observer.call_count, 2)
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("changed during the address check", err)
+        self.assertEqual(address.read_bytes(), before)
 
 
 class MoveSessionTests(Base):
@@ -302,6 +342,36 @@ class MoveSessionTests(Base):
         self.assertIn("both address files are in place", err)
         self.assertEqual(self.old.read_bytes(), self.original)
         self.assertEqual(ma.read_address(self.new), self.moved)
+
+    def test_interrupted_move_blocks_metadata_edits_and_refuses_a_third_address(self):
+        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
+        self.new.write_text(ma.dump_address(self.moved), encoding="utf-8")
+        new_bytes = self.new.read_bytes()
+        for session in ("old", "new"):
+            for command, extra in (("set-model", ("--model", "replacement")), ("step-down", ())):
+                with self.subTest(command=command, session=session):
+                    code, _, err = self.run_cli(command, "--lane", "main", "--harness", "codex", "--session", session,
+                                                *extra)
+                    self.assertEqual(code, 3)
+                    self.assertIn("complete an interrupted move", err)
+                    self.assertEqual(self.old.read_bytes(), self.original)
+                    self.assertEqual(self.new.read_bytes(), new_bytes)
+
+        third = self.lane() / "codex-third.yaml"
+        self.assertEqual(self.reg(session="third")[0], 3)
+        self.assertFalse(third.exists())
+        third.write_text(ma.dump_address(dict(self.moved, session="third")), encoding="utf-8")
+        third_bytes = third.read_bytes()
+        code, _, err = self.move()
+        self.assertEqual(code, 3)
+        self.assertIn(third.name, err)
+        self.assertEqual(self.old.read_bytes(), self.original)
+        self.assertEqual(self.new.read_bytes(), new_bytes)
+        self.assertEqual(third.read_bytes(), third_bytes)
+        third.unlink()
+        self.assertEqual(self.move()[0], 0)
+        self.assertFalse(self.old.exists())
+        self.assertEqual(self.new.read_bytes(), new_bytes)
 
     def test_forced_exit_after_publication_can_resume(self):
         self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
@@ -617,7 +687,7 @@ class ArgusTests(Base):
         self.assertFalse((self.lane() / "codex-a.yaml").exists())
 
     def test_seat_by_an_agent_already_in_the_lane(self):
-        self.reg(session="old", roles="implementation,integration")
+        self.assertEqual(self.reg(session="old", roles="implementation,integration", paseo="pa-old")[0], 0)
         self.assertEqual(self.run_cli("register", "--lane", "main", "--harness", "claude", "--session", "peer", "--model",
                                       "m", "--paseo-agent", "pa-1", "--roles", "review", "--name", "Reviewer")[0], 0)
         peer = self.lane() / "claude-peer.yaml"
@@ -634,6 +704,35 @@ class ArgusTests(Base):
         self.assertFalse((self.lane() / "codex-old.yaml").exists())
         self.assertEqual(self.run_cli("seat", "--lane", "main", "--harness", "claude", "--session", "peer",
                                       "--predecessor", "claude-peer", "--model", "m", "--paseo-agent", "pa-1")[0], 2)
+
+    def test_seat_rejects_third_address_and_preserves_interrupted_successor(self):
+        self.assertEqual(self.reg(session="old", paseo="pa-old")[0], 0)
+        self.assertEqual(self.run_cli("step-down", "--lane", "main", "--harness", "codex", "--session", "old")[0], 0)
+        self.assertEqual(self.reg(harness="claude", session="peer", paseo="pa-peer")[0], 0)
+        self.assertEqual(self.reg(session="third", paseo="pa-third")[0], 0)
+        old = self.lane() / "codex-old.yaml"
+        peer = self.lane() / "claude-peer.yaml"
+        third = self.lane() / "codex-third.yaml"
+        before = {path: path.read_bytes() for path in (old, peer, third)}
+        seat = ("seat", "--lane", "main", "--harness", "claude", "--session", "peer",
+                "--predecessor", "codex-old", "--model", "replacement", "--paseo-agent")
+        code, _, err = self.run_cli(*seat, "pa-third")
+        self.assertEqual(code, 3)
+        self.assertIn(third.name, err)
+        self.assertEqual({path: path.read_bytes() for path in before}, before)
+
+        copy = self.lane() / "claude-recovery.yaml"
+        copy.write_text(ma.dump_address(dict(ma.read_address(peer), session="recovery")), encoding="utf-8")
+        code, _, err = self.run_cli(*seat, "pa-old")
+        self.assertEqual(code, 3)
+        self.assertIn(copy.name, err)
+        self.assertEqual({path: path.read_bytes() for path in before}, before)
+        copy.unlink()
+        code, _, err = self.run_cli(*seat, "pa-old")
+        self.assertEqual(code, 0, err)
+        self.assertFalse(old.exists())
+        self.assertEqual(ma.read_address(peer)["paseo-agent"], "pa-old")
+        self.assertEqual(third.read_bytes(), before[third])
 
     def test_main_root_with_separate_git_dir(self):
         wt, gd = Path(self.tmp.name) / "wt", Path(self.tmp.name) / "gitdir"
@@ -764,14 +863,16 @@ class MessageTests(Base):
         pointer = self.write()
         path = Path(ma.parse_yaml(pointer)["file"])
         original = path.read_bytes()
-        self.assertEqual(self.reg(session="duplicate", paseo="pa-1")[0], 0)
+        sender = ma.read_address(self.lane() / "claude-snd.yaml")
+        duplicate = self.lane() / "claude-duplicate.yaml"
+        duplicate.write_text(ma.dump_address(dict(sender, session="duplicate")), encoding="utf-8")
         self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
         for args in ((), ("--check-paseo", "--sender-paseo-agent", "pa-1")):
             code, _, err = self.read(pointer, *args)
             self.assertEqual(code, 3)
             self.assertIn("ambiguous", err)
             self.assertEqual(path.read_bytes(), original)
-        self.assertEqual(self.run_cli("remove", "--lane", "main", "--harness", "codex", "--session", "duplicate")[0], 0)
+        self.assertEqual(self.run_cli("remove", "--lane", "main", "--harness", "claude", "--session", "duplicate")[0], 0)
         self.assertEqual(self.read(pointer, "--check-paseo", "--sender-paseo-agent", "pa-1")[0], 0)
         self.assertFalse(path.exists())
 
@@ -785,22 +886,25 @@ class MessageTests(Base):
         scope = ("--lane", "main", "--harness", "claude")
         statuses = {"pa-1": "idle"}
         changes = [
-            (("register", *scope, "--session", "other", "--model", "m", "--paseo-agent", "pa-1",
-              "--roles", "review"), "ambiguous"),
-            (("step-down", *scope, "--session", "snd"), "has stepped down"),
-            (("move-session", *scope, "--from-session", "snd", "--session", "other", "--paseo-agent", "pa-1"),
+            ("duplicate", None, "ambiguous"),
+            ("step-down", ("step-down", *scope, "--session", "snd"), "has stepped down"),
+            ("move", ("move-session", *scope, "--from-session", "snd", "--session", "other", "--paseo-agent", "pa-1"),
              "no valid address"),
         ]
-        for command, expected in changes:
-            with self.subTest(command=command[0]):
+        for change, command, expected in changes:
+            with self.subTest(change=change):
                 source.write_bytes(original_address)
                 other.unlink(missing_ok=True)
 
                 def change_during_query():
                     self.assertFalse((self.lane() / ".lock").exists())
-                    with mock.patch.object(ma, "paseo_status", return_value=statuses):
-                        code, _, err = self.run_cli(*command)
-                    self.assertEqual(code, 0, err)
+                    if command is None:
+                        restored = dict(ma.read_address(source), session="other")
+                        other.write_text(ma.dump_address(restored), encoding="utf-8")
+                    else:
+                        with mock.patch.object(ma, "paseo_status", return_value=statuses):
+                            code, _, err = self.run_cli(*command)
+                        self.assertEqual(code, 0, err)
                     return statuses
 
                 with mock.patch.object(ma, "paseo_status", side_effect=change_during_query):
