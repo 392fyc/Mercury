@@ -256,8 +256,10 @@ body: |                     # CLI pointers replace body with file
 **Requests and replies.** The sender generates a UUID for each new version 2 request. The ID is unique across
 seats because a successor may inherit requests from more than one seat. The sender records the task, ID,
 intended peer and requested work in its task record before sending. The receiver records acceptance
-and the original request content in its task record before starting work. Save the result or reason for refusal
-before replying. Reply with one logical `report` carrying the same `task` and `request-id`. Only a matching
+and the original request content before starting work. Before sending an operation that can change state,
+durably record that the attempt is starting. Include the target and any operation ID or idempotency key
+available at that point. Save the result or reason for refusal before replying. Reply with one logical
+`report` carrying the same `task` and `request-id`. Only a matching
 reply from the expected peer or its verified successor closes that request. For a retry, check the same ID,
 task, work and issuing peer or verified successor.
 If they agree, continue the existing work or resend its saved result. A conflicting ID or uncertain effect
@@ -321,8 +323,8 @@ the peer or independent result evidence identifies the run.
 
 | State at handoff | Who acts next |
 | --- | --- |
-| Accepted here, work not yet attempted or completed with a saved outcome | The seated successor takes over unstarted authorized work or returns the saved outcome to the requester's current seat. |
-| Accepted here, operation in progress or outcome unknown | Transfer any running operation and its owner. The successor checks execution evidence, including the external system when applicable, before retrying. Return the saved or verified outcome when known. If the effect cannot be verified, keep the request pending and ask the user before repeating the operation. |
+| Accepted here, verified unstarted work or a saved outcome | The seated successor takes over verified unstarted authorized work or returns the saved outcome to the requester's current seat. |
+| Accepted here, operation in progress or outcome unknown | Transfer any running operation and its owner. If the record cannot establish that the operation was unstarted, treat the outcome as unknown. Check execution evidence, including the external system when applicable, before retrying. Return the saved or verified outcome when known. If the effect cannot be verified, keep the request pending and ask the user before repeating the operation. |
 | Sent by this seat, reply outstanding | The requester’s successor follows up with the executing peer and gives its verified return address. Execution stays with that peer or its own successor. |
 | Sent, receipt or outcome unknown | The requester retains the original request. Verify the new address and compare both records. Apply the retry rules above. If an effect may already have occurred, inspect its evidence or ask the user before repeating it. |
 
