@@ -4,7 +4,8 @@
 Implements the contract in packs/paseo/docs/mercury-dispatch.md, section "Lane addresses and messages"
 (Mercury Issue #833): one ignored address file per long-lived agent under `<main>/.mercury/agents/<lane>/`, and
 full messages under `<main>/.tmp/msg/` that a one-line flow-mapping pointer refers to. The tool reads and writes
-only the fixed YAML subset the guide shows; it never edits another agent's file and never deletes a stale one.
+only the fixed YAML subset the guide shows. It can delete another agent's address only when seating a successor
+or pruning an eligible address whose agent is absent from two successful Paseo lists.
 Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule, conflict).
 """
 import argparse
@@ -408,7 +409,7 @@ def parse_roles(text):
 
 
 def paseo_status():
-    """Return {paseo-agent id: status} from `paseo ls`, or None if the list could not be read."""
+    """Return the listed IDs and their statuses, or None if the list could not be read."""
     try:
         argv = json.loads(os.environ["MERCURY_PASEO_LS"]) if os.environ.get("MERCURY_PASEO_LS") else \
             ["paseo", "ls", "--global", "--background", "--json"]
@@ -417,16 +418,35 @@ def paseo_status():
         r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=30)
         if r.returncode != 0:
             return None
-        # Paseo 0.18.2 prints a list of objects with a full `id` and a `status`. Any other shape counts as unreadable,
-        # never as an empty list: prune would otherwise take every live agent for stale.
         data = json.loads(r.stdout)
-        if not isinstance(data, list) or not all(
-                isinstance(x, dict) and isinstance(x.get("id"), str) and x["id"] and isinstance(x.get("status"), str)
-                for x in data):
+        if not isinstance(data, list):
             return None
-        return {x["id"]: x["status"] for x in data}
+        statuses = {}
+        for row in data:
+            # Without a valid ID we cannot trust this list to establish anyone's absence.
+            pid = row.get("id") if isinstance(row, dict) else None
+            if not isinstance(pid, str) or not pid.strip() or "\n" in pid:
+                return None
+            status = row.get("status")
+            if pid in statuses and statuses[pid] != status:
+                status = None  # conflicting rows establish presence but not a routable state
+            statuses[pid] = status
+        return statuses
     except (OSError, ValueError, TypeError, IndexError, subprocess.TimeoutExpired):
         return None
+
+
+def paseo_availability(statuses, pid):
+    if statuses is None or pid is None:
+        return "unknown"
+    if pid not in statuses:
+        return "stale"
+    status = statuses[pid]
+    if status in ("running", "idle"):
+        return "live"
+    if status in ("closed", "error", "initializing"):
+        return "unavailable"
+    return "unknown"
 
 
 # ------------------------------------------------------------------- commands
@@ -436,11 +456,13 @@ def new_address(a, session, roles):
     if a.name:
         d["name"] = a.name
     d = validate_address(d)
-    live = paseo_status()  # a wrong ID would make a live agent's file look stale, and prune would remove it
-    if live is None:
+    statuses = paseo_status()
+    availability = paseo_availability(statuses, a.paseo_agent)
+    if statuses is None:
         print("note: the Paseo agent list could not be read; --paseo-agent was not checked", file=sys.stderr)
-    elif live.get(a.paseo_agent, "closed") == "closed":
-        raise Refused(f"paseo-agent {a.paseo_agent} is not a running agent in `paseo ls`; give your full Paseo agent ID")
+    elif availability != "live":
+        raise Refused(f"paseo-agent {a.paseo_agent} is {availability} in `paseo ls`; "
+                      "give your full Paseo agent ID and verify it shows running or idle")
     return d
 
 
@@ -457,7 +479,7 @@ def cmd_register(a):
 
 def cmd_list(a):
     root = main_root(a.root)
-    live = paseo_status() if a.check_paseo else None
+    statuses = paseo_status() if a.check_paseo else None
     rows = []
     for p in sorted(lane_dir(root, a.lane).glob("*.yaml")):
         row = {"file": p.name, "valid": True, "errors": []}
@@ -467,8 +489,7 @@ def cmd_list(a):
             row.update(valid=False, errors=[str(e)])
         if a.check_paseo:
             pid = row.get("data", {}).get("paseo-agent")
-            row["paseo"] = "unknown" if live is None or pid is None else \
-                "live" if live.get(pid, "closed") != "closed" else "stale"
+            row["paseo"] = paseo_availability(statuses, pid)
         rows.append(row)
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
@@ -573,10 +594,10 @@ def cmd_seat(a):
 
 
 def cmd_prune(a):
-    """Remove address files whose agent a successful Paseo list shows closed or does not show (#833)."""
+    """Remove address files whose agent is absent from two successful Paseo lists."""
     root = main_root(a.root)
-    live = paseo_status()
-    if live is None:
+    statuses = paseo_status()
+    if statuses is None:
         raise Refused("could not read the Paseo agent list; nothing removed, ask the user")
     removed, kept, stale = [], [], []
     with lane_lock(root, a.lane):
@@ -586,7 +607,7 @@ def cmd_prune(a):
             except (Invalid, OSError) as e:
                 kept.append(f"{p.name}: invalid, left for the user ({e})")
                 continue
-            if live.get(d["paseo-agent"], "closed") != "closed":
+            if paseo_availability(statuses, d["paseo-agent"]) != "stale":
                 continue
             if d.get("stepped-down"):
                 kept.append(f"{p.name}: stepped down, left for its successor's seat")
@@ -598,11 +619,11 @@ def cmd_prune(a):
                 continue
             stale.append((p, d["paseo-agent"]))
         if stale:  # an agent may have started and registered since the first list: list again inside the lock
-            live = paseo_status()
-            if live is None:
+            statuses = paseo_status()
+            if statuses is None:
                 raise Refused("could not read the Paseo agent list again; nothing removed, ask the user")
             for p, pid in stale:
-                if live.get(pid, "closed") == "closed":
+                if paseo_availability(statuses, pid) == "stale":
                     p.unlink()
                     removed.append(p.name)
     for n in removed:
@@ -658,12 +679,12 @@ def cmd_msg_read(a):
     if a.sender_paseo_agent is not None and a.sender_paseo_agent != sd["paseo-agent"]:
         raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
     if a.check_paseo:
-        live = paseo_status()
-        if live is None:
+        statuses = paseo_status()
+        if statuses is None:
             raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
-        if live.get(sd["paseo-agent"], "closed") == "closed":
-            raise Refused("the sender's paseo-agent is not running (stale address file); leaving the file in place, "
-                          "tell the user")
+        availability = paseo_availability(statuses, sd["paseo-agent"])
+        if availability != "live":
+            raise Refused(f"the sender's paseo-agent is {availability}; leaving the file in place, tell the user")
     base = os.path.normcase(os.path.realpath(msg_dir(root)))
     real = os.path.realpath(ptr["file"])
     try:
@@ -742,7 +763,7 @@ def build_parser():
     s = add("msg-read", cmd_msg_read)
     s.add_argument("--pointer", required=True)
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
-    s.add_argument("--check-paseo", action="store_true", help="refuse unless paseo ls shows the sender running")
+    s.add_argument("--check-paseo", action="store_true", help="refuse unless paseo ls shows the sender running or idle")
     s.add_argument("--raw", action="store_true")
     s = add("msg-check", cmd_msg_check, lane=False, harness=False, session=False)
     s.add_argument("file")
