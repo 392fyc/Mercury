@@ -35,5 +35,5 @@ where useful. Code, commit messages, and PR bodies keep their existing conventio
 network_access = true
 
 [agents]
-default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "max"
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "medium"

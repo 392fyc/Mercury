@@ -55,6 +55,10 @@ this limit. See [Antigravity's rules size limits](https://antigravity.google/doc
   Keep procedures, examples, and host-specific details in the relevant contract or guide, and link to it where it applies.
 - Edit the owning source. Changes inside the managed markers start in the pack. Project-specific rules outside
   the markers are edited in their own project. Avoid duplicating rules or including a whole guide in an entry file.
+- Downstream instructions and guides link to the contract in the project's installed `.mercury/packs/<pack>/`.
+  Record only project-specific decisions locally. Link to an optional pack's rules when that pack is selected.
+  Keep concrete model names in host configuration and role definitions. This also applies to model examples in
+  user-level and project `AGENTS.md` files.
 - Before review, measure the generated file in Mercury and the affected downstream targets using the installer's
   result. From the repository root, `python -c "from pathlib import Path; print(len(Path('AGENTS.md').read_bytes()))"`
   prints the byte count of an already rendered file. When a shortening update still leaves an existing downstream

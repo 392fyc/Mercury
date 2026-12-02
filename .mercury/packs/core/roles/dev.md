@@ -3,8 +3,8 @@ description: "Use for an explicitly assigned, bounded implementation task when t
 claude:
   model: sonnet
 codex:
-  model: gpt-6-luna
-  model_reasoning_effort: max
+  model: gpt-6.2-sol
+  model_reasoning_effort: medium
   web_search: live
 ---
 

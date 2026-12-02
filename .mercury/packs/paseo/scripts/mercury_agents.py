@@ -177,9 +177,9 @@ def _check_keys(doc, required, optional, what):
             raise Invalid(f"{what}: missing required key '{k}'")
 
 
-def _check_version(doc, key):
-    if isinstance(doc[key], Quoted) or doc[key] != "1":
-        raise Invalid(f"{key}: must be 1")
+def _check_version(doc, key, versions=("1",)):
+    if isinstance(doc[key], Quoted) or doc[key] not in versions:
+        raise Invalid(f"{key}: must be {' or '.join(versions)}")
 
 
 def _check_str(name, v):
@@ -224,16 +224,21 @@ def _check_party(name, p):
 
 def validate_message(d, pointer=False):
     """A full message carries `body` and never `file`; a CLI pointer carries `file` and never `body`."""
-    if pointer:
-        _check_keys(d, ("mercury-message", "from", "to", "type", "file"), ("task",), "pointer")
-    else:
-        _check_keys(d, ("mercury-message", "from", "to", "type", "body"), ("task",), "message")
-    _check_version(d, "mercury-message")
+    v2 = d.get("mercury-message") == "2"
+    required = ("mercury-message", "from", "to", "type", "file" if pointer else "body")
+    _check_keys(d, required, ("task", "request-id") if v2 else ("task",), "pointer" if pointer else "message")
+    _check_version(d, "mercury-message", ("1", "2"))
     _check_party("from", d["from"])
     _check_party("to", d["to"])
     _check_enum("type", d["type"], TYPES)
     if d["type"] == "request" and "task" not in d:
         raise Invalid("message: a request must name its task (the receiver answers it with a report on that task)")
+    if v2 and "task" in d and d["type"] in ("request", "report") and "request-id" not in d:
+        raise Invalid("message: a version 2 request or report with a task must name its request-id")
+    if "request-id" in d:
+        if d["type"] == "handover" or "task" not in d:
+            raise Invalid("message: request-id belongs to a request or report with a task")
+        _check_id("request-id", d["request-id"])
     for k in ("task", "file"):
         if k in d:
             _check_str(k, d[k])
@@ -269,10 +274,12 @@ def dump_address(d):
 
 
 def dump_message(m):
-    out = ["mercury-message: 1", "from:", f"  harness: {m['from']['harness']}", f"  session: {q(m['from']['session'])}",
+    out = [f"mercury-message: {m['mercury-message']}", "from:",
+           f"  harness: {m['from']['harness']}", f"  session: {q(m['from']['session'])}",
            "to:", f"  harness: {m['to']['harness']}", f"  session: {q(m['to']['session'])}", f"type: {m['type']}"]
-    if m.get("task"):
-        out.append(f"task: {q(m['task'])}")
+    for k in ("task", "request-id"):
+        if k in m:
+            out.append(f"{k}: {q(m[k])}")
     out.append("body: |2")  # explicit indentation: a body whose first line is indented still parses in standard YAML
     out += [("  " + ln) if ln else "" for ln in m["body"].replace("\r\n", "\n").rstrip("\n").split("\n")]
     return "\n".join(out) + "\n"
@@ -280,9 +287,9 @@ def dump_message(m):
 
 def dump_pointer(m, path):
     f, t = m["from"], m["to"]
-    task = f", task: {q(m['task'])}" if m.get("task") else ""
-    return (f"{{mercury-message: 1, from: {{harness: {f['harness']}, session: {q(f['session'])}}}, "
-            f"to: {{harness: {t['harness']}, session: {q(t['session'])}}}, type: {m['type']}{task}, file: {q(path)}}}")
+    fields = "".join(f", {k}: {q(m[k])}" for k in ("task", "request-id") if k in m)
+    return (f"{{mercury-message: {m['mercury-message']}, from: {{harness: {f['harness']}, session: {q(f['session'])}}}, "
+            f"to: {{harness: {t['harness']}, session: {q(t['session'])}}}, type: {m['type']}{fields}, file: {q(path)}}}")
 
 
 # ------------------------------------------------------------------ locations
@@ -621,6 +628,9 @@ def cmd_msg_write(a):
          "to": {"harness": a.to_harness, "session": a.to_session}, "type": a.type, "body": body}
     if a.task:
         m["task"] = a.task
+    if a.request_id is not None:
+        m["mercury-message"] = "2"
+        m["request-id"] = a.request_id
     validate_message(m)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = msg_dir(root) / f"{stamp}-{a.from_session}-{secrets.token_hex(4)}.yaml"
@@ -666,7 +676,7 @@ def cmd_msg_read(a):
         raise Refused("the message directory is not ignored by Git; leaving the file in place")
     text = read_text(real)
     msg = validate_message(parse_yaml(text))
-    for k in ("from", "to", "type", "task"):
+    for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
         if msg.get(k) != ptr.get(k):
             raise Refused(f"message {k} differs from the pointer; leaving the file in place")
     try:  # the body must reach the reader before the only copy is deleted
@@ -725,6 +735,7 @@ def build_parser():
     s.add_argument("--to-session", required=True)
     s.add_argument("--type", required=True, choices=TYPES)
     s.add_argument("--task")
+    s.add_argument("--request-id", help="send a version 2 request or reply with this stable ID; omit for version 1")
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--body-file")
     g.add_argument("--body", choices=["-"], help="'-' reads the body from stdin")

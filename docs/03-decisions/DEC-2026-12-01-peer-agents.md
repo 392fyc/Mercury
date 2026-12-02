@@ -32,18 +32,24 @@ removes it on an ordinary stop. Use only files whose agent Paseo still lists as 
 Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` acts only on a successful Paseo list and keeps stepped-down, invalid and Git-tracked files for the user.
 Short-lived workers deliver only in their final replies to their creators.
 
-In a handoff, the outgoing agent stops writing, deals with running operations, marks its file `stepped-down: true`,
-then sends a handover message and stops sending. Peers treat the marked file as a vacant seat and still accept
+If a peer's host reports a new session ID while its Paseo ID remains the same, a peer still in its active seat
+re-registers and announces the new address. A stepped-down entry remains for the successor. Peers verify
+the new address and reconcile pending work under the dispatch guide.
+
+In a handoff, the outgoing agent stops accepting work, stops task writes, and records outstanding inbound and
+outbound requests, running operations and recoverable results in the numbered handoff. It marks its file
+`stepped-down: true`, sends a handover to available seated peers and stops sending. Peers treat the marked file as a vacant seat and still accept
 its handover. After acceptance, the successor removes the predecessor's file and writes its own in the same step (a successor already in the lane
 keeps its file and adds the predecessor's roles)
-before sending or writing in the handed-over scope, then sends a report announcing itself. Until that report,
-peers hold messages for the vacant role or take them to the user.
+before sending or writing in the handed-over scope. Each successor announces itself to the current seats and
+verifies a peer's succession before reconciling outstanding work. Simultaneous successors can seat independently.
 
 Peers send task instructions, corrections and reports directly using the fixed YAML message format. The receiver
 checks the sender's harness and session against the address book and checks that the message is addressed to
 it. Settle questions before sending and give the recipient only what it needs. One agent holds each task.
-Every request names its task and gets one report when the work is done or refused; the sender follows up on a
-request without one. There is no unread list: Paseo MCP delivers a message into the receiver's session.
+Every request gets a result or refusal. Once the peer supports version 2, each request has a stable ID and
+its report repeats the task and ID. The executor's successor inherits accepted work and the requester's
+successor follows up on unanswered work. The dispatch guide covers version 1 peers and in-flight messages.
 An out-of-role request is returned once with the reason. The project's docs provide shared knowledge.
 
 Paseo MCP delivered multiline messages during the 2026-12-01 probe. The CLI delivered only the first line of a
