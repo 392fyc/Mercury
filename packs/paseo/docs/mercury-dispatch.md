@@ -253,8 +253,9 @@ body: |                     # CLI pointers replace body with file
   <what the target needs to act or continue>
 ```
 
-**Requests and replies.** The sender assigns a fresh ID (for example a UUID) to each new request and records the
-task, ID, intended peer and requested work in its task record before sending. The receiver records acceptance
+**Requests and replies.** The sender generates a UUID for each new version 2 request. The ID is unique across
+seats because a successor may inherit requests from more than one seat. The sender records the task, ID,
+intended peer and requested work in its task record before sending. The receiver records acceptance
 and the original request content in its task record before starting work. Save the result or reason for refusal
 before replying. Reply with one logical `report` carrying the same `task` and `request-id`. Only a matching
 reply from the expected peer or its verified successor closes that request. For a retry, check the same ID,
@@ -292,8 +293,9 @@ These messages do not close or retry any request. If support stays unknown, hold
 and report it to the user. Use the original version 1 envelope without `request-id` for new work, with at most one
 outstanding request in each direction per peer and task. Finish pending version 1 work with version 1 replies
 before sending new requests for that peer and task. Match a legacy report against both open and completed
-requests for that task and peer. For repeated work, put a distinct run reference in the request body and ask
-the peer to echo it. If a report could refer to more than one run, keep the open request pending. Close it
+requests for that task and peer. Put a fresh run reference in the body of every new version 1 request and ask
+the peer to echo it, including for the first run. Keep the original wording on retries of pre-existing
+requests with no run reference. If a report could refer to more than one run, keep the open request pending. Close it
 only when the peer identifies the run it completed or independent result evidence identifies that run.
 Before acting on a legacy request, check the accepted and completed work for that task and peer, including
 work recorded by a predecessor. Continue accepted work or resend a saved result when the request is a retry
