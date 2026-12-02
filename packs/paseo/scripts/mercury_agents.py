@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 
 HARNESSES = ("claude", "codex", "agy")
@@ -476,20 +477,42 @@ def cmd_register(a):
     print(f"registered {path}")
 
 
-def cmd_list(a):
-    root = main_root(a.root)
-    statuses = paseo_status() if a.check_paseo else None
+def address_rows(paths, lane):
     rows = []
-    for p in sorted(lane_dir(root, a.lane).glob("*.yaml")):
-        row = {"file": p.name, "valid": True, "errors": []}
+    for path in paths:
+        row = {"file": path.name, "valid": True, "errors": []}
         try:
-            row["data"] = read_address(p)
+            address = read_address(path)
+            name = f"{address['harness']}-{address['session']}.yaml"
+            if address["lane"] != lane or os.path.normcase(path.name) != os.path.normcase(name):
+                raise Invalid("the address identity does not match its lane or filename")
+            row["data"] = address
         except (Invalid, OSError) as e:
             row.update(valid=False, errors=[str(e)])
-        if a.check_paseo:
-            pid = row.get("data", {}).get("paseo-agent")
-            row["paseo"] = paseo_availability(statuses, pid)
         rows.append(row)
+    return rows
+
+
+def paseo_address_counts(rows):
+    return Counter(r["data"]["paseo-agent"] for r in rows if r["valid"])
+
+
+def cmd_list(a):
+    root = main_root(a.root)
+    folder = lane_dir(root, a.lane)
+    statuses = paseo_status() if a.check_paseo else None
+    lock = folder / ".lock"
+    if a.check_paseo and lock.exists():
+        raise Refused(f"lane {a.lane} is busy; retry the address check")
+    paths = sorted(folder.glob("*.yaml"))
+    rows = address_rows(paths, a.lane)
+    if a.check_paseo:
+        if lock.exists() or paths != sorted(folder.glob("*.yaml")):
+            raise Refused(f"lane {a.lane} changed during the address check; retry")
+        counts = paseo_address_counts(rows)
+        for row in rows:
+            pid = row.get("data", {}).get("paseo-agent")
+            row["paseo"] = "ambiguous" if counts[pid] > 1 else paseo_availability(statuses, pid)
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return
@@ -574,7 +597,8 @@ def cmd_move_session(a):
         if availability != "live":
             raise Refused(f"paseo-agent {a.paseo_agent} is {availability}; the original address is still in place")
         address["session"] = session
-        if os.path.lexists(new):
+        created = not os.path.lexists(new)
+        if not created:
             # A previous attempt may have published the new file and stopped before removing the source.
             if new.is_symlink() or not new.is_file() or old.samefile(new):
                 raise Refused(f"{new.name} already exists and must be a distinct regular address file")
@@ -589,8 +613,18 @@ def cmd_move_session(a):
             write_file(new, dump_address(address))
         try:
             old.unlink()
+        except FileNotFoundError as e:
+            raise Refused(f"{old.name} disappeared during the move; check the new address {new.name}") from e
         except OSError as e:
-            raise Refused(f"could not remove {old.name} ({e}); both address files are in place, retry the same move") from e
+            outcome = "both address files are in place"
+            if created:
+                try:
+                    new.unlink()
+                except OSError as rollback_error:
+                    outcome = f"could not roll back {new.name} ({rollback_error}); check both address files"
+                else:
+                    outcome = f"rolled back the new address {new.name}"
+            raise Refused(f"could not remove {old.name} ({e}); {outcome}, retry the same move") from e
     print(f"moved {old} to {new}")
 
 
@@ -711,24 +745,28 @@ def cmd_msg_read(a):
     ptr = validate_message(parse_yaml(a.pointer), pointer=True)
     if ptr["to"] != {"harness": a.harness, "session": me}:
         raise Refused("pointer is addressed to someone else; take no action and tell the user")
-    sender = addr_path(root, a.lane, ptr["from"]["harness"], ptr["from"]["session"])
-    try:
-        sd = read_address(sender)
-    except (Invalid, OSError):
-        sd = None
-    # Compare the file's own values: file names do not keep case on Windows, session IDs do.
-    if sd is None or sd["lane"] != a.lane or (sd["harness"], sd["session"]) != (ptr["from"]["harness"], ptr["from"]["session"]):
+    folder = lane_dir(root, a.lane)
+    rows = []
+    if folder.is_dir():
+        with lane_lock(root, a.lane):
+            rows = address_rows(sorted(folder.glob("*.yaml")), a.lane)
+    source = (ptr["from"]["harness"], ptr["from"]["session"])
+    sd = next((r["data"] for r in rows if r["valid"] and (r["data"]["harness"], r["data"]["session"]) == source), None)
+    if sd is None:
         raise Refused(f"sender has no valid address file in lane {a.lane}; take no action and tell the user")
+    if paseo_address_counts(rows)[sd["paseo-agent"]] > 1:
+        raise Refused(f"the sender's paseo-agent is ambiguous in lane {a.lane}; leaving the file in place, tell the user")
     if sd.get("stepped-down") and ptr["type"] != "handover":
         raise Refused("sender has stepped down and can only send a handover; take no action and tell the user")
-    if a.sender_paseo_agent is not None and a.sender_paseo_agent != sd["paseo-agent"]:
+    transport_verified = a.sender_paseo_agent is not None and a.sender_paseo_agent == sd["paseo-agent"]
+    if a.sender_paseo_agent is not None and not transport_verified:
         raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
     if a.check_paseo:
         statuses = paseo_status()
         if statuses is None:
             raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
         availability = paseo_availability(statuses, sd["paseo-agent"])
-        if availability != "live":
+        if availability != "live" and not (availability == "unavailable" and transport_verified):
             raise Refused(f"the sender's paseo-agent is {availability}; leaving the file in place, tell the user")
     base = os.path.normcase(os.path.realpath(msg_dir(root)))
     real = os.path.realpath(ptr["file"])
@@ -811,7 +849,8 @@ def build_parser():
     s = add("msg-read", cmd_msg_read)
     s.add_argument("--pointer", required=True)
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
-    s.add_argument("--check-paseo", action="store_true", help="refuse unless paseo ls shows the sender running or idle")
+    s.add_argument("--check-paseo", action="store_true",
+                   help="check sender in paseo ls; an unavailable sender requires a matching transport ID")
     s.add_argument("--raw", action="store_true")
     s = add("msg-check", cmd_msg_check, lane=False, harness=False, session=False)
     s.add_argument("file")
