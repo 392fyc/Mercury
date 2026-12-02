@@ -321,7 +321,8 @@ the peer or independent result evidence identifies the run.
 
 | State at handoff | Who acts next |
 | --- | --- |
-| Accepted here, including completed work awaiting a reply | The seated successor takes over the authorized work or returns the saved result to the requester's current seat. Transfer any running operation and its owner first. |
+| Accepted here, work not yet attempted or completed with a saved outcome | The seated successor takes over unstarted authorized work or returns the saved outcome to the requester's current seat. |
+| Accepted here, operation in progress or outcome unknown | Transfer any running operation and its owner. The successor checks execution evidence, including the external system when applicable, before retrying. Return the saved or verified outcome when known. If the effect cannot be verified, keep the request pending and ask the user before repeating the operation. |
 | Sent by this seat, reply outstanding | The requester’s successor follows up with the executing peer and gives its verified return address. Execution stays with that peer or its own successor. |
 | Sent, receipt or outcome unknown | The requester retains the original request. Verify the new address and compare both records. Apply the retry rules above. If an effect may already have occurred, inspect its evidence or ask the user before repeating it. |
 
