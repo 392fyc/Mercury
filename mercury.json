@@ -20,6 +20,9 @@
     "kb": {
       "enabled": true
     },
+    "graphify": {
+      "enabled": true
+    },
     "paseo": {
       "enabled": true
     }

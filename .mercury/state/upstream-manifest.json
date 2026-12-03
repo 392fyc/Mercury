@@ -1,5 +1,17 @@
 [
   {
+    "path": "packs/graphify/UPSTREAM.md",
+    "scope": "project",
+    "upstream_repo": "Graphify-Labs/graphify",
+    "upstream_path": "pyproject.toml",
+    "upstream_sha_at_import": "9d5aaf128f36a4b58fdff617434b3fb114dbbd19",
+    "upstream_license": "Apache-2.0",
+    "import_pr": 852,
+    "import_date": "2026-12-02",
+    "import_rationale": "Track the packaging metadata of the fixed Graphify source imported in PR #852 and invoked by the optional Mercury pack.",
+    "last_drift_check": null
+  },
+  {
     "path": "packs/core/skills/web-research/deerflow.md",
     "scope": "project",
     "upstream_repo": "bytedance/deer-flow",

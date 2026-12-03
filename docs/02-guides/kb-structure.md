@@ -24,20 +24,12 @@ Mercury 的知识库是本仓库的 `docs/`，同时是一个 Obsidian vault。�
 
 ## 用 Graphify 查代码和文档的关系
 
-Mercury 用 [Graphify](https://github.com/Graphify-Labs/graphify) 在本机按需生成结构图。项目根目录的 `.graphifyignore` 选择源代码、pack、文档和测试。每个 checkout 的产物保存在 Git 忽略的 `graphify-out/`。
+Mercury 启用了可选的 `graphify` pack。Codex 和 Claude 都从 `mercury-graphify` 进入，入口源文件是
+`packs/graphify/skills/graphify/SKILL.md`。执行任务的代理在对应 checkout 刷新、查询和验证图谱，再交付
+源文件引用、浏览器图页或 Markdown 报告。项目根的 `.graphifyignore` 选择 Mercury 的代码、文档和测试，
+生成的 `graphify-out/` 按 checkout 隔离，由 Git 忽略。
 
-### 打开图谱
-
-用已初始化的固定子模块安装 CLI（`uv tool install --from ./sources/graphify graphifyy`），或调用与 `mercury.json` 固定提交一致的独立安装。若命令未加入 PATH，把以下 `graphify` 换成可执行文件的完整路径。
-
-```sh
-graphify update . --no-cluster
-graphify cluster-only . --no-label
-```
-
-在要浏览的 checkout 根目录依次运行这两条命令，再打开 `graphify-out/graph.html`。Windows PowerShell 可用 `Invoke-Item -LiteralPath .\graphify-out\graph.html`。网页里的搜索框接受文件名、标题或函数名。选中节点后沿连线看邻居，在侧栏查看源文件；要查行号，用下面的 `explain` 或 `section`。图页从 unpkg 加载绘图库，离线时可读同目录的 `GRAPH_REPORT.md`，也可直接使用下列 CLI 查询。建图、分组与 CLI 查询均在本地执行。
-
-### 查关联文档和实现
+### Mercury 查询示例
 
 ```sh
 graphify explain mercury-dispatch.md
@@ -46,12 +38,12 @@ graphify section "Dispatching agents in Paseo" --max-chars 1200
 graphify explain cmd_msg_read
 ```
 
-第一条列出派发指南的引用关系，可找到 pack 入口和同行启动提示词。第二条验证两份文档的直接引用。第三条按标题读取派发指南开头，第四条从消息读取命令找到 `validate_message`。查询结果中的 `EXTRACTED` 是解析到的结构关系，`INFERRED` 是推断关系。根据路径和行号回到原文核对。只知道中文问题时，先用 `rg` 找到对应的文件名、章节标题或代码标识符，再用图谱追关系。
+代理用这些查询找到派发指南关联的 pack 入口、两份文档的直接引用和读取消息的校验函数。网页交付物是
+`graphify-out/graph.html`，侧栏显示源文件。离线可看同目录的 `GRAPH_REPORT.md`。需要精确行号时，代理通过
+`explain` 或 `section` 从当前 checkout 查证。
 
-### 维护图谱
-
-- **刷新数据**　在主 checkout 快进后、任务工作树的源码或文档改动后，准备查询前运行 `graphify update . --no-cluster`。要更新 HTML 或报告，再运行 `graphify cluster-only . --no-label`。大规模删改后如工具拒绝写入更小的图，确认删改符合预期，再用 `graphify update . --no-cluster --force`。工作树各自刷新，不跨 checkout 复用产物。
-- **检查上游版本**　做项目的[月度上游检查](upstream-drift-routine.md)时，人工查看 [Graphify 发布记录](https://github.com/Graphify-Labs/graphify/releases)，核对许可及相关修复。需要升级时，在任务工作树使用 `python tools/mercury.py source update graphify --to <sha>` 更新固定版本，同步来源库存测试的期望提交。用候选 CLI 重建一个空图，再复验打开图页、文档引用和函数查询，符合项目的独立审查流程后合并。
+下游维护代理可以按 `packs/README.md` 的 “The Graphify pack” 选择安装，并维护自己的输入范围。Mercury 集中维护
+固定上游版本，见[上游检查与升级](upstream-drift-routine.md)。
 
 ## 交接文档
 

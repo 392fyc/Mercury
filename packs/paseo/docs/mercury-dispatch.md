@@ -313,13 +313,27 @@ For a version 1 request, first verify that the original can no longer arrive or 
 it will execute that run reference only once. If the peer accepted the request, agree on the next check or ask
 for its saved result. If the peer is unreachable or a retry could duplicate work, keep the request open and
 report the gap to the user. Carry the deadline or next check in the handoff for pending outbound work.
-Before ending a turn with a request still pending, arrange the check. Use a bounded wait in the current turn
-under the project's task contract or an authorized host reminder whose trigger you can verify. If neither can
-run, ask an authorized peer to check the status and confirm the deadline and return route. The peer records the
-answer and delivers it with an allowed message that lets the original requester or its verified successor resume
-follow-up. Only that requester or successor can resend the request. If nobody accepts the check, or the peer
-cannot confirm the requester or successor can take the next step, give the user the open request, deadline,
-available result and next check. An idle session's task record does not schedule a check.
+
+**Before ending any turn with an outbound request still open**, confirm how the deadline check will run
+if the report does not arrive. This applies to requests running in parallel too:
+
+- Verify the trigger of an authorized host reminder, or confirm that a peer has agreed to check and has a
+  verified way to run that check at the deadline and deliver its result. The peer handling the request can
+  take the check if it can confirm both the trigger and the return route. An acceptance or a stated
+  deadline alone does not arrange a check. The peer records the answer and sends it through the allowed
+  route so the requester or its verified successor can continue. Only the requester or successor can resend.
+- If neither follow-up can run, tell the user which request remains open, its deadline and what progress
+  is saved before ending the turn. An idle session's task record does not schedule a check.
+
+**When the next step depends on a queued reply**, finish available independent work. Record the request ID,
+candidate or other evidence, next step and deadline. Complete the deadline steps above, then end the receiving
+turn so Paseo can deliver the queued report in another turn. For example, once the exact review candidate and
+its local checks are ready, keep that commit fixed and end the turn so the review can arrive. A bounded wait
+in the same turn requires a return route that can deliver during that turn, such as a native subagent result.
+Keep using the original request ID on resumption.
+[Paseo's delivery modes](https://paseo.sh/docs/orchestration-workflows#send-a-prompt-to-another-agent)
+describe when queue delivery starts. Do not routinely switch to `steer` to avoid yielding. A provider that cannot
+steer may interrupt the active turn.
 
 **Compatibility.** At startup or after loading this guide in an already seated session, send available peers
 a version 1 `report` without a `task` that announces version 2 support. A peer supporting version 2 acknowledges

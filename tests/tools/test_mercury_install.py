@@ -145,6 +145,63 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(self.snapshot()[CONFIG], s[CONFIG])  # the project's config is never rewritten
         self.assertEqual(self.install("--packs", "off")[0], 2)
 
+    def test_graphify_is_optional_and_removes_only_its_managed_files(self):
+        old_commit = self.head()
+        master = json.loads((self.src / "mercury.json").read_text(encoding="utf-8"))
+        master["packs"]["graphify"] = {"enabled": True}
+        write(self.src / "mercury.json", json.dumps(master))
+        shutil.copytree(ROOT / "packs" / "graphify", self.src / "packs" / "graphify")
+        release = self.commit_all("offer the Graphify pack")
+
+        code, out = self.install("--source-commit", old_commit)
+        self.assertEqual(code, 0, out)
+        before = self.snapshot()
+        self.assertEqual(json.loads(before[LOCK])["source_commit"], old_commit)
+        code, out = self.install("--source-commit", release, "--dry-run")
+        self.assertEqual(code, 0, out)
+        planned_lines = out.splitlines()
+        self.assertIn("packs: core", planned_lines)
+        self.assertNotIn("  .mercury/packs/graphify/pack.json", planned_lines)
+        skill_paths = (
+            ".agents/skills/mercury-graphify/SKILL.md",
+            ".claude/skills/mercury-graphify/SKILL.md",
+        )
+        for rel in skill_paths:
+            self.assertNotIn(rel, before)
+            self.assertNotIn(f"  {rel}", planned_lines)
+        self.assertNotIn(b"mercury-graphify", before["AGENTS.md"])
+
+        write(self.dst / ".graphifyignore", "/vendor/\n")
+        write(self.dst / ".gitignore", "/graphify-out/\n")
+        write(self.dst / "graphify-out/graph.json", "{}\n")
+        project_files = (".graphifyignore", ".gitignore", "graphify-out/graph.json")
+        project_bytes = {rel: (self.dst / rel).read_bytes() for rel in project_files}
+        config = json.loads(before[CONFIG])
+        config["packs"].append("graphify")
+        write(self.dst / CONFIG, json.dumps(config))
+        unupgraded = self.snapshot()
+        code, out = self.install(mode="apply")
+        self.assertEqual(code, 2, out)
+        self.assertIn("unknown pack(s): graphify", out)
+        self.assertEqual(self.snapshot(), unupgraded)
+        code, out = self.install("--source-commit", release, mode="apply")
+        self.assertEqual(code, 0, out)
+        enabled = self.snapshot()
+        self.assertEqual(json.loads(enabled[LOCK])["source_commit"], release)
+        for rel in skill_paths:
+            self.assertIn(b".mercury/packs/graphify/skills/graphify", enabled[rel])
+        self.assertIn(".mercury/packs/graphify/UPSTREAM.md", enabled)
+        self.assertIn(b"mercury-graphify", enabled["AGENTS.md"])
+        self.assertEqual(self.install(mode="check")[0], 0)
+
+        write(self.dst / CONFIG, before[CONFIG].decode())
+        code, out = self.install(mode="apply")
+        self.assertEqual(code, 0, out)
+        removed = self.snapshot()
+        self.assertEqual(json.loads(removed.pop(LOCK))["source_commit"], release)
+        before.pop(LOCK)
+        self.assertEqual(removed, {**before, **project_bytes})
+
     def test_content_comes_from_the_commit_not_the_working_tree(self):
         self.assertEqual(self.install("--packs", "core,extra")[0], 0)
         first = self.head()
