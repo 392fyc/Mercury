@@ -56,7 +56,7 @@ The requester leaves Paseo's MCP finish notifications enabled for peer requests.
 peer prompts reconciliation of that peer's outstanding requests. Only a matched business reply closes a
 request. A notice can repeat, be suppressed after the peer sends a message, or fail to arrive before the
 deadline while the peer is still working. The existing deadline checks apply to every open request.
-See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.0-beta.1/docs/agent-lifecycle.md#L172-L217).
+See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.0-beta.1/docs/agent-lifecycle.md#L172-L259).
 
 Before ending any turn with open outbound requests, the requester arranges deadline checks, including for
 parallel requests. If there is no authorized reminder or peer follow-up with a verified trigger for a

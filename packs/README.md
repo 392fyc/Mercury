@@ -237,10 +237,12 @@ scalar so the rendered workflow bytes stay unchanged.
   between Python versions, because unassigned code points are refused.)
 - `update_schedule` (optional, default `17 3,10 * * *`, UTC: 03:17 and 10:17): five space-separated cron
   fields of numbers, `*`, ranges, `/n` steps and commas, each number in range (day of week 0-6). An explicit project
-  setting overrides the default. The default avoids the start-of-hour load that
-  [GitHub documents](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
-  GitHub can still delay or drop scheduled runs. A new schedule takes effect once the rendered workflow reaches
-  the default branch.
+  setting overrides the default. The default follows
+  [GitHub's advice](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+  to avoid the start of the hour and reduce the chance of delay. GitHub can still delay or drop scheduled runs.
+  [Mercury previously observed](https://github.com/392fyc/Mercury/commit/2c95a4ea092296870a525cc0a45da3c8975a9468)
+  that runs set for 03:17 UTC started 7 to 8.5 hours late on eight consecutive days. The cause was undetermined.
+  A new schedule takes effect once the rendered workflow reaches the default branch.
 - `verify_runs_on` (optional, default `ubuntu-latest`): sets `runs-on` for `Mercury verify` only. Use a literal runner
   string or a list of 1-20 distinct label strings. Each label follows the rule for check names (1-100 characters, no edge
   spaces, no control or hidden character, no GitHub Actions expression start); characters outside the Basic Multilingual
@@ -291,8 +293,8 @@ If an expected update is missing, check that `mercury-update.yml` is active, the
 (`gh run list --workflow mercury-update.yml --event schedule --branch <default-branch>`). If a run exists,
 inspect the job result. When the branches differ, also follow the resulting `workflow_dispatch` run on the
 integration branch. If there is no scheduled run in the expected window, GitHub has no run to inspect yet.
-The downstream integrator may use the existing manual dispatch on the integration branch if its project
-authorizes a recovery run.
+For an update that cannot wait for the schedule, or to recover a missed run, the downstream integrator may
+use `gh workflow run mercury-update.yml --ref <integration-branch>` if its project authorizes the dispatch.
 
 GitHub reads the `workflow_run` trigger from the default branch too. The workflow-name glob and branch filter follow
 [GitHub's trigger syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_runworkflows).

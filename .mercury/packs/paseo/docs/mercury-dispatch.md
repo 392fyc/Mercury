@@ -252,15 +252,15 @@ no agent with the role opened or was handed is integrated by the user-facing ses
 
 **Recovering the route.** Two peers can take their respective seats without waiting for each other. On seating,
 on a peer's announcement or before the next send, read the current lane addresses. Announce to each newly seated
-peer once. Verify the announcement's sender and recipient under rule 2 and the succession against the expected
-handover, the current numbered handoff or the user. Then exchange the outstanding work with the verified new
-peer. Until the successor is known, hold affected messages. An old handover or report can arrive after the old
+peer once. Verify the announcement's sender and recipient under step 2 of this section, and verify the
+succession against the expected handover, the current numbered handoff or the user. Then exchange the
+outstanding work with the verified new peer. Until the successor is known, hold affected messages. An old handover or report can arrive after the old
 address file is removed. Keep the normal address checks, tell the user about the rejected message, and use the
 new route to reconcile the task records. Never forward an old pointer addressed to another session.
 
-When an existing peer registers a new session under the same Paseo ID, verify the new lane entry under rule 2
-and check its Paseo ID against the previous address. If the continuity is uncertain, confirm it with the user.
-Send held work or apply the retry rules below to a missed request at the verified new session. Keep the
+When an existing peer registers a new session under the same Paseo ID, verify the new lane entry under
+step 2 of this section and check its Paseo ID against the previous address. If the continuity is uncertain,
+confirm it with the user. Send held work or apply the retry rules below to a missed request at the verified new session. Keep the
 original version, task, content and request ID when present. Write a new CLI pointer for that recipient. For work already
 accepted, give the peer the current return address and ask for its status or saved result.
 
@@ -307,19 +307,20 @@ Quote IDs as strings. Use 1–128 ASCII letters, digits, underscores, hyphens or
 
 **Paseo notifications.** Leave `notifyOnFinish` enabled (the MCP `send_agent_prompt` default) when
 sending a peer request. When Paseo delivers a finish, error, permission, cancellation or close notice, verify
-its transport sender against the peer's registered Paseo ID under rule 2. Process any business replies already
-delivered, then check all requests still open for that peer. Use the status report below to ask about a missing
-reply with the original task and request ID or legacy run reference. If the peer is still busy or temporarily
-unavailable, retain the request and the next check under rule 3. If it has a saved result, ask it to return that
-result. Check the records before considering redelivery. Repeated notices that add no information do not
-warrant another status query.
+its transport sender against the peer's registered Paseo ID (step 2 of
+[Lane addresses and messages](#lane-addresses-and-messages)). Process any business replies already delivered,
+then check all requests still open for that peer. Use the status report below to ask about a missing reply
+with the original task and request ID or legacy run reference. If the peer is still busy or temporarily
+unavailable, retain the request and the next check under step 3 of that section. If it has a saved result,
+ask it to return that result. Check the records before considering redelivery. Repeated notices that add no
+information do not warrant another status query.
 
 A notice is a reason to reconcile. Only a verified business reply matched under Requests and replies (or
 Compatibility for version 1) closes the request. Paseo may repeat a notice after recovery or skip a redundant
 finish notice when the peer already messaged the requester and did no further tool work. A peer that keeps
 running may send no notice by the deadline. Keep the deadline check below, including when a route such as
 the CLI fallback cannot confirm a finish subscription. See the [MCP reference](https://paseo.sh/docs/mcp)
-and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.0-beta.1/docs/agent-lifecycle.md#L172-L217).
+and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.0-beta.1/docs/agent-lifecycle.md#L172-L259).
 
 Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
 the requester checks the peer's current address and asks for the status, even if neither seat changed.
