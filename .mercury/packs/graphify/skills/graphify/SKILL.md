@@ -6,11 +6,11 @@ description: Follow code-to-document references, callers and related Markdown in
 # Project graph
 
 Run commands at the root of the checkout the task concerns, including its uncommitted source or
-documentation changes. Resolve command paths and project input and output paths in this skill against
-that checkout root. Resolve links to skill resources, such as [UPSTREAM.md](../../UPSTREAM.md), against
-the skill directory. Use the pinned CLI in that file and check the command results. The examples
-abbreviate the invocation as `graphify`. Refresh a missing or stale graph before using it, and refresh
-again if a change affects the evidence.
+documentation changes. For this skill, the generated entry's relative-path instruction applies only to
+skill resources, such as [UPSTREAM.md](../../UPSTREAM.md). Resolve command paths and project input and
+output paths against the checkout root. Use the pinned CLI in `UPSTREAM.md` and check the command
+results. The examples abbreviate the invocation as `graphify`. Refresh a missing or stale graph before
+using it, and refresh again if a change affects the evidence.
 
 ## First use in a checkout
 
