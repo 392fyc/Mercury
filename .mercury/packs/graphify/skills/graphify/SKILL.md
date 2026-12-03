@@ -30,8 +30,9 @@ Reuse an existing graph only when it was built locally with the intended input s
 `graphify-out/memory/` independently of the project's ignore rules and can inherit an earlier scan's build
 settings from `graphify-out/.graphify_build.json`. Before calling the CLI, check that there is no saved query
 memory to include. Check any previous build settings for Git-ignore overrides, symlink following and
-code-only mode. If the existing index or settings cannot be verified, preserve the old directory and use a clean
-authorized checkout or direct source search. Leave out any saved query memory.
+code-only mode. If the existing index or settings cannot be verified, preserve the old directory and search
+the task's current worktree directly, including its uncommitted code and documentation. Leave out any saved
+query memory.
 
 ```sh
 graphify update . --no-cluster
