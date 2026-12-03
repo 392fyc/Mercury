@@ -386,7 +386,7 @@ PARAM_KEYS = {"guard_write_actions", "guard_write_scripts", "integration_branch"
 # "/"; the git-safe guard (pre-merge) applies the same rule.
 EXEMPT_PATH_RE = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9._-]*/)+\Z")
 DEFAULT_VERIFY_RUNS_ON = "ubuntu-latest"
-PARAM_DEFAULTS = {"update_schedule": "0 3,10 * * *", "verify_runs_on": DEFAULT_VERIFY_RUNS_ON}
+PARAM_DEFAULTS = {"update_schedule": "17 3,10 * * *", "verify_runs_on": DEFAULT_VERIFY_RUNS_ON}
 SCRIPT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:sh|ps1|py)\Z")
 ACTION_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*\Z")
 GUARD_MAX = 20

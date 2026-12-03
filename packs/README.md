@@ -216,7 +216,7 @@ scalar so the rendered workflow bytes stay unchanged.
 ```json
 {"schema_version": 1, "packs": ["core", "deploy"],
  "params": {"integration_branch": "develop", "required_checks": ["Godot headless", "Repository contract"],
-            "update_schedule": "0 3,10 * * *", "verify_runs_on": ["self-hosted", "Linux", "X64"]}}
+            "update_schedule": "17 3,10 * * *", "verify_runs_on": ["self-hosted", "Linux", "X64"]}}
 ```
 
 - `integration_branch` (required with `deploy`): the branch update pull requests target. Letters, digits, `.`, `_`, `/`,
@@ -235,13 +235,14 @@ scalar so the rendered workflow bytes stay unchanged.
   name that uses it passes. A name can be claimed by a commit status (see merge condition 5), so a project must review every
   change to `required_checks` like code. (The answer for a character that only a very new Unicode version assigns can differ
   between Python versions, because unassigned code points are refused.)
-- `update_schedule` (optional, default `0 3,10 * * *`, UTC: twice a day, at 03:00 and 10:00): five space-separated cron
-  fields of numbers, `*`, ranges, `/n` steps and commas, each number in range (day of week 0-6). The time is the
-  earliest moment a run can start, not a promise: GitHub may start a scheduled run late (its documentation names
-  high load). Runs set for 03:17 UTC were observed to start 7 to 8.5 hours later on eight consecutive days; the cause
-  was not established. GitHub reads the schedule from the workflow file on the default branch, so a new schedule
-  takes effect only once it reaches that branch. Start a run by hand (`workflow_dispatch`) when an update must not
-  wait.
+- `update_schedule` (optional, default `17 3,10 * * *`, UTC: 03:17 and 10:17): five space-separated cron
+  fields of numbers, `*`, ranges, `/n` steps and commas, each number in range (day of week 0-6). An explicit project
+  setting overrides the default. The default follows
+  [GitHub's advice](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+  to avoid the start of the hour and reduce the chance of delay. GitHub can still delay or drop scheduled runs.
+  [In Mercury's earlier observation](https://github.com/392fyc/Mercury/pull/792), GitHub created runs
+  scheduled for 03:17 UTC between 10:27 and 11:43 UTC on eight consecutive days. The cause was undetermined.
+  A new schedule takes effect once the rendered workflow reaches the default branch.
 - `verify_runs_on` (optional, default `ubuntu-latest`): sets `runs-on` for `Mercury verify` only. Use a literal runner
   string or a list of 1-20 distinct label strings. Each label follows the rule for check names (1-100 characters, no edge
   spaces, no control or hidden character, no GitHub Actions expression start); characters outside the Basic Multilingual
@@ -286,6 +287,24 @@ entry `create-a-workflow-dispatch-event`), which is granted to that job only (`p
 `contents: read` is unchanged). The dispatched run uses the integration branch's own copy of the file, so after the managed
 files have reached the integration branch every update runs the version that branch holds. No App token, variable or secret
 is referenced in the `dispatch` job. A scheduled run on the integration branch and a manual dispatch run `update`.
+
+If an expected update is missing, check that `mercury-update.yml` is active and read its cron on the default
+branch. List the workflow's [scheduled runs by creation time](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow).
+Replace `OWNER/REPO` and `DEFAULT_BRANCH`, and set `START` and `END` to UTC timestamps spanning the expected
+trigger through the current check so delayed creations are included.
+
+```bash
+gh api --method GET --paginate 'repos/OWNER/REPO/actions/workflows/mercury-update.yml/runs' \
+  -f event=schedule -f 'branch=DEFAULT_BRANCH' -f 'created=START..END' -F per_page=100 \
+  --jq '.workflow_runs[] | {created_at, status, conclusion, html_url}'
+```
+
+If the query reaches GitHub's 1,000-result limit, split the interval and query each part. Inspect the jobs on
+any relevant run. When the branches differ, also follow the resulting `workflow_dispatch` run on the integration
+branch. An empty result means there is no recorded scheduled run in that range yet. A delayed run may still
+appear.
+For an update that cannot wait for the schedule, or to recover a missed run, the downstream integrator may
+use `gh workflow run mercury-update.yml --ref <integration-branch>` if its project authorizes the dispatch.
 
 GitHub reads the `workflow_run` trigger from the default branch too. The workflow-name glob and branch filter follow
 [GitHub's trigger syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_runworkflows).
