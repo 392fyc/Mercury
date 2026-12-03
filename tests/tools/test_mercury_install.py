@@ -159,13 +159,16 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(json.loads(before[LOCK])["source_commit"], old_commit)
         code, out = self.install("--source-commit", release, "--dry-run", mode="apply")
         self.assertEqual(code, 0, out)
-        self.assertNotIn("graphify", out)
+        planned_lines = out.splitlines()
+        self.assertIn("packs: core", planned_lines)
+        self.assertNotIn("  .mercury/packs/graphify/pack.json", planned_lines)
         skill_paths = (
             ".agents/skills/mercury-graphify/SKILL.md",
             ".claude/skills/mercury-graphify/SKILL.md",
         )
         for rel in skill_paths:
             self.assertNotIn(rel, before)
+            self.assertNotIn(f"  {rel}", planned_lines)
         self.assertNotIn(b"mercury-graphify", before["AGENTS.md"])
 
         write(self.dst / ".graphifyignore", "/vendor/\n")
