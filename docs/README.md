@@ -15,6 +15,8 @@ are the record. Check it with
 Then, for a task: the working guides in [02-guides](02-guides/README.md) (Git flow, worktrees, Issues, upstream
 imports) and the research behind the rules in [04-research](04-research/README.md).
 
+For interactive navigation across source code and documentation, see [Build and open the Mercury graph](02-guides/kb-structure.md#用-graphify-查代码和文档的关系).
+
 ## Directories
 
 | Directory | What it holds |
