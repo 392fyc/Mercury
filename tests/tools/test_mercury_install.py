@@ -157,7 +157,7 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(code, 0, out)
         before = self.snapshot()
         self.assertEqual(json.loads(before[LOCK])["source_commit"], old_commit)
-        code, out = self.install("--source-commit", release, "--dry-run", mode="apply")
+        code, out = self.install("--source-commit", release, "--dry-run")
         self.assertEqual(code, 0, out)
         planned_lines = out.splitlines()
         self.assertIn("packs: core", planned_lines)
