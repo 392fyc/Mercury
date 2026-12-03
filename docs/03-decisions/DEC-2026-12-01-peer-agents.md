@@ -52,6 +52,10 @@ its report repeats the task and ID. The executor's successor inherits accepted w
 successor follows up on unanswered work. The dispatch guide covers version 1 peers and in-flight messages.
 An out-of-role request is returned once with the reason. The project's docs provide shared knowledge.
 
+A peer that depends on a queued reply ends its receiving turn at the next checkpoint, once independent
+work is complete. It saves the request and continuation before ending the turn, so the reply can start the
+next one. The dispatch guide specifies how to handle deadlines.
+
 Paseo MCP delivered multiline messages during the 2026-12-01 probe. The CLI delivered only the first line of a
 multiline argument. When using the CLI with a multiline message, write one file in the ignored `.tmp/msg/`, send
 its path in a one-line YAML message, and delete the file after the recipient reads it.
