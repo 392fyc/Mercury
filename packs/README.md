@@ -288,11 +288,21 @@ entry `create-a-workflow-dispatch-event`), which is granted to that job only (`p
 files have reached the integration branch every update runs the version that branch holds. No App token, variable or secret
 is referenced in the `dispatch` job. A scheduled run on the integration branch and a manual dispatch run `update`.
 
-If an expected update is missing, check that `mercury-update.yml` is active, then read the cron in the
-`mercury-update.yml` file on the default branch. Compare the expected UTC time with the run list
-(`gh run list --workflow mercury-update.yml --event schedule --branch <default-branch>`). If a run exists,
-inspect the job result. When the branches differ, also follow the resulting `workflow_dispatch` run on the
-integration branch. If there is no scheduled run in the expected window, GitHub has no run to inspect yet.
+If an expected update is missing, check that `mercury-update.yml` is active and read its cron on the default
+branch. List the workflow's [scheduled runs by creation time](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow).
+Replace `OWNER/REPO` and `DEFAULT_BRANCH`, and set `START` and `END` to UTC timestamps spanning the expected
+trigger through the current check so delayed creations are included.
+
+```bash
+gh api --method GET --paginate 'repos/OWNER/REPO/actions/workflows/mercury-update.yml/runs' \
+  -f event=schedule -f 'branch=DEFAULT_BRANCH' -f 'created=START..END' -F per_page=100 \
+  --jq '.workflow_runs[] | {created_at, status, conclusion, html_url}'
+```
+
+If the query reaches GitHub's 1,000-result limit, split the interval and query each part. Inspect the jobs on
+any relevant run. When the branches differ, also follow the resulting `workflow_dispatch` run on the integration
+branch. An empty result means there is no recorded scheduled run in that range yet. A delayed run may still
+appear.
 For an update that cannot wait for the schedule, or to recover a missed run, the downstream integrator may
 use `gh workflow run mercury-update.yml --ref <integration-branch>` if its project authorizes the dispatch.
 
