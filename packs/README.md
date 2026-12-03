@@ -240,8 +240,8 @@ scalar so the rendered workflow bytes stay unchanged.
   setting overrides the default. The default follows
   [GitHub's advice](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
   to avoid the start of the hour and reduce the chance of delay. GitHub can still delay or drop scheduled runs.
-  [Mercury previously observed](https://github.com/392fyc/Mercury/commit/2c95a4ea092296870a525cc0a45da3c8975a9468)
-  that runs set for 03:17 UTC started 7 to 8.5 hours late on eight consecutive days. The cause was undetermined.
+  [In Mercury's earlier observation](https://github.com/392fyc/Mercury/pull/792), GitHub created runs
+  scheduled for 03:17 UTC between 10:27 and 11:43 UTC on eight consecutive days. The cause was undetermined.
   A new schedule takes effect once the rendered workflow reaches the default branch.
 - `verify_runs_on` (optional, default `ubuntu-latest`): sets `runs-on` for `Mercury verify` only. Use a literal runner
   string or a list of 1-20 distinct label strings. Each label follows the rule for check names (1-100 characters, no edge
