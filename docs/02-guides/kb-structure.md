@@ -35,7 +35,7 @@ graphify update . --no-cluster
 graphify cluster-only . --no-label
 ```
 
-在要浏览的 checkout 根目录依次运行这两条命令，再打开 `graphify-out/graph.html`。Windows PowerShell 可用 `Invoke-Item -LiteralPath .\graphify-out\graph.html`。网页里的搜索框接受文件名、标题或函数名，选中节点后沿连线看邻居，按显示的源文件和行号打开原文。图页从 unpkg 加载绘图库，离线时可读同目录的 `GRAPH_REPORT.md`，也可直接使用下列 CLI 查询。建图、分组与 CLI 查询均在本地执行。
+在要浏览的 checkout 根目录依次运行这两条命令，再打开 `graphify-out/graph.html`。Windows PowerShell 可用 `Invoke-Item -LiteralPath .\graphify-out\graph.html`。网页里的搜索框接受文件名、标题或函数名。选中节点后沿连线看邻居，在侧栏查看源文件；要查行号，用下面的 `explain` 或 `section`。图页从 unpkg 加载绘图库，离线时可读同目录的 `GRAPH_REPORT.md`，也可直接使用下列 CLI 查询。建图、分组与 CLI 查询均在本地执行。
 
 ### 查关联文档和实现
 
@@ -51,7 +51,7 @@ graphify explain cmd_msg_read
 ### 维护图谱
 
 - **刷新数据**　在主 checkout 快进后、任务工作树的源码或文档改动后，准备查询前运行 `graphify update . --no-cluster`。要更新 HTML 或报告，再运行 `graphify cluster-only . --no-label`。大规模删改后如工具拒绝写入更小的图，确认删改符合预期，再用 `graphify update . --no-cluster --force`。工作树各自刷新，不跨 checkout 复用产物。
-- **检查上游版本**　随项目的[月度上游检查](upstream-drift-routine.md)核对 Graphify 发布、许可及相关修复。需要升级时，在任务工作树使用 `python tools/mercury.py source update graphify --to <sha>` 更新固定版本，同步来源库存测试的期望提交。用候选 CLI 重建一个空图，再复验打开图页、文档引用和函数查询，符合项目的独立审查流程后合并。
+- **检查上游版本**　做项目的[月度上游检查](upstream-drift-routine.md)时，人工查看 [Graphify 发布记录](https://github.com/Graphify-Labs/graphify/releases)，核对许可及相关修复。需要升级时，在任务工作树使用 `python tools/mercury.py source update graphify --to <sha>` 更新固定版本，同步来源库存测试的期望提交。用候选 CLI 重建一个空图，再复验打开图页、文档引用和函数查询，符合项目的独立审查流程后合并。
 
 ## 交接文档
 
