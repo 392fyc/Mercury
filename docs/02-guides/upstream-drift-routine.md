@@ -36,6 +36,8 @@ Mercury 挂载/借鉴了若干外部组件(cherry-pick 的 skill/agent 文件、
 
 ## 覆盖面与边界
 
+Graphify 的选装 pack 使用固定提交的本地 CLI。月度上游检查时，维护代理查看 [Graphify 发布记录](https://github.com/Graphify-Labs/graphify/releases)，核对许可与相关修复。升级在 Mercury 任务工作树用 `python tools/mercury.py source update graphify --to <sha>` 更新来源，随后同步 `packs/graphify/UPSTREAM.md`、`upstream-manifest.json` 和 `RepositorySources` 测试中的固定提交。用候选 CLI 从空目录重建图谱并复验文档引用、代码查询与图页，再通过 Mercury 发布流程交付给选装该 pack 的项目。
+
 DeerFlow 的研究技能按原文随 core 分发。在任务工作树运行 `python tools/mercury.py source update deer-flow --to <sha>` 更新子模块和 `mercury.json` 的登记，把 `tests/tools/test_mercury_install.py` 中 `RepositorySources` 对 DeerFlow 的预期提交同步到该 SHA。从 `sources/deer-flow/` 复制 `skills/public/deep-research/SKILL.md` 和 `LICENSE` 到 `packs/core/skills/web-research/`，分别命名为 `deerflow.md` 和 `LICENSE-deerflow`。核对这两份文件、技能入口的来源信息及 manifest 后，运行 Mercury 安装器重新生成宿主入口。下游只需现有的 core pack。
 
 - manifest(因而 Tier-1)覆盖 **cherry-pick 文件 + 显式 adapter version-pin**。**纯 transitive npm/cargo 依赖**(`package-lock.json` / `Cargo.lock` 里的间接依赖)不进 manifest —— 由 lockfile 钉版本 + Tier-2 审计(其 discover agent 会扫 lockfile/pin)兜底。

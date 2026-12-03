@@ -514,6 +514,18 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
   commands to `.claude/settings.json`. Codex's prefix-rule behavior is described in the [Codex rules documentation](https://developers.openai.com/codex/rules).
 - A managed-section line that points agents created in Paseo to the dispatch rules.
 
+## The Graphify pack
+
+Optional. The `graphify` pack adds `mercury-graphify` to Codex and Claude and gives the task agent responsibility for
+refreshing and verifying the source and Markdown graph in its current checkout. It uses the pinned upstream CLI.
+
+- **Adopt in a new project** with `python tools/mercury.py install --target <project> --packs core,graphify` from a released Mercury checkout. Include the other packs the project needs in that list.
+- **Add to an existing project** by appending `graphify` to the project's `.mercury/config.json` packs list and applying a released Mercury commit to that project. Keep the project's existing pack choices.
+- **Prepare the scope** in the project's own worktree. Choose the directories in `.graphifyignore` and add `/graphify-out/` to the project's Git ignore rules. Mercury's root `.graphifyignore` is an example for layout, not a portable input list. The task agent follows the installed skill and performs a representative code and document lookup.
+- **Remove** by taking `graphify` out of the selected packs and applying again. The installer retires the skill entry and pack files. The project's input rules and ignored outputs stay under project ownership.
+
+See [the skill](graphify/skills/graphify/SKILL.md) for operating steps and [the runtime pin](graphify/UPSTREAM.md) for provenance.
+
 ## Sources
 
 `sources/<name>/` holds one pinned external GitHub project as a shallow Git submodule.

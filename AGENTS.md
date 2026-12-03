@@ -50,6 +50,12 @@ out of public reports.
 - Before editing, read the KB documents that govern the task, starting from the entry page. When a change alters a rule, a decision or progress, update the current document and delete what it makes outdated or wrong, with every link to it, in the same pull request. Do not keep outdated text marked as superseded: search finds it as if it were current. Git history, Issues and pull requests keep the record; cite a fixed-commit permanent link when old text must stay citable.
 - Every pull request names its Issue and has a line starting with `KB:` that lists the KB documents it updated or deleted, or says `KB: no impact` and why. `guard.ps1 pre-merge` refuses a pull request without both. Check the KB with `python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>`.
 
+## Code and document navigation
+
+Use the `mercury-graphify` skill when tracing code and document relationships or when asked to update the project graph.
+The agent doing the task refreshes and verifies the graph in its current checkout and returns the retrieved references
+or the generated artifact. See `.mercury/packs/graphify/skills/graphify/SKILL.md`.
+
 ## Paseo agents
 
 Follow `.mercury/packs/paseo/docs/mercury-dispatch.md` for starting prompts, the lane address book,
