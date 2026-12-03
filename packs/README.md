@@ -520,8 +520,14 @@ Optional. The `graphify` pack adds `mercury-graphify` to Codex and Claude and gi
 refreshing and verifying the source and Markdown graph in its current checkout. It uses the pinned upstream CLI.
 
 - **Adopt in a new project** with `python tools/mercury.py install --target <project> --packs core,graphify` from a released Mercury checkout. Include the other packs the project needs in that list.
-- **Add to an existing project** by appending `graphify` to the project's `.mercury/config.json` packs list and applying a released Mercury commit to that project. Keep the project's existing pack choices.
-- **Prepare the scope** in the project's own worktree. Choose the directories in `.graphifyignore` and add `/graphify-out/` to the project's Git ignore rules. Mercury's root `.graphifyignore` is an example for layout, not a portable input list. The task agent follows the installed skill and performs a representative code and document lookup.
+- **Add to an existing project** by appending `graphify` to the project's `.mercury/config.json` packs list.
+  Keep its existing pack choices. From Mercury, run
+  `python tools/mercury.py apply --target <project> --source-commit <released-commit>` with a commit on
+  `origin/master` that includes the pack. Without `--source-commit`, `apply` uses the project's recorded commit,
+  which may predate the pack.
+- **Prepare the scope** in the project's own worktree. Choose the directories in `.graphifyignore` and add
+  `/graphify-out/` to the project's Git ignore rules. Use Mercury's root `.graphifyignore` as a layout example.
+  The task agent follows the installed skill and runs representative lookups for the selected input types.
 - **Remove** by taking `graphify` out of the selected packs and applying again. The installer retires the skill entry and pack files. The project's input rules and ignored outputs stay under project ownership.
 
 See [the skill](graphify/skills/graphify/SKILL.md) for operating steps and [the runtime pin](graphify/UPSTREAM.md) for provenance.

@@ -32,10 +32,11 @@ authorized checkout or direct source search. Leave out any saved query memory.
 graphify update . --no-cluster
 ```
 
-Verify that `graphify-out/graph.json` exists, both code and Markdown appear in `graphify-out/manifest.json`,
-and recorded source paths are within the project's chosen scope. Use direct source search if the update fails
-or the scope check finds unexpected input. If intended deletions trigger Graphify's shrinking-graph check,
-verify the input scope before rebuilding with `--force`.
+Verify that `graphify-out/graph.json` exists and that `graphify-out/manifest.json` includes the input types
+the project selected. A scope with code and Markdown should include both. Check that every recorded source
+path is within the project's chosen scope. Use direct source search if the update fails or the scope check
+finds missing or unexpected input. If intended deletions trigger Graphify's shrinking-graph check, verify the
+input scope before rebuilding with `--force`.
 
 ## Navigate and deliver
 

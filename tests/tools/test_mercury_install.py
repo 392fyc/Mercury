@@ -146,15 +146,20 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(self.install("--packs", "off")[0], 2)
 
     def test_graphify_is_optional_and_removes_only_its_managed_files(self):
+        old_commit = self.head()
         master = json.loads((self.src / "mercury.json").read_text(encoding="utf-8"))
         master["packs"]["graphify"] = {"enabled": True}
         write(self.src / "mercury.json", json.dumps(master))
         shutil.copytree(ROOT / "packs" / "graphify", self.src / "packs" / "graphify")
-        self.commit_all("offer the Graphify pack")
+        release = self.commit_all("offer the Graphify pack")
 
-        code, out = self.install()
+        code, out = self.install("--source-commit", old_commit)
         self.assertEqual(code, 0, out)
         before = self.snapshot()
+        self.assertEqual(json.loads(before[LOCK])["source_commit"], old_commit)
+        code, out = self.install("--source-commit", release, "--dry-run", mode="apply")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("graphify", out)
         skill_paths = (
             ".agents/skills/mercury-graphify/SKILL.md",
             ".claude/skills/mercury-graphify/SKILL.md",
@@ -171,9 +176,15 @@ class ExternalTarget(unittest.TestCase):
         config = json.loads(before[CONFIG])
         config["packs"].append("graphify")
         write(self.dst / CONFIG, json.dumps(config))
+        unupgraded = self.snapshot()
         code, out = self.install(mode="apply")
+        self.assertEqual(code, 2, out)
+        self.assertIn("unknown pack(s): graphify", out)
+        self.assertEqual(self.snapshot(), unupgraded)
+        code, out = self.install("--source-commit", release, mode="apply")
         self.assertEqual(code, 0, out)
         enabled = self.snapshot()
+        self.assertEqual(json.loads(enabled[LOCK])["source_commit"], release)
         for rel in skill_paths:
             self.assertIn(b".mercury/packs/graphify/skills/graphify", enabled[rel])
         self.assertIn(".mercury/packs/graphify/UPSTREAM.md", enabled)
@@ -183,7 +194,10 @@ class ExternalTarget(unittest.TestCase):
         write(self.dst / CONFIG, before[CONFIG].decode())
         code, out = self.install(mode="apply")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.snapshot(), {**before, **project_bytes})
+        removed = self.snapshot()
+        self.assertEqual(json.loads(removed.pop(LOCK))["source_commit"], release)
+        before.pop(LOCK)
+        self.assertEqual(removed, {**before, **project_bytes})
 
     def test_content_comes_from_the_commit_not_the_working_tree(self):
         self.assertEqual(self.install("--packs", "core,extra")[0], 0)
