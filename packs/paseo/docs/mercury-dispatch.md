@@ -305,6 +305,22 @@ requires reconciliation before acting. Every version 2 report with a task requir
 An announcement has no task or request ID and closes no version 2 request.
 Quote IDs as strings. Use 1–128 ASCII letters, digits, underscores, hyphens or dots, excluding consecutive dots.
 
+**Paseo notifications.** Leave `notifyOnFinish` enabled (the MCP `send_agent_prompt` default) when
+sending a peer request. When Paseo delivers a finish, error, permission, cancellation or close notice, verify
+its transport sender against the peer's registered Paseo ID under rule 2. Process any business replies already
+delivered, then check all requests still open for that peer. Use the status report below to ask about a missing
+reply with the original task and request ID or legacy run reference. If the peer is still busy or temporarily
+unavailable, retain the request and the next check under rule 3. If it has a saved result, ask it to return that
+result. Check the records before considering redelivery. Repeated notices that add no information do not
+warrant another status query.
+
+A notice is a reason to reconcile. Only a verified business reply matched under Requests and replies (or
+Compatibility for version 1) closes the request. Paseo may repeat a notice after recovery or skip a redundant
+finish notice when the peer already messaged the requester and did no further tool work. A peer that keeps
+running may send no notice by the deadline. Keep the deadline check below, including when a route such as
+the CLI fallback cannot confirm a finish subscription. See the [MCP reference](https://paseo.sh/docs/mcp)
+and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.0-beta.1/docs/agent-lifecycle.md#L172-L217).
+
 Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
 the requester checks the peer's current address and asks for the status, even if neither seat changed.
 Use the status report described below for this check. Compare both records before redelivering. If the peer
