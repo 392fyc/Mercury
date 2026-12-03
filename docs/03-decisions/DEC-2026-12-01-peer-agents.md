@@ -52,10 +52,11 @@ its report repeats the task and ID. The executor's successor inherits accepted w
 successor follows up on unanswered work. The dispatch guide covers version 1 peers and in-flight messages.
 An out-of-role request is returned once with the reason. The project's docs provide shared knowledge.
 
-A peer that depends on a queued reply finishes independent work, saves the request and continuation,
-and arranges a deadline check before ending its receiving turn. If there is no authorized reminder or
-peer follow-up, it reports the open request to the user before ending the turn. A queued reply can
-then start the next turn. The dispatch guide specifies the follow-up steps.
+Before ending any turn with open outbound requests, the requester arranges deadline checks, including for
+parallel requests. If there is no authorized reminder or peer follow-up for a request, it tells the user
+before ending the turn. When the next step depends on a queued reply, the requester finishes independent
+work, saves the continuation and ends the receiving turn so the reply can start the next one. The dispatch
+guide specifies the follow-up steps.
 
 Paseo MCP delivered multiline messages during the 2026-12-01 probe. The CLI delivered only the first line of a
 multiline argument. When using the CLI with a multiline message, write one file in the ignored `.tmp/msg/`, send

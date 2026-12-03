@@ -314,20 +314,22 @@ it will execute that run reference only once. If the peer accepted the request, 
 for its saved result. If the peer is unreachable or a retry could duplicate work, keep the request open and
 report the gap to the user. Carry the deadline or next check in the handoff for pending outbound work.
 
-**When the next step depends on a queued reply**, finish available independent work. Record the request ID,
-candidate or other evidence, next step and deadline. Before ending the receiving turn, confirm how the
-deadline check will run if the reply does not arrive:
+**Before ending any turn with an outbound request still open**, confirm how the deadline check will run
+if the report does not arrive. This applies to requests running in parallel too:
 
 - Verify the trigger of an authorized host reminder, or confirm that a peer has agreed to check at the
-  deadline and can deliver the result. The peer records the answer and sends it through the allowed route
-  so the requester or its verified successor can continue. Only the requester or successor can resend.
+  deadline and can deliver the result. The peer handling the request can make that commitment when it
+  confirms the deadline and the return route. The peer records the answer and sends it through the allowed
+  route so the requester or its verified successor can continue. Only the requester or successor can resend.
 - If neither follow-up can run, tell the user which request remains open, its deadline and what progress
   is saved before ending the turn. An idle session's task record does not schedule a check.
 
-Then end the receiving turn so Paseo can deliver the queued report in another turn. For example, once the
-exact review candidate and its local checks are ready, keep that commit fixed and end the turn so the review
-can arrive. A bounded wait in the same turn requires a return route that can deliver during that turn, such
-as a native subagent result. Keep using the original request ID on resumption.
+**When the next step depends on a queued reply**, finish available independent work. Record the request ID,
+candidate or other evidence, next step and deadline. Complete the deadline steps above, then end the receiving
+turn so Paseo can deliver the queued report in another turn. For example, once the exact review candidate and
+its local checks are ready, keep that commit fixed and end the turn so the review can arrive. A bounded wait
+in the same turn requires a return route that can deliver during that turn, such as a native subagent result.
+Keep using the original request ID on resumption.
 [Paseo's delivery modes](https://paseo.sh/docs/orchestration-workflows#send-a-prompt-to-another-agent)
 describe when queue delivery starts. Do not routinely switch to `steer` to avoid yielding. A provider that cannot
 steer may interrupt the active turn.
