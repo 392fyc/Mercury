@@ -9,7 +9,7 @@ Run the commands for the task and check their results. Work at the root of the c
 
 ## First use in a checkout
 
-Check that the project owns a root `.graphifyignore` selecting its authored code, docs and tests. Use a narrow allowlist and retain the project's Git ignore rules. Keep private notes, credentials, generated files, vendor copies, links into other directories and other checkouts outside the scan. Check `git ls-files -- graphify-out/` is empty and `git check-ignore -q -- graphify-out/graph.json` succeeds. Resolve an existing output directory before building and ensure it stays inside this checkout. When adopting the pack, add or update these project-owned files in the authorized worktree as needed. If the task only grants read access or the input scope cannot be established, use existing safe read-only search instead.
+Check that the project owns a root `.graphifyignore` selecting its authored code, docs and tests. Use a narrow allowlist and retain the project's Git ignore rules. Keep private notes, credentials, generated files, vendor copies, links into other directories and other checkouts outside the scan. Check `git ls-files -- graphify-out/` is empty and `git check-ignore -q -- graphify-out/` succeeds for the whole output directory. Resolve an existing output directory before building and ensure it stays inside this checkout. When adopting the pack, add or update these project-owned files in the authorized worktree as needed. If the task only grants read access or the input scope cannot be established, use existing safe read-only search instead.
 
 Reuse an existing graph only when it was built locally with the intended input scope. Graphify adds
 `graphify-out/memory/` independently of the project's ignore rules and can inherit an earlier scan's build
@@ -31,6 +31,12 @@ verify the input scope before rebuilding with `--force`.
 
 Use `graphify explain "<file or symbol>"` to locate neighbors, `graphify path "<source>" "<target>" --undirected` to trace a chain of edges, and `graphify section "<Markdown heading>"` to read a section. Resolve ambiguities using the reported node IDs. Follow the returned file and line references and verify the result in source. Treat inferred edges as leads.
 
-For a browser view or Markdown report, run `graphify cluster-only . --no-label` after refreshing. Verify and give the user the generated `graphify-out/graph.html` or `graphify-out/GRAPH_REPORT.md` as requested. The HTML loads a drawing library from unpkg. A task that only needs source references can use the CLI results. Keep the generated directory local to the checkout.
+For a Markdown report, run `graphify cluster-only . --no-label --no-viz` after refreshing and verify
+`graphify-out/GRAPH_REPORT.md`. If a browser view is requested for public input, use
+`graphify cluster-only . --no-label` and verify `graphify-out/graph.html`. The upstream HTML loads
+JavaScript from unpkg without an integrity attribute in this version. For private or uncertain input, use
+the local Markdown report or CLI results. After generating artifacts, confirm
+`git ls-files --others --exclude-standard -- graphify-out/` is empty. Fix an incomplete ignore rule within
+the project's authorization before delivery. Keep graph artifacts local to the checkout.
 
 Project agents refresh on demand after sync or edits to the indexed inputs. During dependency maintenance, review the Graphify pin with the released Mercury pack and repeat a representative code and Markdown query after rebuilding. The user's import or navigation request does not start a watcher, background process or model-based extraction.
