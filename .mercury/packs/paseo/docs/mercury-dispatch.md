@@ -317,9 +317,10 @@ report the gap to the user. Carry the deadline or next check in the handoff for 
 **Before ending any turn with an outbound request still open**, confirm how the deadline check will run
 if the report does not arrive. This applies to requests running in parallel too:
 
-- Verify the trigger of an authorized host reminder, or confirm that a peer has agreed to check at the
-  deadline and can deliver the result. The peer handling the request can make that commitment when it
-  confirms the deadline and the return route. The peer records the answer and sends it through the allowed
+- Verify the trigger of an authorized host reminder, or confirm that a peer has agreed to check and has a
+  verified way to run that check at the deadline and deliver its result. The peer handling the request can
+  take the check if it can confirm both the trigger and the return route. An acceptance or a stated
+  deadline alone does not arrange a check. The peer records the answer and sends it through the allowed
   route so the requester or its verified successor can continue. Only the requester or successor can resend.
 - If neither follow-up can run, tell the user which request remains open, its deadline and what progress
   is saved before ending the turn. An idle session's task record does not schedule a check.
