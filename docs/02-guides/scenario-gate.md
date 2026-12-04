@@ -13,7 +13,7 @@ did not hold, a check at the end of the turn did.
 
 | Baseline | What the hook checks itself | What an independent role checks |
 |---|---|---|
-| External lookup and data verification | The delivery has the sections `数值与来源`, `解释不了的现象`, `反面证据`. On Claude Code a web lookup is on record since the check was switched on; on Codex the reply carries a source link. A line `【无需联网】` plus a reason replaces the lookup. | Every conclusion is supported by the data and every number's source holds. The verdict line `RESEARCH-CHECK: pass` is recorded by the hook, not by the main agent. |
+| External lookup and data verification | The delivery has the sections `阶段性结论`, `执行中任务`, `待解决问题`, `当前阻塞点`, and `需求用户决策事项`. Keep each section to its own subject and write only `无` when it is empty. On Claude Code a web lookup is on record since the check was switched on. On Codex put source links in `阶段性结论`. A line `【无需联网】` plus a reason replaces the lookup. | Every conclusion is supported by the data and every number's source holds. The verdict line `RESEARCH-CHECK: pass` is recorded by the hook, not by the main agent. |
 | Local KB, code and rules | The project's required reading for the path being changed was read in full since the last compaction or `/clear`, by the agent that acts. The delivery has the section `适用规则`. | The output does not violate the rules, checked against the rule text. Verdict line `RULES-CHECK: pass`. |
 
 The verifier is a read-only role (`mercury-acceptance` or `mercury-reviewer`) that gets the conclusions or the output
@@ -37,6 +37,8 @@ and deferred matters while rewriting their notes, and a coordinating session pas
   the research and design checks off.
 - Words inside a pasted block do not switch anything on, and neither does a prompt that starts with a tag (a notice
   from a background task or another session).
+- A peer message starting with `mercury-message:` (full YAML) or `{mercury-message:` (file pointer) neither starts
+  a check nor changes its state (#863).
 - While a check is on, a reply is either a progress note whose first line is `【进行中】`, or a delivery. A delivery that
   fails is sent back with the reason, at most three times per user prompt; after that it is let through with a warning
   shown to the user.
@@ -60,7 +62,7 @@ no longer enforcing the topic pages. With groups, each kind of change has its ow
 
 | | Claude Code | Codex |
 |---|---|---|
-| Web lookup | recorded by the hook | hosted web search does not pass through hooks; a source link in the reply is required instead |
+| Web lookup | recorded by the hook | hosted web search does not pass through hooks, so put a source link in `阶段性结论` |
 | Reading | exact: the `Read` tool, whole file | approximate: a shell command that prints the whole file |
 | Block on modifications | on | installed only after a live session has shown that reads are recorded |
 

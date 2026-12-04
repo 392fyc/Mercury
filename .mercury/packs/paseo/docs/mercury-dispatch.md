@@ -227,12 +227,14 @@ no agent with the role opened or was handed is integrated by the user-facing ses
 2. For a message, read the lane directory. Treat a file with `stepped-down: true` as a vacant seat and hold messages
    for that role or take them to the user. Check that each Paseo ID maps to a unique lane address. Before each
    send over MCP or CLI, verify the destination's full Paseo ID and current provider with a read-only status
-   check, such as [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/inspect.ts#L118-L127).
+   check. In MCP, call [`get_agent_status`](https://github.com/getpaseo/paseo/blob/v0.19.1/public-docs/mcp.md#agents)
+   with the full agent ID and read the returned ID and `snapshot.provider`. In the CLI, use
+   [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/inspect.ts#L118-L127).
    The provider must correspond to the registered harness. For a custom provider ID, use a verified
    provider-to-harness mapping. Hold all sends during a known pending switch or when the current
    provider cannot be matched to the registered harness. Check the
    [read-only queue view](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/app/src/composer/queue/track.tsx#L216-L224)
-   when available. `inspect` and the handoff records alone do not show what is queued.
+   when available. The status checks and the handoff records alone do not show what is queued.
    Paseo [addresses sends by agent ID](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/send.ts#L217-L230),
    which can keep its value across a provider switch. A queue check cannot bind later delivery to the
    checked harness. On a switchable route, use a bodyless file pointer when peers share the authorized
