@@ -21,11 +21,12 @@ completion follow `mercury-task-contract.md`. Git writes use `git-safe` or the p
 - Leave out `kill_agent` and `update_agent`. One peer cannot terminate another or change its identity, model, or
   permissions. The creator may close or archive its own short-lived agents under rule 11.
 
-The user runs `paseo reload` after changing the user-level configuration, then starts a new agent or reloads
-an existing one. A running session retains its launch catalog. The documentation gives no command for
-reloading an existing agent. The catalog is not a security boundary for host-shell access, and whether a
-newly created agent's mode can exceed its creator's is **unverified**. Enabling the tools remains the user's
-decision. [Paseo MCP reference](https://github.com/getpaseo/paseo/blob/v0.19.1/public-docs/mcp.md) · [CLI reference](https://github.com/getpaseo/paseo/blob/v0.19.1/public-docs/cli.md).
+The user runs `paseo reload` after changing the user-level configuration, then starts a new agent or uses
+`paseo agent reload <id>` to restart an existing agent's underlying process. A running session retains its
+launch catalog. The catalog is not a security boundary for host-shell access, and whether a newly created
+agent's mode can exceed its creator's is **unverified**. Enabling the tools remains the user's decision.
+[Paseo MCP reference](https://github.com/getpaseo/paseo/blob/v0.19.1/public-docs/mcp.md#L61-L71) ·
+[Agent reload command](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/reload.ts#L25-L28).
 
 ## Rules
 
