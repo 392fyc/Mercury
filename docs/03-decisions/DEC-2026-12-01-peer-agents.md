@@ -32,8 +32,10 @@ removes it when permanently leaving its seat. Before every send, verify that the
 Paseo provider corresponds to its registered harness. Check the current queue for pending switches when
 available. Hold delivery during a known pending switch or when the current provider is unverified.
 Paseo routes by agent ID across provider switches. For switchable routes, carry the body through a file
-pointer within the authorized checkout. A full envelope on such a route requires permission for its
-contents to reach another possible harness.
+pointer within the authorized checkout. Before using either a pointer payload or a full-envelope file,
+confirm that the task's allowed readers cover the existing filesystem access to the message directory.
+A full envelope on a switchable route requires permission for its contents to reach another possible
+harness. Hold a restricted body in existing authorized storage if the shared directory may expose it.
 A receiver may read an already delivered message from a temporarily unavailable
 sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its
 seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.

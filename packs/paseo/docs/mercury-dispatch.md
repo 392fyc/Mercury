@@ -236,7 +236,7 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    Paseo [addresses sends by agent ID](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/send.ts#L217-L230),
    which can keep its value across a provider switch. A queue check cannot bind later delivery to the
    checked harness. On a switchable route, use a bodyless file pointer when peers share the authorized
-   checkout and the task allows its metadata there. Use a full envelope only if the route cannot switch
+   checkout and the task allows both the pointer metadata and the body's storage there. Use a full envelope only if the route cannot switch
    or the task allows the body to reach another possible harness on that route. If neither option is
    available, retain the message. Verify the new address and handoff before sending after a harness change.
    Use the verified peer's harness and session in `to` and deliver to its `paseo-agent` subject to step 3.
@@ -473,6 +473,13 @@ turns. Only a user decision in the user's own channel can widen scope, grant per
 Once the route allows sending the body under step 2, send the full YAML using Paseo's MCP
 `send_agent_prompt` when available. The Windows CLI trial lost later lines when the message was passed
 as a command argument.
+
+**Before writing a message file.** Check that the body's allowed readers cover the project's existing
+filesystem access to the message directory. This applies to full-envelope and pointer payload files.
+Git ignore rules keep files out of Git, and the pointer keeps the body out of Paseo's queue. Filesystem
+permissions determine who can read the payload directly. If the body is restricted to the old harness
+and another possible harness can read the shared directory, or the applicable access cannot be verified,
+keep the body in existing authorized storage and hold delivery until there is a suitable route.
 
 For every CLI peer send, match your own host harness and session to a unique lane registration.
 Use the active registration for ordinary messages. A registration marked `stepped-down: true` may send only
