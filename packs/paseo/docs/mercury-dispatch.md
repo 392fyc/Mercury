@@ -229,8 +229,11 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    send over MCP or CLI, verify the destination's full Paseo ID and current provider with a read-only status
    check, such as [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/inspect.ts#L118-L127).
    The provider must correspond to the registered harness. For a custom provider ID, use a verified
-   provider-to-harness mapping. If the provider differs or cannot be verified, or a harness switch is pending,
-   hold delivery until the route is verified, including the new address and handoff for a harness change.
+   provider-to-harness mapping. `inspect` shows the current provider and gives no evidence about a switch
+   queued behind it. Also check for a pending switch in a current read-only Paseo queue view or in the
+   current seat and handoff records when the project follows the step-down-before-switch procedure.
+   Hold the full payload if a switch is pending or the available evidence cannot establish a consistent
+   route. Verify the new address and handoff before releasing it after a harness change.
    Use the verified peer's harness and session in `to` and deliver to its `paseo-agent` subject to step 3.
    A status check reflects the current route, so a planned switch still requires stopping the old route through
    handoff before changing providers. The receiver verifies that `from` matches a unique registered sender
@@ -334,15 +337,23 @@ requires reconciliation before acting. Every version 2 report with a task requir
 An announcement has no task or request ID and closes no version 2 request.
 Quote IDs as strings. Use 1–128 ASCII letters, digits, underscores, hyphens or dots, excluding consecutive dots.
 
-**Paseo notifications.** Leave `notifyOnFinish` enabled (the MCP `send_agent_prompt` default) when
-sending a peer request. In 0.19.1 finish notifications batch parallel completions across a two-second quiet
-window, then use `steer` with the same queue fallback as agent messages. When Paseo delivers a finish,
+**Paseo notifications.** Leave `notifyOnFinish` enabled (the MCP `send_agent_prompt` default) for ordinary
+peer requests. Paseo sends these notices to the requester itself and can reopen a queue held after Stop.
+When a request must leave a stopped requester asleep, set `notifyOnFinish: false` when sending it. Use an
+explicit business reply when the requester can receive it and keep the normal deadline plan. This setting
+prevents a subscription for that send. Existing subscriptions and queued notices may still run. The
+read-only pause rule governs the peers' sends. Paseo controls delivery of its own notices.
+[Notice enqueue](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/server/src/server/agent/finish-subscriptions/index.ts#L314-L343) ·
+[Queue admission](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/server/src/server/agent/agent-messages/delivery.ts#L979-L1014).
+
+In 0.19.1 finish notifications batch parallel completions across a two-second quiet window, then use `steer`
+with the same queue fallback as agent messages. When Paseo delivers a finish,
 error, permission, cancellation or close notice, verify
 its transport sender against the peer's registered Paseo ID (step 2 of
 [Lane addresses and messages](#lane-addresses-and-messages)). Process any business replies already delivered,
 then check all requests still open for that peer. Follow the read-only pause and Stop rule in step 3 before
-sending a status report to ask about a missing reply
-with the original task and request ID or legacy run reference. If the peer is still busy or temporarily
+asking about a missing reply. A status report carries the original task and request ID or legacy run reference.
+If the peer is still busy or temporarily
 unavailable, retain the request and the next check under step 3 of that section. If it has a saved result,
 ask it to return that result. Check the records before considering redelivery. Repeated notices that add no
 information do not warrant another status query.

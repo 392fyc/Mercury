@@ -29,8 +29,9 @@ session ID, host-reported model, Paseo agent ID, roles and start date. The model
 whose own file names another model completes any pending address move, then updates its unique entry and keeps working. The harness is `claude`, `codex` or `agy`.
 The files live in the main checkout's ignored `.mercury/agents/` directory, a fixed location. An agent writes its own file at start and
 removes it when permanently leaving its seat. Before every send, verify that the reachable peer's current
-Paseo provider corresponds to its registered harness. Hold delivery during a pending switch or when that
-match cannot be verified. A receiver may read an already delivered message from a temporarily unavailable
+Paseo provider corresponds to its registered harness. Check for any pending switch using the current queue
+view or seat and handoff records. Hold delivery when a switch is pending or the route cannot be verified.
+A receiver may read an already delivered message from a temporarily unavailable
 sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its
 seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
 Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` requires the ID to be missing from both successful Paseo lists and keeps stepped-down, invalid and Git-tracked files for the user.
@@ -57,7 +58,9 @@ its report repeats the task and ID. The executor's successor inherits accepted w
 successor follows up on unanswered work. The dispatch guide covers version 1 peers and in-flight messages.
 An out-of-role request is returned once with the reason. The project's docs provide shared knowledge.
 
-The requester leaves Paseo's MCP finish notifications enabled for peer requests. In 0.19.1 peer sends and
+The requester leaves Paseo's MCP finish notifications enabled for ordinary peer requests. It disables them
+at send time for a request that must keep a stopped requester asleep, because Paseo can admit a finish
+notice into a Stop-held queue. Existing subscriptions and queued notices may still run. In 0.19.1 peer sends and
 finish notifications use `steer` by default, with a queue fallback when steering is unavailable. A notice from a verified
 peer prompts reconciliation of that peer's outstanding requests. Only a matched business reply closes a
 request. A notice can repeat, be suppressed after the peer sends a message, or fail to arrive before the
