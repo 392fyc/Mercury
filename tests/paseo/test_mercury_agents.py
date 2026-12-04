@@ -1025,6 +1025,27 @@ class MessageTests(Base):
         self.assertEqual(code, 3)
         self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
 
+    def test_stdin_pointer_preserves_payload_until_the_intended_session_reads_it(self):
+        body = 'line with "quotes # keep"\n# 中文末行'
+        pointer = self.write(body=body, request_id="pointer-1")
+        path = Path(ma.parse_yaml(pointer)["file"])
+        read = ("msg-read", "--pointer", "-", "--lane", "main", "--harness", "codex",
+                "--require-transport-sender")
+        proof = ("--sender-paseo-agent", "pa-1")
+        code, out, _ = self.run_cli(*read, *proof, "--session", "someone-else", stdin=pointer)
+        self.assertEqual((code, out), (3, ""))
+        self.assertTrue(path.exists())
+        with mock.patch.object(ma, "read_text", wraps=ma.read_text) as read_text:
+            code, out, err = self.run_cli(*read, stdin=pointer)
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("no verified transport sender ID", err)
+        self.assertNotIn(path, [Path(call.args[0]) for call in read_text.call_args_list])
+        self.assertTrue(path.exists())
+        code, out, err = self.run_cli(*read, *proof, stdin=pointer)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.rstrip("\n"), body)
+        self.assertFalse(path.exists())
+
     def test_path_outside_msg_dir(self):
         pointer = self.write()
         real = Path(ma.parse_yaml(pointer)["file"])
@@ -1102,6 +1123,27 @@ class MessageTests(Base):
         with self.assertRaisesRegex(ma.Invalid, "body"):
             ma.validate_message(ma.parse_yaml(
                 "mercury-message: 1\nfrom: {harness: claude, session: a}\nto: {harness: codex, session: b}\ntype: report\n"))
+
+    def test_print_file_preserves_full_yaml_for_paseo(self):
+        body = 'literal "quotes # inside"\n\n# line start\n  indented and 中文'
+        root = self.root.with_name("消息 checkout")
+        self.root.rename(root)
+        result = subprocess.run(
+            [sys.executable, "-B", str(Path(ma.__file__).resolve()), "--root", str(root),
+             "msg-write", "--from-harness", "claude", "--from-session", "snd",
+             "--to-harness", "codex", "--to-session", "rcv", "--type", "request",
+             "--task", "#42", "--request-id", "probe-1", "--print-file", "--body", "-"],
+            input=body.encode("utf-8"), capture_output=True, env={**os.environ, "PYTHONIOENCODING": "ascii"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = Path(result.stdout.decode("utf-8").strip())
+        self.assertEqual(path.parent, root / ".tmp" / "msg")
+        text = path.read_text(encoding="utf-8")
+        self.assertIn('task: "#42"\n', text)
+        message = ma.validate_message(ma.parse_yaml(text))
+        self.assertEqual(message["body"].rstrip("\n"), body)
+        self.assertEqual(message["request-id"], "probe-1")
+        self.assertNotIn("file", message)
 
     def test_msg_write_not_ignored(self):
         (self.root / ".gitignore").write_text("", encoding="utf-8")

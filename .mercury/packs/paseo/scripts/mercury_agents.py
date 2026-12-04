@@ -3,7 +3,7 @@
 
 Implements the contract in packs/paseo/docs/mercury-dispatch.md, section "Lane addresses and messages"
 (Mercury Issue #833): one ignored address file per long-lived agent under `<main>/.mercury/agents/<lane>/`, and
-full messages under `<main>/.tmp/msg/` that a one-line flow-mapping pointer refers to. The tool reads and writes
+full messages under `<main>/.tmp/msg/` for native CLI file sends or legacy flow-mapping pointers. The tool reads and writes
 only the fixed YAML subset the guide shows. It can delete another agent's address only when seating a successor
 or pruning an eligible address whose agent is absent from two successful Paseo lists.
 Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule, conflict).
@@ -776,13 +776,14 @@ def cmd_msg_write(a):
     path = msg_dir(root) / f"{stamp}-{a.from_session}-{secrets.token_hex(4)}.yaml"
     require_ignored(root, path, "/.tmp/msg/")
     write_file(path, dump_message(m), exclusive=True)
-    print(dump_pointer(m, str(path)))
+    print(path if a.print_file else dump_pointer(m, str(path)))
 
 
 def cmd_msg_read(a):
     root = main_root(a.root)
     me = resolve_session(a.harness, a.session)
-    ptr = validate_message(parse_yaml(a.pointer), pointer=True)
+    pointer = read_stdin() if a.pointer == "-" else a.pointer
+    ptr = validate_message(parse_yaml(pointer), pointer=True)
     if ptr["to"] != {"harness": a.harness, "session": me}:
         raise Refused("pointer is addressed to someone else; take no action and tell the user")
     folder = lane_dir(root, a.lane)
@@ -802,6 +803,8 @@ def cmd_msg_read(a):
         transport_verified = a.sender_paseo_agent is not None and a.sender_paseo_agent == sd["paseo-agent"]
         if a.sender_paseo_agent is not None and not transport_verified:
             raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
+        if a.require_transport_sender and not transport_verified:
+            raise Refused("the pointer has no verified transport sender ID; leaving the payload in place")
         if a.check_paseo:
             if statuses is None:
                 raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
@@ -883,12 +886,15 @@ def build_parser():
     s.add_argument("--type", required=True, choices=TYPES)
     s.add_argument("--task")
     s.add_argument("--request-id", help="send a version 2 request or reply with this stable ID; omit for version 1")
+    s.add_argument("--print-file", action="store_true", help="print the UTF-8 file path for paseo send --prompt-file")
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--body-file")
     g.add_argument("--body", choices=["-"], help="'-' reads the body from stdin")
     s = add("msg-read", cmd_msg_read)
-    s.add_argument("--pointer", required=True)
+    s.add_argument("--pointer", required=True, help="the pointer, or - to read UTF-8 from standard input")
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
+    s.add_argument("--require-transport-sender", action="store_true",
+                   help="leave the payload in place unless the transport sender ID is verified")
     s.add_argument("--check-paseo", action="store_true",
                    help="check sender in paseo ls; an unavailable sender requires a matching transport ID")
     s.add_argument("--raw", action="store_true")

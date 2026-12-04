@@ -14,11 +14,15 @@ Follow <installed .mercury/packs/paseo/docs/mercury-dispatch.md path> for the ad
 (<lane tool path>) for them. At start, check <absolute path to the lane directory> for your Paseo ID.
 For a new seat, prune stale entries and register your own <harness>-<session>.yaml with your actual harness,
 host session ID, host-reported model, Paseo agent ID and assigned roles. For an existing active seat with
-another session ID or an interrupted move, complete the guide's `move-session` procedure and announce
-the verified address. For a handoff, follow the guide and handoff skill to step down or take the seat.
+another session ID in the same harness or an interrupted move, complete the guide's `move-session` procedure
+and announce the verified address. A switch to another harness requires the guide's verified handoff flow.
 The user chooses the model. Once your seat has one verified address, use `set-model` if its recorded model differs from the host.
-Use that directory to look up peers and check their
-Paseo IDs before addressing them or counting their roles. Update only your own entry and remove it when permanently leaving the seat. Preserve it through temporary absence. On handoff, write `stepped-down: true` before sending the handover and keep your entry until takeover.
+Use that directory to look up peers and check their Paseo IDs before addressing them or counting their roles.
+Before sending, match the recipient's current Paseo provider to its registered harness using the guide.
+Use the guide's file pointer when a verified peer shares the authorized checkout on a switchable route.
+Use the guide's read-only follow-up while a peer is paused or its queue is held after Stop.
+Update only your own entry and remove it when permanently leaving the seat. Preserve it through temporary absence.
+On handoff, write `stepped-down: true` before sending the handover and keep your entry until takeover.
 The successor removes the predecessor's entry and writes its own in the same step; a successor already in the
 lane keeps its entry and adds the predecessor's roles.
 

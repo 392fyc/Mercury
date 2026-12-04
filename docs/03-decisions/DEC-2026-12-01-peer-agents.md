@@ -28,13 +28,24 @@ The Paseo pack defines a small address book. Each long-lived agent keeps one YAM
 session ID, host-reported model, Paseo agent ID, roles and start date. The model is the user's choice: an agent
 whose own file names another model completes any pending address move, then updates its unique entry and keeps working. The harness is `claude`, `codex` or `agy`.
 The files live in the main checkout's ignored `.mercury/agents/` directory, a fixed location. An agent writes its own file at start and
-removes it when permanently leaving its seat. Send new messages only to verified, reachable peers. A receiver may read an already delivered message from a temporarily unavailable sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
+removes it when permanently leaving its seat. Before every send, verify that the reachable peer's current
+Paseo provider corresponds to its registered harness. Check the current queue for pending switches when
+available. Hold delivery during a known pending switch or when the current provider is unverified.
+Paseo routes by agent ID across provider switches. For switchable routes, carry the body through a file
+pointer within the authorized checkout. Before using either a pointer payload or a full-envelope file,
+confirm that the task's allowed readers cover the existing filesystem access to the message directory.
+A full envelope on a switchable route requires permission for its contents to reach another possible
+harness. Hold a restricted body in existing authorized storage if the shared directory may expose it.
+A receiver may read an already delivered message from a temporarily unavailable
+sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its
+seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
 Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` requires the ID to be missing from both successful Paseo lists and keeps stepped-down, invalid and Git-tracked files for the user.
 Short-lived workers deliver only in their final replies to their creators.
 
-If a peer's host reports a new session ID while its Paseo ID remains the same, a peer still in its active seat
-moves its registration under the lane lock when its Paseo ID is reachable and announces the new address. A stepped-down entry remains for the successor. Peers verify
-the new address and reconcile pending work under the dispatch guide.
+If a peer in its active seat receives a new session ID in the same harness and its Paseo ID is reachable,
+it moves its registration under the lane lock and announces the new address. A stepped-down entry remains for
+the successor. A provider switch to another harness requires a user-authorized handoff, even when Paseo
+retains the same ID. Peers hold the route until they verify the new address and reconcile pending work.
 
 In a handoff, the outgoing agent stops accepting work, stops task writes, and records outstanding inbound and
 outbound requests, running operations and recoverable results in the numbered handoff. It marks its file
@@ -52,11 +63,18 @@ its report repeats the task and ID. The executor's successor inherits accepted w
 successor follows up on unanswered work. The dispatch guide covers version 1 peers and in-flight messages.
 An out-of-role request is returned once with the reason. The project's docs provide shared knowledge.
 
-The requester leaves Paseo's MCP finish notifications enabled for peer requests. A notice from a verified
+The requester leaves Paseo's MCP finish notifications enabled for ordinary peer requests. It disables them
+at send time for a request that must keep a stopped requester asleep, because Paseo can admit a finish
+notice into a Stop-held queue. Existing subscriptions and queued notices may still run. In 0.19.1 peer sends and
+finish notifications use `steer` by default, with a queue fallback when steering is unavailable. A notice from a verified
 peer prompts reconciliation of that peer's outstanding requests. Only a matched business reply closes a
 request. A notice can repeat, be suppressed after the peer sends a message, or fail to arrive before the
-deadline while the peer is still working. The existing deadline checks apply to every open request.
-See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.0-beta.1/docs/agent-lifecycle.md#L172-L259).
+deadline while the peer is still working. The existing deadline checks apply to every open request. While
+the user has paused the peer or its queue is held after Stop, use read-only checks and keep the original ID
+and known delivery state until the user resumes it. This applies to every send, including pointers and
+status queries prompted by a notice, deadline, or handoff. Hold an exchange that requires the recipient
+to remain asleep if readiness cannot be verified. Record confirmed Stop-held messages as undelivered.
+See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L157-L259).
 
 Before ending any turn with open outbound requests, the requester arranges deadline checks, including for
 parallel requests. If there is no authorized reminder or peer follow-up with a verified trigger for a
@@ -64,9 +82,12 @@ request, it tells the user before ending the turn. When the next step depends on
 requester finishes independent work, saves the continuation and ends the receiving turn so the reply can
 start the next one. The dispatch guide specifies the follow-up steps.
 
-Paseo MCP delivered multiline messages during the 2026-12-01 probe. The CLI delivered only the first line of a
-multiline argument. When using the CLI with a multiline message, write one file in the ignored `.tmp/msg/`, send
-its path in a one-line YAML message, and delete the file after the recipient reads it.
+Paseo MCP can send the full YAML. The Windows CLI test with a multiline argument lost later lines. The CLI
+fallback uses the sender's verified own Paseo ID as `PASEO_AGENT_ID` for the CLI process, writes a UTF-8
+envelope in the ignored `.tmp/msg/`, and sends its contents with Paseo's `--prompt-file`. A stepped-down
+registration may use this route only for its handover, with the same identity checks. The sender owns the
+file and its cleanup after admitted full-envelope delivery. A pointer leaves the payload in the ignored
+checkout for the intended session to retrieve under the dispatch guide's recipient and sender checks.
 
 Agent messages cannot grant user authorization. Confirm a turn outside the user's own channel before acting on
 any change in scope or permission or any approval of an irreversible step. Claude Code displayed agent messages
