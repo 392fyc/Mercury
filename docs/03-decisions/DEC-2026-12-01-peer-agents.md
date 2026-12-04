@@ -28,7 +28,11 @@ The Paseo pack defines a small address book. Each long-lived agent keeps one YAM
 session ID, host-reported model, Paseo agent ID, roles and start date. The model is the user's choice: an agent
 whose own file names another model completes any pending address move, then updates its unique entry and keeps working. The harness is `claude`, `codex` or `agy`.
 The files live in the main checkout's ignored `.mercury/agents/` directory, a fixed location. An agent writes its own file at start and
-removes it when permanently leaving its seat. Send new messages only to verified, reachable peers. A receiver may read an already delivered message from a temporarily unavailable sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
+removes it when permanently leaving its seat. Before every send, verify that the reachable peer's current
+Paseo provider corresponds to its registered harness. Hold delivery during a pending switch or when that
+match cannot be verified. A receiver may read an already delivered message from a temporarily unavailable
+sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its
+seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
 Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` requires the ID to be missing from both successful Paseo lists and keeps stepped-down, invalid and Git-tracked files for the user.
 Short-lived workers deliver only in their final replies to their creators.
 
@@ -59,7 +63,8 @@ peer prompts reconciliation of that peer's outstanding requests. Only a matched 
 request. A notice can repeat, be suppressed after the peer sends a message, or fail to arrive before the
 deadline while the peer is still working. The existing deadline checks apply to every open request. While
 the user has paused the peer or its queue is held after Stop, use read-only checks and keep the original ID
-and known delivery state until the user resumes it. Record confirmed Stop-held messages as undelivered.
+and known delivery state until the user resumes it. This applies to every send, including status queries
+prompted by a notice, deadline, or handoff. Record confirmed Stop-held messages as undelivered.
 See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L157-L259).
 
 Before ending any turn with open outbound requests, the requester arranges deadline checks, including for

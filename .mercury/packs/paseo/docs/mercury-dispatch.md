@@ -210,8 +210,8 @@ save the pending work and its IDs, step down the old seat, then seat the confirm
 through the numbered handoff. The existing rules for handing over an open PR still apply. Use `move-session`
 only for a session change within one harness. If the harness changes without a verified handoff, stop task
 writes, keep the old registration and hold affected messages. Ask the user to confirm how to recover the seat.
-A peer that detects the mismatch also holds delivery until it verifies the new address and handoff. After
-verification reconcile the original requests using their existing IDs.
+A peer holds delivery under step 2 when the route no longer matches. After verifying the new address and
+handoff, reconcile the original requests using their existing IDs.
 [Paseo provider-switch behavior](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L171-L179).
 
 Roles are a list of `design`, `implementation`, `verification`, `review` and `integration`, or a short
@@ -225,9 +225,16 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    files (step 3), then registers its own address. If the same Paseo ID already holds the seat under another session, follow the session migration procedure above.
    Each agent updates only its own file. For handoff, follow step 3.
 2. For a message, read the lane directory. Treat a file with `stepped-down: true` as a vacant seat and hold messages
-   for that role or take them to the user. For a seated peer, use its harness and session in `to` and deliver to its `paseo-agent`.
-   Check that each Paseo ID maps to a unique lane address before routing. The receiver verifies that `from`
-   matches a unique registered sender in its lane and that `to` identifies itself.
+   for that role or take them to the user. Check that each Paseo ID maps to a unique lane address. Before each
+   send over MCP or CLI, verify the destination's full Paseo ID and current provider with a read-only status
+   check, such as [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/inspect.ts#L118-L127).
+   The provider must correspond to the registered harness. For a custom provider ID, use a verified
+   provider-to-harness mapping. If the provider differs or cannot be verified, or a harness switch is pending,
+   hold delivery until the route is verified, including the new address and handoff for a harness change.
+   Use the verified peer's harness and session in `to` and deliver to its `paseo-agent` subject to step 3.
+   A status check reflects the current route, so a planned switch still requires stopping the old route through
+   handoff before changing providers. The receiver verifies that `from` matches a unique registered sender
+   in its lane and that `to` identifies itself.
    A matching file marked `stepped-down: true` still validates a `handover`. If either check fails, tell the user
    and take no action on the message.
    When the transport shows a sender ID (for example, `source-agent-id`), require it to match the sender's
@@ -235,7 +242,11 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    address-file match leaves the sender's identity unverified and the authorization rule below still applies.
 3. An agent removes its own file when permanently leaving its seat. For routing, check its full Paseo ID with
    `paseo ls --global --background --json`. A listed `running` or `idle` agent is reachable unless the user has
-   paused it. A listed `initializing`, `error` or `closed` agent is temporarily unavailable. Hold delivery to it
+   paused it or Paseo still holds its queue after Stop. While either condition applies, use only read-only
+   status and queue checks. This applies before every send, including a status query prompted by a notice,
+   deadline, or handoff. Even a new `queue` message can reopen the queue, so wait for verified user resumption.
+   Keep the original request ID and the known delivery state. Mark a message undelivered when it is confirmed
+   to be held. A listed `initializing`, `error` or `closed` agent is temporarily unavailable. Hold delivery to it
    and retain its file. A message already delivered can still be read when the transport authenticates
    its sender against a unique registration and the ID is still listed in a known state. Keep replies pending until
    the return route is reachable. User pauses, cancellations and steps requiring new authority still apply.
@@ -329,7 +340,8 @@ window, then use `steer` with the same queue fallback as agent messages. When Pa
 error, permission, cancellation or close notice, verify
 its transport sender against the peer's registered Paseo ID (step 2 of
 [Lane addresses and messages](#lane-addresses-and-messages)). Process any business replies already delivered,
-then check all requests still open for that peer. Use the status report below to ask about a missing reply
+then check all requests still open for that peer. Follow the read-only pause and Stop rule in step 3 before
+sending a status report to ask about a missing reply
 with the original task and request ID or legacy run reference. If the peer is still busy or temporarily
 unavailable, retain the request and the next check under step 3 of that section. If it has a saved result,
 ask it to return that result. Check the records before considering redelivery. Repeated notices that add no
@@ -343,11 +355,8 @@ the CLI fallback cannot confirm a finish subscription. See the [MCP reference](h
 and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L207-L259).
 
 Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
-the requester checks the peer's current address even if neither seat changed. While the user has paused the
-peer or Paseo shows the message still held after Stop, use read-only status and queue checks. Keep the
-original request ID and the known delivery state. Record a message confirmed as still held as undelivered.
-Even `queue` can reopen a held queue, so wait for the user to resume the peer before sending a status query.
-Use the status report described below once the route can receive it.
+the requester checks the peer's current address even if neither seat changed. Use the status report
+described below once the route can receive it under steps 2 and 3.
 Compare both records before redelivering. If the peer confirms it missed the request, resend the original
 content with the same wire version and ID when present.
 For a version 1 request, first verify that the original can no longer arrive or that the receiver has confirmed
