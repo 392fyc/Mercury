@@ -343,9 +343,10 @@ and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-
 
 Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
 the requester checks the peer's current address even if neither seat changed. While the user has paused the
-peer or Paseo shows the message still held after Stop, use read-only status and queue checks. Keep the original
-request undelivered in the task record. Even `queue` can reopen a held queue, so wait for the user's resumption
-before sending a status query. Use the status report described below once the route can receive it.
+peer or Paseo shows the message still held after Stop, use read-only status and queue checks. Keep the
+original request ID and the known delivery state. Record a message confirmed as still held as undelivered.
+Even `queue` can reopen a held queue, so wait for the user to resume the peer before sending a status query.
+Use the status report described below once the route can receive it.
 Compare both records before redelivering. If the peer confirms it missed the request, resend the original
 content with the same wire version and ID when present.
 For a version 1 request, first verify that the original can no longer arrive or that the receiver has confirmed
@@ -444,12 +445,14 @@ turns. Only a user decision in the user's own channel can widen scope, grant per
 Send the full YAML message using Paseo's MCP `send_agent_prompt` when available. The Windows CLI trial
 lost later lines when the message was passed as a command argument.
 
-For every CLI peer send, verify your own host harness and session against a unique active lane registration.
-Check that `paseo inspect` reports the registered Paseo ID as reachable with the corresponding provider.
-The CLI uses `PASEO_AGENT_ID` as the transport sender. Match the inherited value to your verified seat if
-present. If the shell lacks it, set it to that verified own ID only for the send process. A conflicting
-identity or an unverifiable seat requires holding the send. Use `msg-write --print-file` to write one UTF-8
-envelope in the main checkout's ignored `.tmp/msg/`. Pass the returned absolute path as one argument in
+For every CLI peer send, match your own host harness and session to a unique lane registration.
+Use the active registration for ordinary messages. A registration marked `stepped-down: true` may send only
+the `handover` described in step 3. In both cases, check that `paseo inspect` reports the registered Paseo ID
+as reachable with the corresponding provider. The CLI uses `PASEO_AGENT_ID` as the transport sender. Match
+the inherited value to the verified ID if present. If the shell lacks it, set it to that verified own ID only
+for the send process. A conflicting identity or an unverifiable registration requires holding the send.
+Use `msg-write --print-file` to write one UTF-8 envelope in the main checkout's ignored `.tmp/msg/`.
+Pass the returned absolute path as one argument in
 `paseo send --no-wait --json --behavior queue --prompt-file <path> <verified-paseo-agent-id>`.
 [Paseo CLI reads the payload as UTF-8](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/send.ts#L108-L144).
 
