@@ -229,11 +229,13 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    send over MCP or CLI, verify the destination's full Paseo ID and current provider with a read-only status
    check, such as [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/inspect.ts#L118-L127).
    The provider must correspond to the registered harness. For a custom provider ID, use a verified
-   provider-to-harness mapping. `inspect` shows the current provider and gives no evidence about a switch
-   queued behind it. Also check for a pending switch in a current read-only Paseo queue view or in the
-   current seat and handoff records when the project follows the step-down-before-switch procedure.
-   Hold the full payload if a switch is pending or the available evidence cannot establish a consistent
-   route. Verify the new address and handoff before releasing it after a harness change.
+   provider-to-harness mapping. On a daemon that supports provider switching, also verify that no
+   switch is pending, using the [Paseo chat queue](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/app/src/composer/queue/track.tsx#L216-L224)
+   or another authorized read-only view of the current queue. If you cannot see that queue, use current
+   confirmation from the user or a verified peer who can see it. `inspect` shows the current provider.
+   A matching provider and local handoff records alone leave the queue state unverified. Hold the full
+   payload while a switch is pending or the current route or queue cannot be verified. Verify the new
+   address and handoff before releasing it after a harness change.
    Use the verified peer's harness and session in `to` and deliver to its `paseo-agent` subject to step 3.
    A status check reflects the current route, so a planned switch still requires stopping the old route through
    handoff before changing providers. The receiver verifies that `from` matches a unique registered sender
@@ -473,7 +475,11 @@ as reachable with the corresponding provider. The CLI uses `PASEO_AGENT_ID` as t
 the inherited value to the verified ID if present. If the shell lacks it, set it to that verified own ID only
 for the send process. A conflicting identity or an unverifiable registration requires holding the send.
 Use `msg-write --print-file` to write one UTF-8 envelope in the main checkout's ignored `.tmp/msg/`.
-Pass the returned absolute path as one argument in
+`msg-write` also emits the path as UTF-8. Decode its stdout as UTF-8 when capturing the path.
+In PowerShell, temporarily set `[Console]::OutputEncoding` to `[Text.UTF8Encoding]::new($false)` while
+capturing the Python command, then restore the previous encoding. When piping a body into Python,
+also use UTF-8 for `$OutputEncoding`, or pass a UTF-8 file using `--body-file`.
+Use the path only after a successful `msg-write` exit, then pass it as one argument in
 `paseo send --no-wait --json --behavior queue --prompt-file <path> <verified-paseo-agent-id>`.
 [Paseo CLI reads the payload as UTF-8](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/send.ts#L108-L144).
 

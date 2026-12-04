@@ -1105,15 +1105,18 @@ class MessageTests(Base):
 
     def test_print_file_preserves_full_yaml_for_paseo(self):
         body = 'literal "quotes # inside"\n\n# line start\n  indented and 中文'
-        code, out, err = self.run_cli(
-            "msg-write", "--from-harness", "claude", "--from-session", "snd",
-            "--to-harness", "codex", "--to-session", "rcv", "--type", "request",
-            "--task", "#42", "--request-id", "probe-1", "--print-file", "--body", "-",
-            stdin=body,
+        root = self.root.with_name("消息 checkout")
+        self.root.rename(root)
+        result = subprocess.run(
+            [sys.executable, "-B", str(Path(ma.__file__).resolve()), "--root", str(root),
+             "msg-write", "--from-harness", "claude", "--from-session", "snd",
+             "--to-harness", "codex", "--to-session", "rcv", "--type", "request",
+             "--task", "#42", "--request-id", "probe-1", "--print-file", "--body", "-"],
+            input=body.encode("utf-8"), capture_output=True, env={**os.environ, "PYTHONIOENCODING": "ascii"},
         )
-        self.assertEqual(code, 0, err)
-        path = Path(out.strip())
-        self.assertEqual(path.parent, self.root / ".tmp" / "msg")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = Path(result.stdout.decode("utf-8").strip())
+        self.assertEqual(path.parent, root / ".tmp" / "msg")
         text = path.read_text(encoding="utf-8")
         self.assertIn('task: "#42"\n', text)
         message = ma.validate_message(ma.parse_yaml(text))
