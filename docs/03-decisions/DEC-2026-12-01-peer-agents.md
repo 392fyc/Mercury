@@ -29,10 +29,11 @@ session ID, host-reported model, Paseo agent ID, roles and start date. The model
 whose own file names another model completes any pending address move, then updates its unique entry and keeps working. The harness is `claude`, `codex` or `agy`.
 The files live in the main checkout's ignored `.mercury/agents/` directory, a fixed location. An agent writes its own file at start and
 removes it when permanently leaving its seat. Before every send, verify that the reachable peer's current
-Paseo provider corresponds to its registered harness. Hold delivery during a known pending switch or
-when the current provider is unverified. Where provider switching is supported and the current queue
-cannot be verified, peers sharing an authorized checkout can send a verified file pointer without the
-body. Other routes hold the message until the queue can be verified.
+Paseo provider corresponds to its registered harness. Check the current queue for pending switches when
+available. Hold delivery during a known pending switch or when the current provider is unverified.
+Paseo routes by agent ID across provider switches. For switchable routes, carry the body through a file
+pointer within the authorized checkout. A full envelope on such a route requires permission for its
+contents to reach another possible harness.
 A receiver may read an already delivered message from a temporarily unavailable
 sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its
 seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
@@ -68,8 +69,9 @@ peer prompts reconciliation of that peer's outstanding requests. Only a matched 
 request. A notice can repeat, be suppressed after the peer sends a message, or fail to arrive before the
 deadline while the peer is still working. The existing deadline checks apply to every open request. While
 the user has paused the peer or its queue is held after Stop, use read-only checks and keep the original ID
-and known delivery state until the user resumes it. This applies to every send, including status queries
-prompted by a notice, deadline, or handoff. Record confirmed Stop-held messages as undelivered.
+and known delivery state until the user resumes it. This applies to every send, including pointers and
+status queries prompted by a notice, deadline, or handoff. Hold an exchange that requires the recipient
+to remain asleep if readiness cannot be verified. Record confirmed Stop-held messages as undelivered.
 See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L157-L259).
 
 Before ending any turn with open outbound requests, the requester arranges deadline checks, including for

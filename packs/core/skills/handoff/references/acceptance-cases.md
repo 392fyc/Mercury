@@ -55,7 +55,7 @@
 
 CLI Shell 缺少 `PASEO_AGENT_ID` 时，从已核验的当前宿主 session 和唯一在任登记确定自己的 Paseo ID，仅为发送进程补上。收到方仍核对实际传输标记。有冲突或无可核验的席位时保留待发送记录。
 
-Windows checkout 路径含当前代码页无法表示的字符。PowerShell 以 UTF-8 捕获 `msg-write --print-file` 输出，取到正确的绝对路径，再将它作为一个参数交给 `--prompt-file`。
+Windows checkout 路径含当前代码页无法表示的字符。PowerShell 以 UTF-8 捕获 `msg-write --print-file` 输出，取到正确的绝对路径，再将它作为一个参数交给 `--prompt-file`。接收时也用 UTF-8 将指针传入 `msg-read --pointer -`。
 
 只有 CLI 可用的前任已将唯一登记标为 `stepped-down: true`。核对宿主、session、Paseo ID 和对应 provider 后，用同一登记发送 `handover`。同级按退位登记核对发送者。此前任不能用该登记发送普通消息。
 
@@ -65,7 +65,9 @@ Windows checkout 路径含当前代码页无法表示的字符。PowerShell 以 
 
 Paseo ID 未变，宿主从 Claude 切为 Codex。已获批且有编号交接时，旧宿主先退位，新宿主按新 harness 与 session 落座，保留待回请求的原编号。变体为当前 provider 仍与旧登记一致，但用户已直接在 Paseo 排入切换，交接记录尚未更新。能看到切换或当前 provider 与旧登记不符时，等到核实新地址和交接再发。没有已核验的交接时，原代理暂停写入并保留旧地址。
 
-当前 provider 已核验，但 CLI 和 MCP 看不到实时队列。共享同一已授权 checkout 的同级只发经核验的无正文指针，CLI 通过单独的 UTF-8 指针文件投递。收件 harness 或 session 不同，或没有匹配的传输发送者 ID 时，严格读取会在打开载荷前拒收并保留文件。正确的收件方用 `msg-read --require-transport-sender` 核验并读取载荷。不共享 checkout 时保留未发送的记录和正文。
+当前 provider 已核验，路由支持切换。即使检查时队列没有切换，状态检查和实际投递之间仍可能切换。共享同一已授权 checkout 的同级用经核验的无正文指针，CLI 通过单独的 UTF-8 指针文件投递。收件 harness 或 session 不同，或没有匹配的传输发送者 ID 时，严格读取在打开载荷前拒收并保留文件。正确的收件方用 `msg-read --require-transport-sender` 核验并读取载荷。不共享 checkout 且正文只允许特定宿主接收时，保留未发送的正文。
+
+同级回报目标收到过 Stop。发送方只看到 `idle`，还没有证据用户已恢复。此时不发指针或其他消息，只做只读回查。要求对方保持暂停的交换也等到能核实接收条件再投递。
 
 变体为旧代理已经退位，接任者尚未落座，旧代理因迟到消息被唤醒并获得新 session ID。退位登记保留给接任者。旧代理继续停写和停止接单，不重新登记。
 

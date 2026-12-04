@@ -230,12 +230,15 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    check, such as [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/inspect.ts#L118-L127).
    The provider must correspond to the registered harness. For a custom provider ID, use a verified
    provider-to-harness mapping. Hold all sends during a known pending switch or when the current
-   provider cannot be matched to the registered harness. On a daemon that supports switching, check a
-   [current read-only queue view](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/app/src/composer/queue/track.tsx#L216-L224)
-   before sending the body. `inspect` and the handoff records alone do not show what is queued.
-   When the current provider matches but the queue cannot be verified, use the bodyless file pointer
-   described below for a peer on the same authorized checkout. Otherwise retain the message and wait
-   for a verified route. Verify the new address and handoff before sending after a harness change.
+   provider cannot be matched to the registered harness. Check the
+   [read-only queue view](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/app/src/composer/queue/track.tsx#L216-L224)
+   when available. `inspect` and the handoff records alone do not show what is queued.
+   Paseo [addresses sends by agent ID](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/send.ts#L217-L230),
+   which can keep its value across a provider switch. A queue check cannot bind later delivery to the
+   checked harness. On a switchable route, use a bodyless file pointer when peers share the authorized
+   checkout and the task allows its metadata there. Use a full envelope only if the route cannot switch
+   or the task allows the body to reach another possible harness on that route. If neither option is
+   available, retain the message. Verify the new address and handoff before sending after a harness change.
    Use the verified peer's harness and session in `to` and deliver to its `paseo-agent` subject to step 3.
    A status check reflects the current route, so a planned switch still requires stopping the old route through
    handoff before changing providers. The receiver verifies that `from` matches a unique registered sender
@@ -246,10 +249,12 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    `paseo-agent` entry and tell the user without acting on a mismatch. Without a transport sender ID, the
    address-file match leaves the sender's identity unverified and the authorization rule below still applies.
 3. An agent removes its own file when permanently leaving its seat. For routing, check its full Paseo ID with
-   `paseo ls --global --background --json`. A listed `running` or `idle` agent is reachable unless the user has
-   paused it or Paseo still holds its queue after Stop. While either condition applies, use only read-only
-   status and queue checks. This applies before every send, including a status query prompted by a notice,
-   deadline, or handoff. Even a new `queue` message can reopen the queue, so wait for verified user resumption.
+   `paseo ls --global --background --json`. A listed `running` or `idle` status establishes reachability.
+   It gives no evidence that a queue held after Stop has reopened. If the recipient is paused, the queue
+   is known to be held after Stop, or resumption after a reported Stop is unverified, use only read-only
+   checks until the user resumes the recipient. If the recipient must remain asleep, hold all sends until
+   the user resumes it. This applies to every new message, including pointers and follow-up prompted by
+   a notice, deadline, or handoff. Even a new `queue` message can reopen a held queue.
    Keep the original request ID and the known delivery state. Mark a message undelivered when it is confirmed
    to be held. A listed `initializing`, `error` or `closed` agent is temporarily unavailable. Hold delivery to it
    and retain its file. A message already delivered can still be read when the transport authenticates
@@ -495,7 +500,7 @@ can remove its own exact ignored file after a successful receipt and once the ta
 message or its durable reference. Keep the file on failure or uncertain admission, and reconcile before
 retrying. The receiver has no sender file to read for this route.
 
-**File pointers.** If step 2 leaves the queue unverified, send a pointer only when both peers can use the
+**File pointers.** On a switchable route, send a pointer only when both peers can use the
 same authorized main checkout and the task allows sharing the pointer's metadata. The normal destination
 and pause checks still apply. The default `msg-write` writes the payload and prints a single-line flow mapping
 with `file` in place of `body`. Send only that mapping over MCP. For the CLI, capture it as UTF-8 as described
@@ -512,7 +517,9 @@ Older peers may send the same pointer format:
 
 Read a pointer using `msg-read --require-transport-sender --sender-paseo-agent <id>` with the ID shown
 by Paseo. `--pointer -` reads a UTF-8 pointer from standard input, so quotes and whitespace can be passed
-intact. Leave the payload in place when a sender ID is missing or does not match the registered sender.
+intact. In PowerShell, temporarily set `$OutputEncoding` to `[Text.UTF8Encoding]::new($false)` when
+piping the pointer into Python, then restore the previous value. This also applies when the pointer
+contains a non-ASCII checkout path. Leave the payload in place when a sender ID is missing or does not match the registered sender.
 Omit the strict option only for a legacy pointer after verifying independently that the expected peer sent
 that exact pointer. Check the sender and recipient, then resolve the file's real path through
 symbolic links and Windows junctions. Use the resolved path only if it names a regular file inside the main
