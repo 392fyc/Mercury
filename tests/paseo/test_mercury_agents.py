@@ -1103,6 +1103,24 @@ class MessageTests(Base):
             ma.validate_message(ma.parse_yaml(
                 "mercury-message: 1\nfrom: {harness: claude, session: a}\nto: {harness: codex, session: b}\ntype: report\n"))
 
+    def test_print_file_preserves_full_yaml_for_paseo(self):
+        body = 'literal "quotes # inside"\n\n# line start\n  indented and 中文'
+        code, out, err = self.run_cli(
+            "msg-write", "--from-harness", "claude", "--from-session", "snd",
+            "--to-harness", "codex", "--to-session", "rcv", "--type", "request",
+            "--task", "#42", "--request-id", "probe-1", "--print-file", "--body", "-",
+            stdin=body,
+        )
+        self.assertEqual(code, 0, err)
+        path = Path(out.strip())
+        self.assertEqual(path.parent, self.root / ".tmp" / "msg")
+        text = path.read_text(encoding="utf-8")
+        self.assertIn('task: "#42"\n', text)
+        message = ma.validate_message(ma.parse_yaml(text))
+        self.assertEqual(message["body"].rstrip("\n"), body)
+        self.assertEqual(message["request-id"], "probe-1")
+        self.assertNotIn("file", message)
+
     def test_msg_write_not_ignored(self):
         (self.root / ".gitignore").write_text("", encoding="utf-8")
         code, _, err = self.run_cli("msg-write", "--from-harness", "claude", "--from-session", "s",

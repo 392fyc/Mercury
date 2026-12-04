@@ -3,7 +3,7 @@
 
 Implements the contract in packs/paseo/docs/mercury-dispatch.md, section "Lane addresses and messages"
 (Mercury Issue #833): one ignored address file per long-lived agent under `<main>/.mercury/agents/<lane>/`, and
-full messages under `<main>/.tmp/msg/` that a one-line flow-mapping pointer refers to. The tool reads and writes
+full messages under `<main>/.tmp/msg/` for native CLI file sends or legacy flow-mapping pointers. The tool reads and writes
 only the fixed YAML subset the guide shows. It can delete another agent's address only when seating a successor
 or pruning an eligible address whose agent is absent from two successful Paseo lists.
 Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule, conflict).
@@ -776,7 +776,7 @@ def cmd_msg_write(a):
     path = msg_dir(root) / f"{stamp}-{a.from_session}-{secrets.token_hex(4)}.yaml"
     require_ignored(root, path, "/.tmp/msg/")
     write_file(path, dump_message(m), exclusive=True)
-    print(dump_pointer(m, str(path)))
+    print(path if a.print_file else dump_pointer(m, str(path)))
 
 
 def cmd_msg_read(a):
@@ -883,6 +883,7 @@ def build_parser():
     s.add_argument("--type", required=True, choices=TYPES)
     s.add_argument("--task")
     s.add_argument("--request-id", help="send a version 2 request or reply with this stable ID; omit for version 1")
+    s.add_argument("--print-file", action="store_true", help="print the UTF-8 file path for paseo send --prompt-file")
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--body-file")
     g.add_argument("--body", choices=["-"], help="'-' reads the body from stdin")

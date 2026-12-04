@@ -14,8 +14,8 @@ Follow <installed .mercury/packs/paseo/docs/mercury-dispatch.md path> for the ad
 (<lane tool path>) for them. At start, check <absolute path to the lane directory> for your Paseo ID.
 For a new seat, prune stale entries and register your own <harness>-<session>.yaml with your actual harness,
 host session ID, host-reported model, Paseo agent ID and assigned roles. For an existing active seat with
-another session ID or an interrupted move, complete the guide's `move-session` procedure and announce
-the verified address. For a handoff, follow the guide and handoff skill to step down or take the seat.
+another session ID in the same harness or an interrupted move, complete the guide's `move-session` procedure
+and announce the verified address. A switch to another harness requires the guide's verified handoff flow.
 The user chooses the model. Once your seat has one verified address, use `set-model` if its recorded model differs from the host.
 Use that directory to look up peers and check their
 Paseo IDs before addressing them or counting their roles. Update only your own entry and remove it when permanently leaving the seat. Preserve it through temporary absence. On handoff, write `stepped-down: true` before sending the handover and keep your entry until takeover.
