@@ -782,7 +782,8 @@ def cmd_msg_write(a):
 def cmd_msg_read(a):
     root = main_root(a.root)
     me = resolve_session(a.harness, a.session)
-    ptr = validate_message(parse_yaml(a.pointer), pointer=True)
+    pointer = read_stdin() if a.pointer == "-" else a.pointer
+    ptr = validate_message(parse_yaml(pointer), pointer=True)
     if ptr["to"] != {"harness": a.harness, "session": me}:
         raise Refused("pointer is addressed to someone else; take no action and tell the user")
     folder = lane_dir(root, a.lane)
@@ -888,7 +889,7 @@ def build_parser():
     g.add_argument("--body-file")
     g.add_argument("--body", choices=["-"], help="'-' reads the body from stdin")
     s = add("msg-read", cmd_msg_read)
-    s.add_argument("--pointer", required=True)
+    s.add_argument("--pointer", required=True, help="the pointer, or - to read UTF-8 from standard input")
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
     s.add_argument("--check-paseo", action="store_true",
                    help="check sender in paseo ls; an unavailable sender requires a matching transport ID")

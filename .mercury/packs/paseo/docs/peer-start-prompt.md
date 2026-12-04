@@ -19,6 +19,7 @@ and announce the verified address. A switch to another harness requires the guid
 The user chooses the model. Once your seat has one verified address, use `set-model` if its recorded model differs from the host.
 Use that directory to look up peers and check their Paseo IDs before addressing them or counting their roles.
 Before sending, match the recipient's current Paseo provider to its registered harness using the guide.
+Use the guide's file pointer when a verified peer shares the authorized checkout and the queue cannot be verified.
 Use the guide's read-only follow-up while a peer is paused or its queue is held after Stop.
 Update only your own entry and remove it when permanently leaving the seat. Preserve it through temporary absence.
 On handoff, write `stepped-down: true` before sending the handover and keep your entry until takeover.

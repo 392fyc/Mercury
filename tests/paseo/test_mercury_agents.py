@@ -1025,6 +1025,20 @@ class MessageTests(Base):
         self.assertEqual(code, 3)
         self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
 
+    def test_stdin_pointer_preserves_payload_until_the_intended_session_reads_it(self):
+        body = 'line with "quotes # keep"\n# 中文末行'
+        pointer = self.write(body=body, request_id="pointer-1")
+        path = Path(ma.parse_yaml(pointer)["file"])
+        read = ("msg-read", "--pointer", "-", "--lane", "main", "--harness", "codex",
+                "--sender-paseo-agent", "pa-1")
+        code, out, _ = self.run_cli(*read, "--session", "someone-else", stdin=pointer)
+        self.assertEqual((code, out), (3, ""))
+        self.assertTrue(path.exists())
+        code, out, err = self.run_cli(*read, stdin=pointer)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.rstrip("\n"), body)
+        self.assertFalse(path.exists())
+
     def test_path_outside_msg_dir(self):
         pointer = self.write()
         real = Path(ma.parse_yaml(pointer)["file"])
