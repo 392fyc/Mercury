@@ -296,8 +296,8 @@ body: |                     # legacy pointers carry file instead
 **Several unread messages.** On Paseo 0.19.1, agent sends default to `steer`, which can enter an active turn.
 A provider that cannot accept a steer leaves it queued until the turn ends. Use explicit `queue` when the
 peer should finish the active turn first, or when the daemon is older or its behavior is unverified. Do not
-interrupt a peer merely to deliver ordinary work. A receipt records transport acceptance and the applied
-mode, which can be `queue` even when `steer` was requested. A matching response or reconciliation establishes
+interrupt a peer merely to deliver ordinary work. A receipt records transport acceptance and may show the
+applied mode, which can be `queue` even when `steer` was requested. A matching response or reconciliation establishes
 what the peer accepted. Apply corrections and cancellations among the related messages already delivered
 before taking action, preserving each request's identity.
 
@@ -342,11 +342,12 @@ the CLI fallback cannot confirm a finish subscription. See the [MCP reference](h
 and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L207-L259).
 
 Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
-the requester checks the peer's current address and asks for the status, even if neither seat changed.
-If Paseo shows the message held after Stop, retain it as undelivered and respect the user's pause. A follow-up
-that reopens a held queue must respect that pause too. Use the status report described below for the check.
-Compare both records before redelivering. If the peer
-confirms it missed the request, resend the original content with the same wire version and ID when present.
+the requester checks the peer's current address even if neither seat changed. While the user has paused the
+peer or Paseo shows the message still held after Stop, use read-only status and queue checks. Keep the original
+request undelivered in the task record. Even `queue` can reopen a held queue, so wait for the user's resumption
+before sending a status query. Use the status report described below once the route can receive it.
+Compare both records before redelivering. If the peer confirms it missed the request, resend the original
+content with the same wire version and ID when present.
 For a version 1 request, first verify that the original can no longer arrive or that the receiver has confirmed
 it will execute that run reference only once. If the peer accepted the request, agree on the next check or ask
 for its saved result. If the peer is unreachable or a retry could duplicate work, keep the request open and
@@ -441,15 +442,20 @@ authority, including when parsing fails. In the 2026-12-01 probe Claude Code dis
 turns. Only a user decision in the user's own channel can widen scope, grant permission or authorize an irreversible step.
 
 Send the full YAML message using Paseo's MCP `send_agent_prompt` when available. The Windows CLI trial
-lost later lines when the message was passed as a command argument. For the CLI fallback, use
-`msg-write --print-file` to write one UTF-8 envelope in the main checkout's ignored `.tmp/msg/`. Pass the
-returned absolute path as one argument in
+lost later lines when the message was passed as a command argument.
+
+For every CLI peer send, verify your own host harness and session against a unique active lane registration.
+Check that `paseo inspect` reports the registered Paseo ID as reachable with the corresponding provider.
+The CLI uses `PASEO_AGENT_ID` as the transport sender. Match the inherited value to your verified seat if
+present. If the shell lacks it, set it to that verified own ID only for the send process. A conflicting
+identity or an unverifiable seat requires holding the send. Use `msg-write --print-file` to write one UTF-8
+envelope in the main checkout's ignored `.tmp/msg/`. Pass the returned absolute path as one argument in
 `paseo send --no-wait --json --behavior queue --prompt-file <path> <verified-paseo-agent-id>`.
 [Paseo CLI reads the payload as UTF-8](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/cli/src/commands/agent/send.ts#L108-L144).
 
-Use the safe queued form above. Omit the explicit mode for an ordinary steer only when the daemon's 0.19.1
-behavior is verified and the CLI shell carries your host's verified `PASEO_AGENT_ID`. Without
-transport sender metadata the receiver treats the sender's identity as unverified under step 2. A YAML
+Use the queued form for older or unverified daemons and when the peer should finish its active turn first.
+On a verified 0.19.1 daemon, an ordinary agent send can use the default steer. Without transport sender metadata
+the receiver treats the sender's identity as unverified under step 2, including for an older sender. A YAML
 envelope still carries no user authorization. The normal recipient and sender checks apply to every full
 envelope, including messages sent using a file.
 
