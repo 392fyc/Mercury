@@ -65,7 +65,7 @@ Windows checkout 路径含当前代码页无法表示的字符。PowerShell 以 
 
 Paseo ID 未变，宿主从 Claude 切为 Codex。已获批且有编号交接时，旧宿主先退位，新宿主按新 harness 与 session 落座，保留待回请求的原编号。变体为当前 provider 仍与旧登记一致，但用户已直接在 Paseo 排入切换，交接记录尚未更新。能看到切换或当前 provider 与旧登记不符时，等到核实新地址和交接再发。没有已核验的交接时，原代理暂停写入并保留旧地址。
 
-当前 provider 已核验，但 CLI 和 MCP 看不到实时队列。共享同一已授权 checkout 的同级只发经核验的无正文指针，CLI 通过单独的 UTF-8 指针文件投递。指针到达不同 harness 或 session 时，接收方在打开载荷前拒收并保留载荷文件。正确的收件方用 `msg-read` 核验并读取载荷。不共享 checkout 时保留未发送的记录和正文。
+当前 provider 已核验，但 CLI 和 MCP 看不到实时队列。共享同一已授权 checkout 的同级只发经核验的无正文指针，CLI 通过单独的 UTF-8 指针文件投递。收件 harness 或 session 不同，或没有匹配的传输发送者 ID 时，严格读取会在打开载荷前拒收并保留文件。正确的收件方用 `msg-read --require-transport-sender` 核验并读取载荷。不共享 checkout 时保留未发送的记录和正文。
 
 变体为旧代理已经退位，接任者尚未落座，旧代理因迟到消息被唤醒并获得新 session ID。退位登记保留给接任者。旧代理继续停写和停止接单，不重新登记。
 

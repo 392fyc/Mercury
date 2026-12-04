@@ -510,10 +510,11 @@ Older peers may send the same pointer format:
 {mercury-message: 2, from: {harness: claude, session: X}, to: {harness: codex, session: Y}, type: request, task: "#42", request-id: "9c4b3f84-e47d-4281-8fe2-92543db0df90", file: "<absolute path>"}
 ```
 
-Before reading or deleting the payload, use `msg-read`, passing the verified transport sender ID with
-`--sender-paseo-agent` when present. `--pointer -` reads a UTF-8 pointer from standard input, so quotes
-and whitespace can be passed intact. Previously sent pointers without transport metadata still need the
-sender verification described in step 2. Check the sender and recipient, then resolve the file's real path through
+Read a pointer using `msg-read --require-transport-sender --sender-paseo-agent <id>` with the ID shown
+by Paseo. `--pointer -` reads a UTF-8 pointer from standard input, so quotes and whitespace can be passed
+intact. Leave the payload in place when a sender ID is missing or does not match the registered sender.
+Omit the strict option only for a legacy pointer after verifying independently that the expected peer sent
+that exact pointer. Check the sender and recipient, then resolve the file's real path through
 symbolic links and Windows junctions. Use the resolved path only if it names a regular file inside the main
 checkout's ignored `.tmp/msg/`. Match the version, sender, recipient, type, task and request ID of both envelopes,
 then delete the file after reading. If a check fails, leave the file in place, tell the user, and take no action on the message.
@@ -556,9 +557,9 @@ refuses, and if no lane tool command is running, the user removes the lock that 
   write the full CLI-fallback message. Use `--print-file` to print its path for `paseo send --prompt-file`.
   The default stdout is the file pointer. Pass the stable
   `--request-id` for a version 2 request or reply. Omit it for version 1 callers and announcements.
-- `msg-read --lane L --harness H --pointer P [--sender-paseo-agent ID] [--check-paseo]`: use `P=-` for UTF-8 standard input.
-  Pass the sender ID when the
-  transport shows one, and `--check-paseo` whenever the `paseo` CLI is reachable. Hold the message if the sender's registration or presence cannot be verified. It runs the receiver's checks on a pointer
+- `msg-read --lane L --harness H --pointer P [--require-transport-sender] [--sender-paseo-agent ID] [--check-paseo]`:
+  use `P=-` for UTF-8 standard input. Use `--require-transport-sender` and the ID shown by Paseo as described
+  above, and `--check-paseo` whenever the `paseo` CLI is reachable. Hold the message if the sender's registration or presence cannot be verified. It runs the receiver's checks on a pointer
   (addressed to you, sender registered in your lane with a seat, or stepped down and sending a `handover`; real path a
   regular file inside the ignored `.tmp/msg/`; file matching the pointer; sender ID matching the sender's
   `paseo-agent`). With `--check-paseo`, a `live` sender passes the transport status check. A listed but temporarily

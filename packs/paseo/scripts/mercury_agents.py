@@ -803,6 +803,8 @@ def cmd_msg_read(a):
         transport_verified = a.sender_paseo_agent is not None and a.sender_paseo_agent == sd["paseo-agent"]
         if a.sender_paseo_agent is not None and not transport_verified:
             raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
+        if a.require_transport_sender and not transport_verified:
+            raise Refused("the pointer has no verified transport sender ID; leaving the payload in place")
         if a.check_paseo:
             if statuses is None:
                 raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
@@ -891,6 +893,8 @@ def build_parser():
     s = add("msg-read", cmd_msg_read)
     s.add_argument("--pointer", required=True, help="the pointer, or - to read UTF-8 from standard input")
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
+    s.add_argument("--require-transport-sender", action="store_true",
+                   help="leave the payload in place unless the transport sender ID is verified")
     s.add_argument("--check-paseo", action="store_true",
                    help="check sender in paseo ls; an unavailable sender requires a matching transport ID")
     s.add_argument("--raw", action="store_true")
