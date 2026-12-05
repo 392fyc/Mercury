@@ -261,9 +261,18 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    sends until the user resumes it. This applies to every new message, including pointers and follow-up prompted by
    a notice, deadline, or handoff. Even a new `queue` message can reopen a held queue.
    Keep the original request ID and the known delivery state. Mark a message undelivered when it is confirmed
-   to be held. Subject to those holds and step 2, send to listed `running`, `idle`, and `closed` peers.
-   In [Paseo 0.19.1](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L36-L52), a prompt
-   can resume an unarchived `closed` agent's stored session. The default list excludes archived agents.
+   to be held. Subject to those holds and step 2, send to listed `running` or `idle` peers. An unarchived
+   `closed` peer can resume its stored session on a prompt, but a Stop hold can survive runtime collection.
+   Before sending to `closed`, require a current queue result for the same verified peer that explicitly
+   says `held: false`. An authorized [Paseo SDK queue read](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/client/src/index.ts#L1198-L1202)
+   is one such source. Use it only through an already authorized connection to that peer's host. The
+   absence of a pause notice or an `idle` result from a separate status source cannot supply that evidence.
+   When the queue state is held or unverified, keep the message and request ID pending. Recheck at the
+   recorded follow-up or proceed after the user explicitly authorizes resuming that peer. The default
+   Paseo list excludes archived agents.
+   See the [Paseo runtime lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L36-L52),
+   [collector wiring](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/server/src/server/bootstrap.ts#L1640-L1646),
+   and [pending-work predicate](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/server/src/server/agent/agent-messages/delivery.ts#L1501-L1504).
    For `initializing` or `error`, retain the send and its original request ID. Recheck at the recorded
    follow-up and resume delivery only after verifying the route is available. Queue admission throughout
    provider initialization and recovery by prompting an errored provider are unverified on this host.
@@ -570,7 +579,7 @@ refuses, and if no lane tool command is running, the user removes the lock that 
   require a readable list to show that ID as `running` or `idle`; when the
   list cannot be read they write the file and say the ID was not checked.
 - `list --lane L [--check-paseo] [--json]`: show the lane's files and any format errors. `--check-paseo` marks each
-  file `live` (running or idle), `resumable` (closed), `unavailable` (error or initializing),
+  file `live` (running or idle), `resumable` (closed, queue check required before sending), `unavailable` (error or initializing),
   `stale` (absent), `unknown` (unverified) or `ambiguous` (competing registrations for the same Paseo ID)
   from `paseo ls --global --background --json`. Apply step 3 before sending. When the `paseo` CLI is not on
   `PATH`, set `MERCURY_PASEO_LS` to that command as a JSON list whose first item is the CLI's full path.
