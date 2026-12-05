@@ -417,7 +417,8 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
 - **Which repository.** The scripts act on the Git work tree that holds them (`git -C <script dir> rev-parse
   --show-toplevel`), never on the caller's current directory. For authorized Git writes in another repository, start
   a session in the target project's task worktree and use its controlled entry. A project's authorized `linked_repos`
-  Rules may name an equivalent entry. If the entry is missing or denied, preserve the staged changes and report the blocker.
+  Rules may name an equivalent entry. Its workflow must keep protected branches, explicit file staging, and
+  independent review before push. If no usable entry meets those checks, preserve the staged changes and report the blocker.
 - **Main checkout.** `fast-forward` (Issue #741) brings the checkout that holds the script up to
   `origin/<integration branch>`, for a main checkout that people read (an Obsidian vault, for example) while agents
   work in task worktrees. It acts only in a main checkout (not a linked worktree) on the integration branch and only by

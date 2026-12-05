@@ -262,8 +262,9 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    sends until the user resumes it. This applies to every new message, including pointers and follow-up prompted by
    a notice, deadline, or handoff. Even a new `queue` message can reopen a held queue.
    Keep the original request ID and the known delivery state. Mark a message undelivered when it is confirmed
-   to be held. Subject to those holds and step 2, send to listed `running`, `idle`, or `closed` peers
-   without requiring a queue read. A prompt can resume an unarchived `closed` peer's stored session.
+   to be held. Check the queue view first when it is available. If the view is unavailable, use the
+   other hold evidence above. After step 2, send to listed `running`, `idle`, or `closed` peers only when
+   there is no known hold. A prompt can resume an unarchived `closed` peer's stored session.
    With no visible or reported hold, a new message can also reopen a queue after an unreported Stop.
    This can happen while the peer is live or after idle collection. To keep a peer stopped, tell the lane
    so its peers can record the pause and hold sends until the user resumes it.

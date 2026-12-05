@@ -43,8 +43,10 @@ Changing directories leaves those restrictions in force. For an authorized
 write, start the session in the target repository's task worktree (for example
 with Paseo) and use the target's controlled Git entry. A linked repository's
 `Rules` under `linked_repos` can name an authorized project-specific entry.
-User and administrator command rules also apply to the new session. If the
-entry is missing or denied, preserve the staged changes and report the blocker.
+Keep protected branches, explicit file staging, and pre-push independent
+review in the target entry and its workflow. User and administrator command
+rules also apply to the new session. If the entry is missing, denied, or cannot
+meet those checks, preserve the staged changes and report the blocker.
 Identify the rule layer if the denial provides enough evidence. With
 authorization, the target can install the `git-safe` pack from a released Mercury
 version. See `packs/README.md`, “The git-safe pack”, for setup.
