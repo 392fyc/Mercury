@@ -154,8 +154,8 @@ class AddressTests(Base):
             "running": ([{"id": "running", "status": "running"}], "live"),
             "idle": ([{"id": "idle", "shortId": "i", "status": "idle"}], "live"),
             "gone": ([], "stale"),
-            "closed": ([{"id": "closed", "status": "closed"}], "unavailable"),
-            "error": ([{"id": "error", "status": "error"}], "unavailable"),
+            "closed": ([{"id": "closed", "status": "closed"}], "resumable"),
+            "error": ([{"id": "error", "status": "error"}], "retryable"),
             "starting": ([{"id": "starting", "status": "initializing"}], "unavailable"),
             "future": ([{"id": "future", "status": "future-state"}], "unknown"),
             "no-status": ([{"id": "no-status"}], "unknown"),
@@ -249,7 +249,7 @@ class MoveSessionTests(Base):
         self.set_paseo_rows([{"id": "pa-1", "status": "closed"}])
         code, _, err = self.move()
         self.assertEqual(code, 3)
-        self.assertIn("unavailable", err)
+        self.assertIn("resumable", err)
         self.assertEqual(self.old.read_bytes(), self.original)
         self.assertFalse(self.new.exists())
 
@@ -521,7 +521,9 @@ class ArgusTests(Base):
         self.assertEqual(path.read_bytes(), original)
         cases = [
             ([], "stale"),
-            *[([{"id": "pa-snd", "status": status}], "unavailable") for status in ("closed", "error", "initializing")],
+            ([{"id": "pa-snd", "status": "closed"}], "resumable"),
+            ([{"id": "pa-snd", "status": "error"}], "retryable"),
+            ([{"id": "pa-snd", "status": "initializing"}], "unavailable"),
             ([{"id": "pa-snd", "status": "future-state"}], "unknown"),
             ([{"id": "pa-snd"}], "unknown"),
             ([{"id": "pa-snd", "status": "idle"}, {"id": "pa-snd", "status": "closed"}], "unknown"),
@@ -567,7 +569,7 @@ class ArgusTests(Base):
         self.assertIn("kept codex-old.yaml: stepped down", out)
         self.assertIn("kept codex-tracked.yaml", out)
 
-        # The same unmodified file becomes routable again when its agent resumes.
+        # Resuming changes the reported availability on the same unmodified file.
         self.set_paseo_rows([{"id": "pa-closed", "status": "idle"}])
         code, out, err = self.run_cli("list", "--lane", "main", "--check-paseo", "--json")
         self.assertEqual(code, 0, err)
@@ -827,14 +829,14 @@ class MessageTests(Base):
     def read(self, pointer, *extra):
         return self.run_cli("msg-read", "--pointer", pointer, "--lane", "main", "--harness", "codex", *extra)
 
-    def test_verified_transport_can_read_from_a_temporarily_unavailable_sender(self):
-        for status in ("closed", "error", "initializing"):
+    def test_verified_transport_can_read_from_a_listed_non_live_sender(self):
+        for status, availability in (("closed", "resumable"), ("error", "retryable"), ("initializing", "unavailable")):
             with self.subTest(status=status):
                 pointer = self.write(body="already delivered")
                 path = Path(ma.parse_yaml(pointer)["file"])
                 original = path.read_bytes()
                 self.set_paseo_rows([{"id": "pa-1", "status": status}])
-                for proof, reason in (([], "unavailable"), (["--sender-paseo-agent", "other"], "does not match")):
+                for proof, reason in (([], availability), (["--sender-paseo-agent", "other"], "does not match")):
                     code, _, err = self.read(pointer, "--check-paseo", *proof)
                     self.assertEqual(code, 3)
                     self.assertIn(reason, err)

@@ -192,7 +192,7 @@ while the `paseo-agent` stays the same,
 first verify your previous entry exists without `stepped-down: true` and the previous session no longer serves the seat.
 Save the verified active entry and intended new session ID in your private project records. Use
 `move-session --lane L --harness H --from-session OLD --session NEW --paseo-agent ID`. This checks that
-the same Paseo ID is reachable before changing either registration. An unavailable route leaves the old entry
+the same Paseo ID is listed as `running` or `idle` before changing either registration. A failed check leaves the old entry
 intact. If retiring the old file fails, the tool tries to withdraw the target it just created. On interruption, check the saved intent, host identity and current lane and handoff records for a later
 transfer or conflicting registration before retrying. If both entries exist, repeat the move to reconcile the
 matching pair under the lane lock before changing the model or stepping down. Until reconciled, duplicate
@@ -250,21 +250,29 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    When the transport shows a sender ID (for example, `source-agent-id`), require it to match the sender's
    `paseo-agent` entry and tell the user without acting on a mismatch. Without a transport sender ID, the
    address-file match leaves the sender's identity unverified and the authorization rule below still applies.
-3. An agent removes its own file when permanently leaving its seat. For routing, check its full Paseo ID with
-   `paseo ls --global --background --json`. A listed `running` or `idle` status establishes reachability.
-   It gives no evidence that a queue held after Stop has reopened. If the recipient is paused, the queue
+3. An agent removes its own file when permanently leaving its seat. After the identity and provider check in
+   step 2, use `paseo ls --global --background --json` as the status source for routing. The status returned
+   alongside provider details in an inspect or MCP status call can differ from the list. A listing alone
+   gives no evidence that a queue held after Stop has reopened. If the recipient is paused, the queue
    is known to be held after Stop, or resumption after a reported Stop is unverified, use only read-only
    checks until the user resumes the recipient. If the recipient must remain asleep, hold all sends until
    the user resumes it. This applies to every new message, including pointers and follow-up prompted by
    a notice, deadline, or handoff. Even a new `queue` message can reopen a held queue.
    Keep the original request ID and the known delivery state. Mark a message undelivered when it is confirmed
-   to be held. A listed `initializing`, `error` or `closed` agent is temporarily unavailable. Hold delivery to it
-   and retain its file. A message already delivered can still be read when the transport authenticates
-   its sender against a unique registration and the ID is still listed in a known state. Keep replies pending until
-   the return route is reachable. User pauses, cancellations and steps requiring new authority still apply.
-   A future status or an unreadable list leaves the route unverified. In [Paseo 0.19.1](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L29-L59)
-   a stored agent can appear `closed` and later serve the same session. The list excludes archived agents by
-   default. Only an ID missing from two successful lists, including the recheck under the lane lock, qualifies
+   to be held. Subject to those holds and step 2, send to listed `running`, `idle`, and `closed` peers.
+   In [Paseo 0.19.1](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L36-L52), a prompt
+   can resume an unarchived `closed` agent's stored session. The default list excludes archived agents.
+   For `initializing`, hold the send and recheck at the recorded follow-up. Queue admission throughout
+   provider initialization is unverified. For `error`, make at most one ordinary send attempt when the
+   previous delivery state permits it. [Paseo attempts to load and start the recipient](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/server/src/server/agent/agent-prompt.ts#L518-L568),
+   and a provider failure can still prevent dispatch. If the send fails, hold the message with its original
+   request ID and report the blockage. Wait for a read-only check to show recovery before attempting another
+   send. Reconcile a queued or uncertain delivery before any retry.
+   A message already delivered can still be read when the transport authenticates its sender against a
+   unique registration and the ID is still listed in a known state. Keep replies pending while the return
+   route is held. User pauses, cancellations and steps requiring new authority still apply.
+   A future status or an unreadable list leaves the route unverified. Only an ID missing from two successful
+   lists, including the recheck under the lane lock, qualifies
    for automatic cleanup by `prune`. Stepped-down, invalid and tracked files stay in place.
    A route losing availability never transfers tasks, roles or pull requests. Continue independent work; retain
    unsent work and follow up on outstanding requests at their recorded deadline. Respect any user pause.
@@ -561,11 +569,14 @@ refuses, and if no lane tool command is running, the user removes the lock that 
   require a readable list to show that ID as `running` or `idle`; when the
   list cannot be read they write the file and say the ID was not checked.
 - `list --lane L [--check-paseo] [--json]`: show the lane's files and any format errors. `--check-paseo` marks each
-  file `live` (reachable), `unavailable` (temporarily unavailable), `stale` (absent), `unknown` (unverified) or `ambiguous` (competing registrations for the same Paseo ID) from `paseo ls --global --background --json`; when the `paseo` CLI is not on
+  file `live` (running or idle), `resumable` (closed), `retryable` (error), `unavailable` (initializing),
+  `stale` (absent), `unknown` (unverified) or `ambiguous` (competing registrations for the same Paseo ID)
+  from `paseo ls --global --background --json`. Apply step 3 before sending. When the `paseo` CLI is not on
   `PATH`, set `MERCURY_PASEO_LS` to that command as a JSON list whose first item is the CLI's full path.
 - `set-model --lane L --harness H --model M`: record the model the host reports in your own verified, unique registration after any move is complete.
 - `move-session --from-session OLD --session NEW --paseo-agent ID` takes the lane and harness, verifies the original
-  active entry and reachable Paseo ID, and carries the registration to the new host session under the lane lock.
+  active entry and checks that its Paseo ID is `running` or `idle`, then carries the registration to the new
+  host session under the lane lock.
 - `step-down`, `seat --predecessor <harness>-<session>` and `remove`: the handoff steps in item 3 and permanent departure.
   An agent already seated in the lane can take over too: `seat` keeps its file and start date and adds the
   predecessor's roles to its own (or uses `--roles`).
@@ -578,8 +589,9 @@ refuses, and if no lane tool command is running, the user removes the lock that 
   above, and `--check-paseo` whenever the `paseo` CLI is reachable. Hold the message if the sender's registration or presence cannot be verified. It runs the receiver's checks on a pointer
   (addressed to you, sender registered in your lane with a seat, or stepped down and sending a `handover`; real path a
   regular file inside the ignored `.tmp/msg/`; file matching the pointer; sender ID matching the sender's
-  `paseo-agent`). With `--check-paseo`, a `live` sender passes the transport status check. A listed but temporarily
-  unavailable sender needs a matching transport sender ID. A missing ID in the Paseo list, an unreadable list,
+  `paseo-agent`). With `--check-paseo`, a `live` sender passes the transport status check.
+  A `resumable`, `retryable` or `unavailable` sender needs a matching transport sender ID.
+  A missing ID in the Paseo list, an unreadable list,
   an unknown status or conflicting registrations leaves the pointer pending. On success the command prints the body and
   deletes the file. A failed check, or a body that could not be written out, leaves the file in place.
 - `msg-check F`: check a full message's format (`-` reads standard input). Standard input and message files are

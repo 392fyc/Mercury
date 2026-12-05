@@ -415,9 +415,9 @@ Git writes through it. These are the same scripts Mercury uses; Mercury's `scrip
 only forward to `packs/git-safe/scripts/` (Issue #723).
 
 - **Which repository.** The scripts act on the Git work tree that holds them (`git -C <script dir> rev-parse
-  --show-toplevel`), never on the caller's current directory. An agent working from another checkout calls the copy
-  inside the target project's task worktree and acts on that worktree. This is what lets a session whose own project
-  denies raw `git push` (for example Mercury's `.claude/settings.json`) still deliver a branch in a downstream project.
+  --show-toplevel`), never on the caller's current directory. For authorized Git writes in another repository, start
+  a session in the target project's task worktree and use its controlled entry. A project's authorized `linked_repos`
+  Rules may name an equivalent entry. If none is available, preserve the staged changes and report the blocker.
 - **Main checkout.** `fast-forward` (Issue #741) brings the checkout that holds the script up to
   `origin/<integration branch>`, for a main checkout that people read (an Obsidian vault, for example) while agents
   work in task worktrees. It acts only in a main checkout (not a linked worktree) on the integration branch and only by
