@@ -36,13 +36,19 @@ pointer within the authorized checkout. Before using either a pointer payload or
 confirm that the task's allowed readers cover the existing filesystem access to the message directory.
 A full envelope on a switchable route requires permission for its contents to reach another possible
 harness. Hold a restricted body in existing authorized storage if the shared directory may expose it.
-A receiver may read an already delivered message from a temporarily unavailable
-sender when the transport identifies its unique registration. A temporarily unavailable agent keeps its
-seat and PR ownership. The dispatch guide defines when an absent address can be pruned and how the owner rejoins.
+For routing, use the Paseo list after the identity and provider check. A prompt can resume an unarchived
+`closed` peer's stored session. On 2026-12-05 the user chose to allow ordinary sends to `running`,
+`idle`, and `closed` peers subject to known holds. An unreported Stop may be reopened by a new
+message. A pause or Stop reported in the lane or visible in the queue holds delivery until the user
+resumes the peer. Hold sends to `initializing` or `error` and recheck at the recorded follow-up.
+The provider-switch and handoff checks apply to every send. A receiver may read an already delivered
+message from a listed non-live sender when the transport identifies its unique registration.
+An unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can
+be pruned and how the owner rejoins.
 Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a lane removes the lane's stale files first. The paseo pack's lane tool (`mercury_agents.py`, #833) writes and checks the address files and the CLI message files. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` requires the ID to be missing from both successful Paseo lists and keeps stepped-down, invalid and Git-tracked files for the user.
 Short-lived workers deliver only in their final replies to their creators.
 
-If a peer in its active seat receives a new session ID in the same harness and its Paseo ID is reachable,
+If a peer in its active seat receives a new session ID in the same harness and its Paseo ID is listed as `running` or `idle`,
 it moves its registration under the lane lock and announces the new address. A stepped-down entry remains for
 the successor. A provider switch to another harness requires a user-authorized handoff, even when Paseo
 retains the same ID. Peers hold the route until they verify the new address and reconcile pending work.
