@@ -454,9 +454,7 @@ def paseo_availability(statuses, pid):
         return "live"
     if status == "closed":
         return "resumable"
-    if status == "error":
-        return "retryable"
-    if status == "initializing":
+    if status in ("error", "initializing"):
         return "unavailable"
     return "unknown"
 
@@ -813,7 +811,7 @@ def cmd_msg_read(a):
             if statuses is None:
                 raise Refused("could not read the Paseo agent list; leaving the file in place, ask the user")
             availability = paseo_availability(statuses, sd["paseo-agent"])
-            listed_inactive = availability in ("resumable", "retryable", "unavailable")
+            listed_inactive = availability in ("resumable", "unavailable")
             if availability != "live" and not (listed_inactive and transport_verified):
                 raise Refused(f"the sender's paseo-agent is {availability}; leaving the file in place, tell the user")
         base = os.path.normcase(os.path.realpath(msg_dir(root)))

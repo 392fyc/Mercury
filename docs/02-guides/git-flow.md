@@ -43,9 +43,11 @@ Changing directories leaves those restrictions in force. For an authorized
 write, start the session in the target repository's task worktree (for example
 with Paseo) and use the target's controlled Git entry. A linked repository's
 `Rules` under `linked_repos` can name an authorized project-specific entry.
-If no controlled entry is available, preserve the staged changes and report the
-blocker. With authorization, set up the [git-safe pack](../../packs/README.md#the-git-safe-pack)
-in the target using a released Mercury version.
+User and administrator command rules also apply to the new session. If the
+entry is missing or denied, preserve the staged changes and report the blocker.
+Identify the rule layer if the denial provides enough evidence. With
+authorization, the target can install the `git-safe` pack from a released Mercury
+version. See `packs/README.md`, “The git-safe pack”, for setup.
 See the [Codex command rules](https://learn.chatgpt.com/docs/agent-configuration/rules#create-a-rules-file).
 
 ## Workflow

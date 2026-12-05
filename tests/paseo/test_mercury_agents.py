@@ -155,7 +155,7 @@ class AddressTests(Base):
             "idle": ([{"id": "idle", "shortId": "i", "status": "idle"}], "live"),
             "gone": ([], "stale"),
             "closed": ([{"id": "closed", "status": "closed"}], "resumable"),
-            "error": ([{"id": "error", "status": "error"}], "retryable"),
+            "error": ([{"id": "error", "status": "error"}], "unavailable"),
             "starting": ([{"id": "starting", "status": "initializing"}], "unavailable"),
             "future": ([{"id": "future", "status": "future-state"}], "unknown"),
             "no-status": ([{"id": "no-status"}], "unknown"),
@@ -522,7 +522,7 @@ class ArgusTests(Base):
         cases = [
             ([], "stale"),
             ([{"id": "pa-snd", "status": "closed"}], "resumable"),
-            ([{"id": "pa-snd", "status": "error"}], "retryable"),
+            ([{"id": "pa-snd", "status": "error"}], "unavailable"),
             ([{"id": "pa-snd", "status": "initializing"}], "unavailable"),
             ([{"id": "pa-snd", "status": "future-state"}], "unknown"),
             ([{"id": "pa-snd"}], "unknown"),
@@ -830,7 +830,8 @@ class MessageTests(Base):
         return self.run_cli("msg-read", "--pointer", pointer, "--lane", "main", "--harness", "codex", *extra)
 
     def test_verified_transport_can_read_from_a_listed_non_live_sender(self):
-        for status, availability in (("closed", "resumable"), ("error", "retryable"), ("initializing", "unavailable")):
+        cases = {"closed": "resumable", "error": "unavailable", "initializing": "unavailable"}
+        for status, availability in cases.items():
             with self.subTest(status=status):
                 pointer = self.write(body="already delivered")
                 path = Path(ma.parse_yaml(pointer)["file"])

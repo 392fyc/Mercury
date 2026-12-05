@@ -37,9 +37,9 @@ confirm that the task's allowed readers cover the existing filesystem access to 
 A full envelope on a switchable route requires permission for its contents to reach another possible
 harness. Hold a restricted body in existing authorized storage if the shared directory may expose it.
 For routing, use the Paseo list after the identity and provider check. A listed, unarchived `closed` agent can
-resume when prompted. Hold delivery while the peer is `initializing` and recheck at the recorded follow-up.
-For `error`, make one ordinary attempt when the delivery record permits it and hold after a failure.
-The pause, Stop and provider-switch checks apply to every send. A receiver may read an already delivered
+resume when prompted. Hold delivery while the peer is `initializing` or in `error` and recheck at the
+recorded follow-up. The pause, Stop and provider-switch checks apply to every send. The status listing
+alone cannot confirm that a held queue has reopened. A receiver may read an already delivered
 message from a listed non-live sender when the transport identifies its unique registration.
 An unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can
 be pruned and how the owner rejoins.
