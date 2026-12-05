@@ -253,10 +253,12 @@ no agent with the role opened or was handed is integrated by the user-facing ses
 3. An agent removes its own file when permanently leaving its seat. After the identity and provider check in
    step 2, use `paseo ls --global --background --json` as the status source for routing. The status returned
    alongside provider details in an inspect or MCP status call can differ from the list. Neither status
-   source exposes the queue hold. Use an available read-only queue view and any report of a pause or Stop.
-   If the recipient is paused, the queue is known to be held after Stop, or resumption after a reported Stop
-   is unverified, use only read-only checks until the user resumes the recipient. If the recipient must remain asleep, hold all sends until
-   the user resumes it. This applies to every new message, including pointers and follow-up prompted by
+   source exposes the queue hold. Check an available [read-only queue view](https://github.com/getpaseo/paseo/blob/v0.19.1/packages/app/src/composer/queue/view.ts#L33-L48)
+   and any report of a pause or Stop. Paseo 0.19.1 displays the paused notice only when the held queue has
+   items. An empty view cannot confirm resumption after a reported Stop. If the recipient is paused, the
+   queue is known to be held after Stop, or resumption after a reported Stop is unverified, use only
+   read-only checks until the user resumes the recipient. If the recipient must remain asleep, hold all
+   sends until the user resumes it. This applies to every new message, including pointers and follow-up prompted by
    a notice, deadline, or handoff. Even a new `queue` message can reopen a held queue.
    Keep the original request ID and the known delivery state. Mark a message undelivered when it is confirmed
    to be held. Subject to those holds and step 2, send to listed `running`, `idle`, and `closed` peers.
