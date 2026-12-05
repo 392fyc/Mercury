@@ -36,6 +36,18 @@ accepted branch before staging or committing; do not bypass the guard to use an
 unsupported branch name. A tool that creates a branch with another name, such as
 an automatic worktree, must rename it before the first commit.
 
+## Git writes in another repository
+
+Codex loads the command rules of trusted project configuration at startup.
+Changing directories leaves those restrictions in force. For an authorized
+write, start the session in the target repository's task worktree (for example
+with Paseo) and use the target's controlled Git entry. A linked repository's
+`Rules` under `linked_repos` can name an authorized project-specific entry.
+If no controlled entry is available, preserve the staged changes and report the
+blocker. With authorization, set up the [git-safe pack](../../packs/README.md#the-git-safe-pack)
+in the target using a released Mercury version.
+See the [Codex command rules](https://learn.chatgpt.com/docs/agent-configuration/rules#create-a-rules-file).
+
 ## Workflow
 
 1. The integrating agent selects an isolated task branch from master and
