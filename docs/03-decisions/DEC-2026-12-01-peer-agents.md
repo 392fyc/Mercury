@@ -36,12 +36,12 @@ pointer within the authorized checkout. Before using either a pointer payload or
 confirm that the task's allowed readers cover the existing filesystem access to the message directory.
 A full envelope on a switchable route requires permission for its contents to reach another possible
 harness. Hold a restricted body in existing authorized storage if the shared directory may expose it.
-For routing, use the Paseo list after the identity and provider check. An unarchived `closed` peer can
-resume when prompted. Confirm `held: false` through a current authorized read-only queue result for
-that peer before sending to `closed`. A mismatched status from another source gives no queue evidence.
-Keep a held or unverified send pending unless the user explicitly authorizes resuming the peer.
-Hold sends to `initializing` or `error` and recheck at the recorded follow-up. The pause, Stop and
-provider-switch checks apply to every send. A receiver may read an already delivered
+For routing, use the Paseo list after the identity and provider check. A prompt can resume an unarchived
+`closed` peer's stored session. On 2026-12-05 the user chose to allow ordinary sends to `running`,
+`idle`, and `closed` peers subject to known holds. An unreported Stop may be reopened by a new
+message. A pause or Stop reported in the lane or visible in the queue holds delivery until the user
+resumes the peer. Hold sends to `initializing` or `error` and recheck at the recorded follow-up.
+The provider-switch and handoff checks apply to every send. A receiver may read an already delivered
 message from a listed non-live sender when the transport identifies its unique registration.
 An unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can
 be pruned and how the owner rejoins.
