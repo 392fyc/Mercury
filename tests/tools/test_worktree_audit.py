@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -34,11 +35,13 @@ class AuditRules(unittest.TestCase):
             return audit.classify(ROOT, row, pulls, release, default, "main", None, NOW)[0]
 
         self.assertEqual(result(), "retire")
+        self.assertEqual(result(release=None), "retire-candidate")
+        self.assertEqual(result(row={**entry, "branch": "master"}), "exclude")
         for variant in (
-                {"pulls": None}, {"pulls": ()}, {"release": None}, {"default": None},
+                {"pulls": None}, {"pulls": ()}, {"default": None},
                 {"pulls": ({**pr, "base": "other"},)}, {"pulls": ({**pr, "same_repo": False},)},
                 {"pulls": (pr, {**pr, "number": 8, "state": "open"})},
-                {"row": {**entry, "head": NEW}}, {"row": {**entry, "branch": "master"}},
+                {"row": {**entry, "head": NEW}},
                 {"row": {**entry, "blocked": "worktree still in use"}},
         ):
             with self.subTest(variant=variant):
@@ -82,7 +85,9 @@ class AuditRules(unittest.TestCase):
 
             with patch.object(audit, "worktrees", return_value=trees), patch.object(audit, "git", git_fixture):
                 items = audit.inventory(root, False)["entries"]
-            detached, named = items[:2]
+            excluded, detached, named = items[:3]
+            self.assertEqual(excluded["class"], "exclude")
+            self.assertEqual(excluded["path"], str(root))
             self.assertEqual(detached["class"], "keep")
             self.assertIn("detached with uncommitted changes", detached["flags"])
             for entry in (detached, named):
@@ -109,7 +114,9 @@ class AuditRules(unittest.TestCase):
                 {"schema_version": 1, "issue": ISSUE, "worktrees": ["../external"]}))
             rows, owners = audit.temp_inventory(root, "test/project", audit.retained_names(["tool-cache"]))
             items = {Path(row["path"]).name: row for row in rows}
-            self.assertEqual(set(items), {"old", "task", "bad"})
+            self.assertEqual(set(items), {"old", "task", "bad", "msg", "tool-cache"})
+            self.assertEqual(items["msg"]["class"], "exclude")
+            self.assertEqual(items["tool-cache"]["class"], "exclude")
             self.assertEqual(items["old"]["class"], "confirm")
             self.assertEqual(items["bad"]["class"], "keep")
             self.assertEqual(items["task"]["pr"], {"number": 37, "state": "unknown"})
@@ -128,6 +135,9 @@ class AuditRules(unittest.TestCase):
         with patch.object(prs, "api", return_value=[[merged], [opened]]):
             self.assertEqual([pr["state"] for pr in prs.branch("feature/x")], ["merged", "open"])
         with patch.object(prs, "api", return_value=[[merged], {"partial": True}]):
+            self.assertIsNone(prs.branch("feature/x"))
+        foreign_base = {**base, "repo": {"full_name": "test/other"}}
+        with patch.object(prs, "api", return_value=[[{**merged, "base": foreign_base}]]):
             self.assertIsNone(prs.branch("feature/x"))
         with patch.object(prs, "api", side_effect=audit.Unavailable("timed out")):
             self.assertIsNone(prs.branch("feature/x"))
@@ -154,7 +164,7 @@ class NativeRetirement(unittest.TestCase):
 
             git("init", "-b", "main")
             git("remote", "add", "origin", "https://github.com/test/project.git")
-            (project / ".gitignore").write_text("/.worktrees/\n")
+            (project / ".gitignore").write_text("/.worktrees/\n/.private-result/\n")
             git("add", ".gitignore")
             git("commit", "-m", "base")
             tree = project / ".worktrees" / "checkout"
@@ -184,20 +194,42 @@ class NativeRetirement(unittest.TestCase):
                 "raise SystemExit(ns['main']())\n", encoding="utf-8",
             )
 
-            def retire():
+            def retire(path, caller=project):
                 return subprocess.run(
                     [PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
-                     "feature/topic", tip, "7", "-WorktreePath", str(tree)], cwd=project,
+                     "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller,
                     text=True, capture_output=True, encoding="utf-8", timeout=60,
                 )
 
+            def expect_refusal(path, reason, caller=project):
+                result = retire(path, caller)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(reason, result.stdout + result.stderr)
+                self.assertTrue(tree.is_dir())
+                self.assertEqual(git("rev-parse", "feature/topic"), tip)
+
+            git("worktree", "lock", str(tree))
+            expect_refusal(tree, "locked or prunable")
+            git("worktree", "unlock", str(tree))
+            expect_refusal(tree.parent / "different", "path differs")
+            expect_refusal(tree, "Leave the released worktree", caller=tree)
+
             staged_proof = tree / "draft.md"
             staged_proof.write_text("still working\n")
-            denied = retire()
-            self.assertNotEqual(denied.returncode, 0, denied.stdout + denied.stderr)
+            expect_refusal(tree, "contains changes or ignored content")
             self.assertTrue(staged_proof.is_file())
             staged_proof.unlink()
-            deleted = retire()
+            ignored = tree / ".private-result"
+            ignored.mkdir()
+            (ignored / "receipt.md").write_text("retain this\n")
+            expect_refusal(tree, "contains changes or ignored content")
+            (ignored / "receipt.md").unlink()
+            ignored.rmdir()
+
+            alternate = tree.with_name(tree.name.upper()).as_posix()
+            if os.name != "nt":
+                expect_refusal(alternate, "path differs")
+            deleted = retire(alternate if os.name == "nt" else tree)
             self.assertEqual(deleted.returncode, 0, deleted.stdout + deleted.stderr)
             self.assertFalse(tree.exists())
             self.assertEqual(git("branch", "--list", "feature/topic"), "")

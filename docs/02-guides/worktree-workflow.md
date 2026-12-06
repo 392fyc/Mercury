@@ -163,7 +163,7 @@ explicitly, under the same cleanup rules.
 Decision (Issue #663): worktrees, local branches and remote branches must not
 pile up after the work is finished.
 
-**After the PR is merged: delete without asking, but only after verifying.**
+**After the PR is merged, retire the released task without asking again.**
 All of these must hold:
 
 1. The branch is **proven merged** in one of two ways:
@@ -190,10 +190,12 @@ All of these must hold:
    `.env`), which `git status` alone does not show. If `git status` fails (broken
    `.git` link, damaged index) the state is unknown and counts as not clean.
 3. The branch is not `main`, `master`, `develop` or origin's default branch
-   (`git symbolic-ref refs/remotes/origin/HEAD`). Both scripts refuse these before
+   (`git symbolic-ref refs/remotes/origin/HEAD`). The guarded and targeted commands refuse these before
    any local delete. Nothing on the GitHub side stops a deletion of these
    branches in the Mercury-family repositories (`protected: false`), so this
    check is the only guard; never rely on remote branch protection.
+4. The checkout and exact branch tip have been released by the task owners.
+   No open PR, worktree lock or continued use blocks retirement.
 
 For an ordinary merged PR, run the guarded `retire-worktree` action described in
 [Leftover inventory](#leftover-inventory). It also checks the exact release,

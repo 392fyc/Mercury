@@ -302,7 +302,7 @@ entries in [Workflow](#workflow), and the branch protection rules still apply.
 
 | Allowed | Forbidden |
 |---------|-----------|
-| `git diff` / `git status` / `git log` and other read-only inspection | Any Git write, guarded ones included: `git-safe.ps1 add`, `commit`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward` |
+| `git diff` / `git status` / `git log` and other read-only inspection | Any Git write, guarded ones included: `git-safe.ps1 add`, `commit`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward`, `retire-worktree` |
 | | `git switch` / `git checkout <branch>` / `git branch -d` / `git reset` / `git stash` |
 | | `git rebase` / `git merge` / `git pull` / `git add` / `git push` (including `--force`) |
 | | A substitute index or repository: `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`, `update-index`, `read-tree` |

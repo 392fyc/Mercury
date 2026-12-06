@@ -267,6 +267,8 @@ def temp_inventory(root, repo, retained):
     owners = defaultdict(set)
     for path in sorted(parent.iterdir()):
         if path.name.casefold() in retained:
+            rows.append({"kind": "tmp", "path": str(path), "class": "exclude",
+                         "reason": "reserved tool directory", "pr": None})
             continue
         if not (path.is_dir() or path.is_symlink()):
             continue
@@ -303,30 +305,34 @@ def temp_inventory(root, repo, retained):
 
 
 def classify(root, entry, pulls, release, default, integration, creation, now):
+    if entry["branch"].casefold() in PROTECTED | {name.casefold() for name in (default, integration) if name}:
+        return "exclude", "protected branch"
     if entry.get("blocked"):
         return "keep", entry["blocked"]
-    if entry["branch"].casefold() in PROTECTED | {name.casefold() for name in (default, integration) if name}:
-        return "keep", "protected branch"
     if pulls is None:
         return "keep", "PR state unknown"
     if any(pr["state"] == "open" and pr["same_repo"] for pr in pulls):
         return "keep", "open PR"
+    tip = entry["head"]
+    if release and tip != release[1]:
+        return "keep", "release tip does not match the local branch"
+    if default and integration and tip and OID.fullmatch(tip):
+        for pr in pulls:
+            if (pr["state"] == "merged" and pr["base"] == integration and pr["same_repo"]
+                    and (not release or pr["number"] == release[0])
+                    and isinstance(pr["head"], str) and OID.fullmatch(pr["head"])
+                    and is_ancestor(root, tip, pr["head"])):
+                if release:
+                    return "retire", f"released tip is contained in merged PR #{pr['number']}"
+                return "retire-candidate", f"merged PR #{pr['number']}; confirm owner release before retirement"
     if release:
-        number, head = release
-        pr = next((pr for pr in pulls if pr["number"] == number), None)
-        if entry["head"] != head or not default or not integration:
-            return "keep", "release tip or repository branches could not be verified"
-        if (not pr or pr["state"] != "merged" or pr["base"] != integration or not pr["same_repo"]
-                or not isinstance(pr["head"], str) or not OID.fullmatch(pr["head"])
-                or not is_ancestor(root, head, pr["head"])):
-            return "keep", "no matching merged PR for the released tip and integration branch"
-        return "retire", "released, clean, and contained in the merged PR head"
+        return "keep", "no matching merged PR for the released tip and integration branch"
     activity = [timestamp(value) for value in entry["activity"].values()]
     known_activity = [value for value in activity if value]
     if not known_activity or now - max(known_activity) < RECENT:
         return "keep", "recent or unknown activity"
     if any(pr["state"] == "merged" for pr in pulls):
-        return "keep", "confirm the task owner has released this exact checkout and tip"
+        return "keep", "merged PR does not cover the local tip or integration branch"
     ahead = entry.get("ahead")
     without_pr = not pulls and (creation == entry["head"] or (ahead is not None and ahead > 0))
     if without_pr or any(pr["state"] == "closed" for pr in pulls):
@@ -376,7 +382,9 @@ def inventory(cwd, online, released=None, released_path=None):
         if path.parent == root_trees and path.name.casefold() != "lanes":
             for issue in owners.get(os.path.normcase(path.name), ()):
                 issue_paths[issue].add(path)
-    rows = []
+    rows = [] if released else [{"kind": "worktree", "path": str(root), "class": "exclude",
+                                "branch": trees[0].get("branch", "").removeprefix("refs/heads/") or None,
+                                "head": trees[0].get("HEAD"), "reason": "main checkout"}]
     branches = {}
     for row in git(root, "for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads").splitlines():
         name, head = row.split("\0", 1)
@@ -398,9 +406,12 @@ def inventory(cwd, online, released=None, released_path=None):
         entry = {"kind": "worktree", "path": str(path), "branch": branch, "head": tree.get("HEAD"),
                  "activity": {"directory_mtime": mtime(path)}, "dirty": "unknown", "flags": []}
         rows.append(entry)
+        if path.parent != root_trees or path.name.casefold() == "lanes":
+            entry.update({"class": "exclude", "reason": "outside task roots or long-lived lane checkout"})
+            continue
         try:
-            if path.parent != root_trees or path.name.casefold() == "lanes" or not normal_directory(path):
-                raise Unavailable("outside the task roots, long-lived, or noncanonical")
+            if not normal_directory(path):
+                raise Unavailable("noncanonical worktree")
             local_owners = owners.get(os.path.normcase(path.name), set())
             if len(local_owners) == 1:
                 entry["owner"] = next(iter(local_owners))
@@ -421,13 +432,9 @@ def inventory(cwd, online, released=None, released_path=None):
                 raise Unavailable("detached HEAD; branch ownership cannot be verified")
             if branches.get(branch) != entry["head"] or sum(r.get("branch") == tree.get("branch") for r in trees) != 1:
                 raise Unavailable("branch/checkout association changed or is ambiguous")
-            if released:
-                if released_path is None or path != released_path or released_path != released_path.resolve(strict=True):
-                    raise Unavailable("worktree path differs from the recorded release")
-                git(root, "check-ignore", "--quiet", "--", path.relative_to(root).as_posix() + "/")
-                eligible_tree(root, path, branch, entry["head"])
-                if dirty_status(path) != "clean":
-                    raise Unavailable("worktree changes appeared during revalidation")
+            if released and (released_path is None or path != released_path
+                             or released_path != released_path.resolve(strict=True)):
+                raise Unavailable("worktree path differs from the recorded release")
         except (OSError, Unavailable) as exc:
             entry["blocked"] = str(exc)
     for branch, head in branches.items():
@@ -437,6 +444,8 @@ def inventory(cwd, online, released=None, released_path=None):
                 entry["blocked"] = "released worktree registration disappeared"
             rows.append(entry)
     for entry in rows:
+        if "class" in entry:
+            continue
         branch = entry["branch"]
         entry.setdefault("owner", None)
         entry["ahead"] = None
@@ -451,17 +460,28 @@ def inventory(cwd, online, released=None, released_path=None):
             edited, creation = last_changes(root, f"refs/heads/{branch}")
             entry["activity"]["branch_reflog"] = edited
             protected = PROTECTED | {name.casefold() for name in (default, integration) if name}
-            pulls = target_pulls if released else (prs.branch(branch) if branch.casefold() not in protected else None)
+            if branch.casefold() in protected:
+                entry.update({"class": "exclude", "reason": "protected branch"})
+                continue
+            pulls = target_pulls if released else prs.branch(branch)
             entry["prs"] = pulls
             if pulls:
                 entry["activity"]["pull_requests"] = max((pr["updated"] for pr in pulls if pr["updated"]), default=None)
             release = (released[2], released[1]) if released else None
-            category, reason = classify(root, entry, pulls, release, prs.default if release else default,
-                                        integration, creation, now)
+            category, reason = classify(root, entry, pulls, release, prs.default, integration, creation, now)
         else:
             category, reason = "keep", entry.get("blocked", "detached HEAD")
-        entry["class"] = category
-        entry["reason"] = reason
+        if category in {"retire", "retire-candidate"} and entry["kind"] == "worktree":
+            path = Path(entry["path"])
+            try:
+                git(root, "check-ignore", "--quiet", "--", path.relative_to(root).as_posix() + "/")
+                eligible_tree(root, path, branch, entry["head"])
+                entry["dirty"] = dirty_status(path)
+                if entry["dirty"] != "clean":
+                    raise Unavailable("worktree changes appeared during revalidation")
+            except (OSError, Unavailable) as exc:
+                category, reason = "keep", str(exc)
+        entry.update({"class": category, "reason": reason})
     return {"root": str(root), "repo": repo, "integration": integration, "entries": rows if released else rows + tmp}
 
 
@@ -494,7 +514,7 @@ def main():
         print(json.dumps(report))
     else:
         for entry in report["entries"]:
-            print(f"{entry['class'].upper():7} {entry['kind']:8} {entry.get('path') or entry.get('branch')} "
+            print(f"{entry['class'].upper():16} {entry['kind']:8} {entry.get('path') or entry.get('branch')} "
                   f"- {entry['reason']}")
             evidence = {key: entry.get(key) for key in ("branch", "head", "dirty", "owner", "ahead", "activity", "prs", "flags")
                         if key in entry}

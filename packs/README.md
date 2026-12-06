@@ -409,7 +409,7 @@ update branch, incomplete pagination, unreadable data). Credentials are redacted
 ## The git-safe pack
 
 Optional. It installs Mercury's controlled Git entry into a project: `.mercury/packs/git-safe/scripts/git-safe.ps1`
-(`add` explicit files, `commit` with `-Message <text>` or `-MessageFile <path>`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward`) and the guard it calls, `scripts/guard.ps1`
+(`add` explicit files, `commit` with `-Message <text>` or `-MessageFile <path>`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward`, `retire-worktree`) and the guard it calls, `scripts/guard.ps1`
 (`mark-review`, `pre-stage`, `pre-commit`, `pre-push`, `pre-merge`), and adds a managed-section paragraph that routes
 Git writes through it. These are the same scripts Mercury uses; Mercury's `scripts/codex/git-safe.ps1` and `guard.ps1`
 only forward to `packs/git-safe/scripts/` (Issue #723).

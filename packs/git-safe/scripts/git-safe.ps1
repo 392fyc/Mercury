@@ -541,6 +541,14 @@ switch ($Action) {
         $head -cnotmatch '^([0-9a-f]{40}|[0-9a-f]{64})$' -or $number -notmatch '^[1-9][0-9]*$') {
       throw "Retirement requires a plain branch, full commit ID, and merged PR number."
     }
+    $callerPath = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath
+
+    function Confirm-BranchTip {
+      $tip = Invoke-Utf8Native "git" @("-C", $repoRoot, "rev-parse", "--verify", "refs/heads/$branch")
+      if ($LASTEXITCODE -ne 0 -or "$tip".Trim() -cne $head) {
+        throw "The branch no longer has the released tip. Keep the branch."
+      }
+    }
 
     function Confirm-Retirement([string]$ExpectedPath) {
       $audit = Join-Path $scriptDir "worktree_audit.py"
@@ -566,6 +574,13 @@ switch ($Action) {
 
     if ($WorktreePath) {
       $resolvedTree = Confirm-Retirement $WorktreePath
+      $sep = [System.IO.Path]::DirectorySeparatorChar
+      $comparison = [System.StringComparison]::Ordinal
+      if ($sep -eq [char]92) { $comparison = [System.StringComparison]::OrdinalIgnoreCase }
+      $caller = $callerPath.TrimEnd([char[]]@($sep, [System.IO.Path]::AltDirectorySeparatorChar)) + $sep
+      if ($caller.StartsWith($resolvedTree + $sep, $comparison)) {
+        throw "Leave the released worktree and its subdirectories before retiring it."
+      }
       Invoke-Git -GitArgs @("-C", $repoRoot, "worktree", "remove", "--", $resolvedTree)
       if (Test-Path -LiteralPath $resolvedTree) {
         throw "The worktree path remains after Git removal. Keep the branch and inspect the remaining path."
@@ -573,12 +588,14 @@ switch ($Action) {
     }
 
     Confirm-Retirement
+    Confirm-BranchTip
     $deleted = Invoke-Utf8Native "git" @("-C", $repoRoot, "branch", "-d", "--", $branch) -WithStderr
     $deleteExit = $LASTEXITCODE
     $deleted | Write-Output
     if ($deleteExit -ne 0) {
       # Squash/rebase: repeat the PR and tip checks after Git refuses its normal fast-forward check.
       Confirm-Retirement
+      Confirm-BranchTip
       Invoke-Git -GitArgs @("-C", $repoRoot, "branch", "-D", "--", $branch)
     }
     exit 0

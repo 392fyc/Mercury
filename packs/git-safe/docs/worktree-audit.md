@@ -16,10 +16,14 @@ An unavailable lookup is reported as unknown.
 - **Needs user confirmation.** Old closed unmerged PRs, old branches without a PR that have unmerged commits
   or were cut but never advanced, and unmarked task directories can be listed for confirmation. Nothing in
   this class is automatically removed.
-- **Eligible to retire.** At closeout, the integrator supplies the exact branch, full commit ID, merged PR number
+- **Retirement candidate.** The audit lists structurally eligible items as `RETIRE-CANDIDATE` and names the merged
+  PR. The item still needs release confirmation. At closeout, the integrator supplies the exact branch,
+  full commit ID, merged PR number
   and registered worktree path after confirming the current users released it and preserving required ignored
   evidence. A Git lock or known use by another session blocks retirement. A Paseo cwd match is evidence of
   possible use. A session may also work from another cwd through an absolute path.
+- **Excluded.** The inventory lists the main checkout, protected branches, long-lived or out-of-scope worktrees,
+  and reserved tool directories as `EXCLUDE`.
 
 From the main checkout, the authorized integrator uses the controlled entry for each exact released task:
 
@@ -34,6 +38,11 @@ If ordinary branch deletion is refused after a squash or rebase merge, it repeat
 checks before using `git branch -D`. The command keeps worktrees with submodule repository data for the
 project's verified, separately scoped submodule procedure. Remote branches and task temporary directories
 stay under their existing cleanup rules.
+
+Leave the target worktree before invoking retirement. Its released checkout and branch must stay released
+until the command ends. Git's final commands follow the checks in separate operations, so a concurrent writer
+could still add ignored content or move the tip between the last check and removal. An agent with new work
+must wait for retirement to finish before it reuses that checkout or branch name.
 
 To preview the exact release without writing, pass `--released <branch> <full-head> <merged-pr>` to the
 audit, with `--released-path <absolute-path>` when the branch still has a registered checkout.
@@ -54,7 +63,7 @@ supplies no clearance to delete.
 Only add a marker to a pre-existing task directory when records establish its owner. This audit never edits
 the markers or infers ownership from a directory name.
 
-The script skips `.tmp/msg/`. Projects list other long-lived tool directories by exact name under
+The script lists `.tmp/msg/` as excluded and leaves its contents alone. Projects list other long-lived tool directories by exact name under
 `params.retained_task_dirs` in `.mercury/config.json`. Use direct child names with letters, digits, underscore,
 dot or hyphen, starting with a letter, digit or underscore, with no trailing dot. The script reads marker files
 only from ordinary directories and skips links and reparse points. Downstream agents use the audit and their
