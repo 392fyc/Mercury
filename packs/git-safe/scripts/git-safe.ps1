@@ -553,7 +553,7 @@ switch ($Action) {
     function Confirm-Retirement([string]$ExpectedPath) {
       $audit = Join-Path $scriptDir "worktree_audit.py"
       $auditArgs = @("-B", $audit, "--json", "--released", $branch, $head, $number)
-      if ($ExpectedPath) { $auditArgs += @("--released-path", $ExpectedPath) }
+      if ($ExpectedPath) { $auditArgs += @("--released-path", $ExpectedPath, "--caller-path", $callerPath) }
       Push-Location -LiteralPath $repoRoot
       try {
         $raw = Invoke-Utf8Native "python" $auditArgs -WithStderr
@@ -574,13 +574,6 @@ switch ($Action) {
 
     if ($WorktreePath) {
       $resolvedTree = Confirm-Retirement $WorktreePath
-      $sep = [System.IO.Path]::DirectorySeparatorChar
-      $comparison = [System.StringComparison]::Ordinal
-      if ($sep -eq [char]92) { $comparison = [System.StringComparison]::OrdinalIgnoreCase }
-      $caller = $callerPath.TrimEnd([char[]]@($sep, [System.IO.Path]::AltDirectorySeparatorChar)) + $sep
-      if ($caller.StartsWith($resolvedTree + $sep, $comparison)) {
-        throw "Leave the released worktree and its subdirectories before retiring it."
-      }
       Invoke-Git -GitArgs @("-C", $repoRoot, "worktree", "remove", "--", $resolvedTree)
       if (Test-Path -LiteralPath $resolvedTree) {
         throw "The worktree path remains after Git removal. Keep the branch and inspect the remaining path."

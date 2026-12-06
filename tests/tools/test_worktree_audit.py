@@ -27,6 +27,24 @@ NOW = datetime(2026, 12, 7, tzinfo=timezone.utc)
 
 
 class AuditRules(unittest.TestCase):
+    def test_caller_alias_still_identifies_a_subdirectory_of_the_target_worktree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            tree = root / "checkout"
+            (tree / "child").mkdir(parents=True)
+            sibling = root / "checkout-sibling"
+            sibling.mkdir()
+            if os.name == "nt":
+                caller = Path((tree / "child").as_posix().upper())
+            else:
+                alias = root / "alias"
+                alias.symlink_to(tree, target_is_directory=True)
+                caller = alias / "child"
+            self.assertTrue(audit.caller_inside_worktree(caller, tree))
+            self.assertFalse(audit.caller_inside_worktree(sibling, tree))
+            with self.assertRaises(audit.Unavailable):
+                audit.caller_inside_worktree(root / "missing", tree)
+
     def test_merge_evidence_is_independent_of_ahead_and_requires_exact_current_release(self):
         entry = {"branch": "feature/topic", "head": TIP, "ahead": 3, "activity": {}}
         pr = {"number": 7, "state": "merged", "same_repo": True, "base": "main", "head": TIP}
@@ -213,6 +231,12 @@ class NativeRetirement(unittest.TestCase):
             git("worktree", "unlock", str(tree))
             expect_refusal(tree.parent / "different", "path differs")
             expect_refusal(tree, "Leave the released worktree", caller=tree)
+            if os.name == "nt":
+                alias = tree.with_name(tree.name.upper()).as_posix()
+            else:
+                alias = root / "alias"
+                alias.symlink_to(tree, target_is_directory=True)
+            expect_refusal(tree, "Leave the released worktree", caller=alias)
 
             staged_proof = tree / "draft.md"
             staged_proof.write_text("still working\n")

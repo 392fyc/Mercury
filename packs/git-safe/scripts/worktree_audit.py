@@ -76,6 +76,14 @@ def normal_directory(path):
     return stat.S_ISDIR(metadata(path).st_mode) and path.resolve(strict=True) == path
 
 
+def caller_inside_worktree(caller, worktree):
+    try:
+        current = caller.resolve(strict=True)
+        return any(path.samefile(worktree) for path in (current, *current.parents))
+    except (OSError, RuntimeError) as exc:
+        raise Unavailable("cannot verify the caller's working directory") from exc
+
+
 def object_file(path):
     try:
         if not stat.S_ISREG(metadata(path).st_mode):
@@ -340,7 +348,7 @@ def classify(root, entry, pulls, release, default, integration, creation, now):
     return "keep", "no proven merge or abandonment"
 
 
-def inventory(cwd, online, released=None, released_path=None):
+def inventory(cwd, online, released=None, released_path=None, caller_path=None):
     if any(os.environ.get(name) for name in GIT_OVERRIDES):
         raise Unavailable("unset inherited Git repository overrides")
     trees = worktrees(cwd)
@@ -435,6 +443,8 @@ def inventory(cwd, online, released=None, released_path=None):
             if released and (released_path is None or path != released_path
                              or released_path != released_path.resolve(strict=True)):
                 raise Unavailable("worktree path differs from the recorded release")
+            if released and caller_inside_worktree(caller_path or cwd, path):
+                raise Unavailable("Leave the released worktree and its subdirectories before retiring it.")
         except (OSError, Unavailable) as exc:
             entry["blocked"] = str(exc)
     for branch, head in branches.items():
@@ -495,6 +505,7 @@ def main():
     parser.add_argument("--released", nargs=3, metavar=("BRANCH", "HEAD", "PR"),
                         help="check a single exact release, read-only")
     parser.add_argument("--released-path", type=Path, help="registered path, omitted only for a branch without a worktree")
+    parser.add_argument("--caller-path", type=Path, help="original shell directory when the guarded action changes cwd")
     args = parser.parse_args()
     released = None
     if args.released:
@@ -506,8 +517,11 @@ def main():
         released = branch, head, int(pr)
     elif args.released_path is not None:
         parser.error("--released-path requires --released")
+    if args.caller_path is not None and (args.released_path is None or not args.caller_path.is_absolute()):
+        parser.error("--caller-path needs an absolute path and --released-path")
     try:
-        report = inventory(Path.cwd().resolve(), args.with_prs or released is not None, released, args.released_path)
+        report = inventory(Path.cwd().resolve(), args.with_prs or released is not None,
+                           released, args.released_path, args.caller_path)
     except (OSError, Unavailable) as exc:
         parser.exit(2, f"worktree audit: {exc}\n")
     if args.json:
