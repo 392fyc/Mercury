@@ -381,7 +381,7 @@ LINK_PATHS = [re.compile(p, re.I) for p in (
 )]
 CONFIG_KEYS = {"schema_version", "packs", "linked_repos", "params"}
 PARAM_KEYS = {"guard_write_actions", "guard_write_scripts", "integration_branch", "required_checks", "review_exempt_paths",
-              "skip_skills", "update_schedule", "verify_runs_on"}
+              "retained_task_dirs", "skip_skills", "update_schedule", "verify_runs_on"}
 # params.review_exempt_paths (#833): directory prefixes of plain segments that do not start with a dot, each ending in
 # "/"; the git-safe guard (pre-merge) applies the same rule.
 EXEMPT_PATH_RE = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9._-]*/)+\Z")
@@ -567,6 +567,13 @@ def load_params(params):
                              "directory prefixes such as \"tests/\" (plain segments, none starting with a dot, each "
                              "ending in /)")
         out["review_exempt_paths"] = list(paths)
+    if "retained_task_dirs" in params:
+        names = params["retained_task_dirs"]
+        if not isinstance(names, list) or any(
+                not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", name)
+                or name.endswith(".") for name in names) or len({name.casefold() for name in names}) != len(names):
+            raise BuildError(f"{CONFIG_REL}: params.retained_task_dirs must list distinct direct .tmp directory names")
+        out["retained_task_dirs"] = list(names)
     if "skip_skills" in params:
         # Pack skills whose entry files the project does not want, because a project skill does the same job.
         skip = params["skip_skills"]

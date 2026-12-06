@@ -127,7 +127,11 @@ Checking fenced examples or looking up references is outside the local guard's t
 5. **Merge.** `gh pr merge <n> --squash --match-head-commit <head checked in step 4>` (a release into a default branch that
    is not the integration branch is merged differently, see the next section). Never `--admin`, never auto-merge, never
    a force push, never a change to branch protection to get a merge through. Recheck head, checks and threads right
-   before merging. Then clean up the worktree and branch under the project's worktree rules and report.
+   before merging. Run the git-safe read-only worktree audit at closeout, including the PR lookup when available.
+   After the owners have released the exact checkout and branch tip, use the project's guarded retirement entry
+   for eligible Git worktrees and branches. Keep unreleased, dirty or unverified work and report why. Record
+   the owner of temporary task evidence and apply the project's archive and cleanup rules to those directories.
+   See [Leftover inventory](worktree-audit.md).
 
 ## What the local guards protect against
 

@@ -112,7 +112,15 @@ hold that step and continue independent work.
 
 9. **Use Git task worktrees inside one shared Paseo workspace.** The user-created peers share the main
    checkout's Paseo workspace. Their session directory may be the main checkout. Task changes are made only in
-   the task worktree. The integrating agent creates `.worktrees/<task>/` with Git. Each agent uses absolute
+   the task worktree. Use one task worktree and one named branch for each delivery of an Issue, including
+   the knowledge-base changes. The integrating agent checks for the recorded checkout before creating
+   `.worktrees/<task>/` with Git and assigns disjoint paths to authors in the shared tree. Authors can
+   also hand the integrator a patch via `.tmp/<task>/`; read-only reviewers return their suggestions
+   without writing. If a parallel delivery genuinely needs another tree, use a named
+   `<type>/<purpose>-<lane>-<agent>` branch and record its reason and owner. Use detached HEAD only
+   for read-only checks and remove those checkouts when finished. When a tree supersedes a draft, the
+   successor reconciles its contents and retires it in the same turn under the project cleanup rules.
+   Preserve changes or evidence that still need a decision. Each agent uses absolute
    paths and enters that worktree before running commands, including checks and the installer. A worktree
    passed as `--target` is insufficient when the script reads its sources next to itself. Start short-lived
    helpers in the existing workspace with the task worktree in their prompt. An agent created by a Paseo agent
@@ -137,7 +145,10 @@ hold that step and continue independent work.
      command lines provide this evidence. This class does not expose another process's working directory). Wait for it with a deadline or tell its owner. Never kill another agent's process. The
      similarity to #840 is an inference.
 
-   Follow the project's cleanup rules and use non-force `git worktree remove` for the ordinary case. Compare
+   On session start, use the project's read-only leftover inventory when available. With git-safe, use
+   `.mercury/packs/git-safe/scripts/worktree_audit.py` (Mercury uses the pack source). PR lookups can be
+   deferred to closeout; report unknown PR states as unknown. Follow the project's cleanup rules and
+   use non-force `git worktree remove` for the ordinary case. Compare
    `paseo workspace ls` and `paseo project ls` with the starting state. The task should add neither a workspace
    nor a project.
 

@@ -23,7 +23,7 @@ rules and merge procedures.
 |-------|----------------|
 | Integrating agent | Creates worktree + branch before dispatch (only under the repo root, `.worktrees/{taskId}`); names the worktree path in the dispatch prompt; stages, reviews, commits and pushes the executor's work; after the PR is merged and verified, removes the worktree + local branch without asking (see [Cleanup after merge](#cleanup-after-merge-and-abandoned-work)) |
 | Dev Agent | Uses `cd <worktreePath>` before any file operation; changes only the working tree (no Git writes, no substitute index); never switches branches or creates/modifies worktrees; runs tests and checks inside that worktree |
-| Reaper | `scripts/worktree-reaper.sh` — removes worktrees whose work is already merged and whose tree is clean; only lists unmerged, PR-less, aged worktrees for the user to confirm (never deletes them) |
+| Leftover inventory | See [Leftover inventory](#leftover-inventory) for the read-only audit and exact retirement. |
 
 ---
 
@@ -60,7 +60,12 @@ Integrator: verify merged + clean (see Cleanup after merge)
 ```
 
 Long-lived Paseo peers share the main checkout's workspace. Each task that changes files uses its own Git
-worktree. Agents enter it before running commands and make task changes only there. Peers send work instructions
+worktree and one named branch per delivery of an Issue. Reuse the recorded path. Write KB drafts alongside the
+code on the same branch, assigning disjoint paths, or hand the integrator a patch under `.tmp/<task>/`. A parallel
+delivery that genuinely needs another tree uses a named `<type>/<purpose>-<lane>-<agent>` branch with a recorded
+owner and reason. Use detached trees for read-only checks and remove them when finished. When replacing a draft
+tree, reconcile and preserve its work, then retire it in the same turn under the project's cleanup rules.
+Agents enter the task tree before running commands and make task changes only there. Peers send work instructions
 directly. A long-lived peer keeps its own address file and handoffs in the project's ignored directories.
 The integrating agent
 removes each task worktree after its PR merges (see rule 9 in the Paseo dispatch guide).
@@ -78,6 +83,9 @@ already in a task worktree runs its tests there instead of creating another.
 
 The worktree root (`.worktrees/`) is listed in `.gitignore` as `/.worktrees/` —
 worktrees are transient and must not be committed.
+
+When creating an ignored `.tmp/<task>/`, record the Issue and worktree in
+`owner.json` as described in the [pack guide](../../packs/git-safe/docs/worktree-audit.md).
 
 ---
 
@@ -108,7 +116,7 @@ Worktree management follows these steps when the integrating agent dispatches a 
 | **Dispatch dev** | The integrating agent runs `git worktree add "${REPO_ROOT}/.worktrees/${TASK_ID}" -b "${TASK_BRANCH}"` then names the absolute path in the dispatch prompt |
 | **Dev prompt** | Prompt explicitly instructs dev to `cd <worktreePath>` before any file operation and to hand back checks that need staging |
 | **Worktree responsibility** | Only the integrating agent creates or modifies Git worktrees |
-| **Cleanup** | After the PR is merged: `bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master` (safe mode; no `--force`). On blocked/escalation exits the work is not merged, so nothing is deleted: report the branch to the user (see abandoned work below) |
+| **Cleanup** | After the PR is merged, audit and retire the exact released checkout and tip. Keep blocked or unverified work and report why. See [Leftover inventory](#leftover-inventory). |
 
 ---
 
@@ -128,12 +136,14 @@ any other pull request is integrated by the user-facing session that owns it. Th
 2. **Instruct dev in dispatch prompt:**
    > Working directory: `<worktreePath>`. Use `cd <worktreePath>` before any file operation.
 
-3. **After PR merge**, clean up (details below). If Windows reports `Permission denied` when removing the
+3. **After PR merge**, leave the task tree and run the audit and retirement commands from the main checkout.
+   If Windows reports `Permission denied` when removing the
    directory, look for the worktree path in process command lines using `Win32_Process`. Wait within a deadline or
    notify its owner. Do not kill another agent's process.
 
    ```bash
-   bash scripts/cleanup-worktree-branch.sh "${TASK_BRANCH}" master
+   python -B packs/git-safe/scripts/worktree_audit.py --with-prs
+   powershell -File scripts/codex/git-safe.ps1 retire-worktree "${TASK_BRANCH}" "${RELEASED_TIP}" "${MERGED_PR}" -WorktreePath "${WORKTREE_PATH}"
    ```
 
 Long-lived peers report directly using the YAML format in `packs/paseo/docs/mercury-dispatch.md`. Short-lived
@@ -185,21 +195,20 @@ All of these must hold:
    branches in the Mercury-family repositories (`protected: false`), so this
    check is the only guard; never rely on remote branch protection.
 
-Then run `scripts/cleanup-worktree-branch.sh <branch> master`. The script
-re-checks 1 and 3 itself and exits without deleting anything if it cannot
-verify the merge (exit 1) or the branch is protected (exit 2). It removes the
-worktree with a plain `git worktree remove` (never `--force`, except for the verified submodule case below), deletes the local
-branch with `git branch -d` (or `-D` with the merged-PR evidence printed), and
-reads the remote back with `git fetch --prune origin`. The remote branch is
-deleted by GitHub's "automatically delete head branches" setting; if
-`origin/<branch>` still exists after the fetch, the script warns and the
-remote branch is handled like abandoned work below.
+For an ordinary merged PR, run the guarded `retire-worktree` action described in
+[Leftover inventory](#leftover-inventory). It also checks the exact release,
+integration branch and current remote default. For an individually verified
+branch covered only by base ancestry, use the project's targeted cleanup
+procedure, `scripts/cleanup-worktree-branch.sh <branch> master` in Mercury.
+The targeted script verifies the merge and branch protection before removal,
+then reads the remote back. GitHub's automatic head-branch deletion handles the
+remote branch. Handle a surviving remote branch through the procedure below.
 
 **Worktree with checked-out submodules: the one exception to "never `--force`"
 (Issue #670).** Once a submodule was checked out inside a task worktree, git refuses
 a plain `git worktree remove` ("working trees containing submodules cannot be moved
 or removed"), because the submodule repositories live under `<git-dir>/modules` of
-that worktree. Both scripts therefore use a single `git worktree remove --force` for
+that worktree. The targeted branch cleanup script uses a single `git worktree remove --force` for
 such a worktree, and only when **all** of these hold:
 
 1. The worktree passes every check above (registered root, merge proven, no staged,
@@ -236,8 +245,8 @@ that has `<git-dir>/modules` but no checked-out submodule also takes this force 
 checked-out `.git` below it.
 
 If any condition fails, the worktree and the branch are kept: `cleanup-worktree-branch.sh`
-prints the reason and exits 1, and the reaper prints a `DIRTY` line (the superproject
-already sees the change) or a `SUBMODULE :` line (only the submodule check sees it).
+prints the reason and exits 1. The guarded retirement entry preserves worktrees with submodule repository data.
+Use the targeted procedure above for verified, released submodule worktrees.
 `--dry-run` prints only the `remove --force` command. A worktree without a checked-out
 submodule and without `<git-dir>/modules` keeps the plain, never-forced removal. The
 decision "which worktrees are forced" lives in the scripts, not in agent judgement: do
@@ -270,42 +279,20 @@ Never delete `main`, `master`, `develop` or the default branch this way.
 
 ---
 
-## Reaper
+## Leftover inventory
 
-`scripts/worktree-reaper.sh` sweeps `.worktrees/` for leftovers of finished or
-interrupted work. It only ever deletes **merged and clean** worktrees.
+Run `python -B packs/git-safe/scripts/worktree_audit.py` at PR closeout and at handoff or session start.
+Add `--with-prs` for bounded GitHub lookups. The existing `bash scripts/worktree-reaper.sh --dry-run`
+entry includes these lookups. See the [pack guide](../../packs/git-safe/docs/worktree-audit.md) for
+`owner.json`, the retained tool directory setting, and the evidence each classification uses.
 
-```bash
-# Preview (safe, default)
-bash scripts/worktree-reaper.sh --dry-run
+At closeout, confirm that the current owners have released the exact checkout and tip, and that important
+ignored outputs have been preserved. Then use the guarded action above. Omit `-WorktreePath` only when the
+branch has no registered checkout. Downstream projects run the installed audit and their authorized retirement
+entry in their own checkout. Keep ambiguous, dirty, locked or active work and report the reason.
 
-# Remove merged + clean worktrees and their local branches
-bash scripts/worktree-reaper.sh --prune
-```
-
-The script classifies each worktree:
-
-| Output | Meaning | Action |
-|--------|---------|--------|
-| `KEEP` | Branch has an open PR (any age), is protected (`main`, `master`, `develop`, origin's default branch), or the worktree is unmerged and newer than `WORKTREE_AGE_DAYS` (default 7) | none |
-| `DIRTY` | Merged, but the worktree has uncommitted content or ignored files other than regenerable caches (paths are listed) | kept; clean it up by hand |
-| `SUBMODULE :` | Merged and clean, but a checked-out submodule is not at its recorded commit, is not active, holds uncommitted or non-cache ignored content, or cannot be verified (Issue #670) | kept; fix the submodule by hand |
-| `WOULD REAP` / `REAPED` | Proven merged (tip contained in a merged PR head, or the branch has its own commits and all of them are in `origin/<default branch>`) and clean | `--prune`: plain `git worktree remove` + `git branch -d` (`-D` with merged-PR evidence); a worktree with verified-clean checked-out submodules is removed with one `git worktree remove --force`, no deinit (Issue #670). Not limited by age |
-| `CONFIRM` | Not proven merged (unmerged work, or no own commit and no merged PR), no open PR, older than the threshold | **never deleted in any mode**; prints branch, tip commit and unmerged commit count for the user to decide |
-
-Details:
-- Uses `gh pr list --state open` for active PR branches; `--prune` refuses to run if `gh` cannot list them.
-- A branch that is merely an ancestor of the base, with no commit of its own and no merged PR (for example a worktree created a moment ago), is never treated as merged, at any age.
-- The `.worktrees/lanes/` directory is skipped (`SKIP : lanes ...`): it can hold existing lane-level worktrees and is excluded from automatic cleanup.
-- Directories under `.worktrees/` that are not worktree roots (or whose `.git` link is broken) are skipped (`SKIP`).
-- Remote branches are not touched; GitHub's auto-delete-head-branch handles them.
-- Supports `WORKTREE_ROOT`, `WORKTREE_AGE_DAYS` and `WORKTREE_BASE_REF` env var overrides.
-
-Run `scripts/worktree-reaper.sh --dry-run` at session start to inspect
-any worktrees left behind by interrupted pipeline runs.
-
-Tests: `bash tests/test_worktree_reaper.sh` (TAP output; exit code = number of failures) and
-`bash tests/test_cleanup_worktree_branch.sh` for the cleanup script.
+The unscoped shell `--prune` now refuses deletion. For a released, verified submodule worktree, use the
+targeted procedure above. Older `.tmp/<task>/` directories remain under the owner's cleanup policy.
 
 ---
 

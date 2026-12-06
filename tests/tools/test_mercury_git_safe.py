@@ -53,7 +53,8 @@ class GitSafeInstall(unittest.TestCase):
         git(self.src, "commit", "-q", "-m", "one")
         git(self.src, "update-ref", "refs/remotes/origin/master", "HEAD")
         write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core", "git-safe"],
-                                             "params": {"integration_branch": "main"}}, indent=2) + "\n")
+                                             "params": {"integration_branch": "main",
+                                                        "retained_task_dirs": ["tool-cache"]}}, indent=2) + "\n")
 
     def tool(self, mode="apply"):
         r = subprocess.run([sys.executable, "-B", str(TOOL), mode, "--source", str(self.src), "--target", str(self.dst)],
@@ -64,7 +65,7 @@ class GitSafeInstall(unittest.TestCase):
         code, out = self.tool()
         self.assertEqual(code, 0, out)
         files = json.loads((self.dst / LOCK).read_text(encoding="utf-8"))["files"]
-        for name in ("git-safe.ps1", "guard.ps1"):
+        for name in ("git-safe.ps1", "guard.ps1", "worktree_audit.py"):
             installed = self.dst / SCRIPTS / name
             self.assertEqual(installed.read_bytes(), (ROOT / "packs/git-safe/scripts" / name).read_bytes())
             self.assertIn(f"{SCRIPTS}/{name}", files)
@@ -72,6 +73,18 @@ class GitSafeInstall(unittest.TestCase):
         self.assertIn("## Controlled Git entry", agents)
         self.assertIn(".mercury/packs/git-safe/scripts/git-safe.ps1", agents)
         self.assertEqual(self.tool("check")[0], 0)
+
+    def test_retained_task_dirs_rejects_paths_and_casefolded_duplicates(self):
+        config = self.dst / CONFIG
+        value = json.loads(config.read_text(encoding="utf-8"))
+        for names in (["../other"], ["tool", "TOOL"], ["tool."]):
+            with self.subTest(names=names):
+                value["params"]["retained_task_dirs"] = names
+                write(config, json.dumps(value))
+                result, output = self.tool()
+                self.assertNotEqual(result, 0, output)
+                self.assertIn("params.retained_task_dirs", output)
+                self.assertFalse((self.dst / LOCK).exists())
 
     @unittest.skipUnless(PWSH, "PowerShell is not available")
     def test_the_installed_copy_commits_in_its_own_project_from_another_checkout(self):

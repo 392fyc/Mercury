@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""Read-only inventory for an installed git-safe pack or the Mercury source checkout."""
+
+import argparse
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import time
+
+TASK_DIR = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+REFERENCE = re.compile(rf"({REPO})#([1-9][0-9]*)")
+ORIGIN = re.compile(rf"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)({REPO})", re.I)
+OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+PROTECTED = {"main", "master", "develop"}
+GIT_OVERRIDES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
+OPERATIONS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "rebase-apply", "rebase-merge", "sequencer")
+RECENT = timedelta(days=7)
+COMMAND_DEADLINE = float("inf")
+
+
+class Unavailable(Exception):
+    """The necessary evidence could not be obtained."""
+
+
+def command(root, args, timeout=8, allowed=(0,)):
+    timeout = min(timeout, COMMAND_DEADLINE - time.monotonic())
+    if timeout <= 0:
+        raise Unavailable("inventory deadline reached")
+    try:
+        result = subprocess.run(
+            args, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            encoding="utf-8", errors="surrogateescape", timeout=timeout,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1",
+                 "GH_PROMPT_DISABLED": "1", "LC_ALL": "C"},
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Unavailable(f"{args[0]} unavailable or timed out") from exc
+    if result.returncode not in allowed:
+        raise Unavailable(f"{args[0]} exited {result.returncode}")
+    return result
+
+
+def git(root, *args):
+    return command(root, ["git", "--no-optional-locks", *args]).stdout
+
+
+def is_ancestor(root, old, new):
+    if old == new:
+        return True
+    try:
+        return command(
+            root, ["git", "--no-optional-locks", "merge-base", "--is-ancestor", old, new],
+            allowed=(0, 1),
+        ).returncode == 0
+    except Unavailable:
+        return False
+
+
+def metadata(path):
+    """Return lstat without following symlinks, junctions or other reparse points."""
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise Unavailable("linked or reparse path")
+    return info
+
+
+def normal_directory(path):
+    return stat.S_ISDIR(metadata(path).st_mode) and path.resolve(strict=True) == path
+
+
+def object_file(path):
+    try:
+        if not stat.S_ISREG(metadata(path).st_mode):
+            raise Unavailable("expected a regular JSON file")
+        with path.open(encoding="utf-8-sig") as stream:
+            value = json.load(stream)
+    except (OSError, ValueError) as exc:
+        raise Unavailable("unreadable JSON file") from exc
+    if not isinstance(value, dict):
+        raise Unavailable("expected a JSON object")
+    return value
+
+
+def timestamp(value):
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.astimezone(timezone.utc) if parsed.tzinfo else None
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def mtime(path):
+    try:
+        return datetime.fromtimestamp(path.lstat().st_mtime, timezone.utc).isoformat()
+    except OSError:
+        return None
+
+
+def worktrees(root):
+    rows = []
+    for record in git(root, "worktree", "list", "--porcelain", "-z").split("\0\0"):
+        fields = dict(tuple(field.split(" ", 1)) if " " in field else (field, "")
+                      for field in record.split("\0") if field)
+        if "worktree" in fields:
+            rows.append(fields)
+    if not rows or "bare" in rows[0]:
+        raise Unavailable("no main checkout")
+    return rows
+
+
+def last_changes(root, ref):
+    try:
+        lines = git(root, "reflog", "show", "--date=iso-strict", "--format=%H%x00%gD%x00%gs", ref).splitlines()
+        if not lines:
+            return None, None
+        first_oid, _, first_subject = lines[-1].split("\0", 2)
+        _, latest_selector, _ = lines[0].split("\0", 2)
+        latest = latest_selector.rpartition("@{")[2].removesuffix("}")
+        origin = first_oid if first_subject.startswith("branch: Created from ") else None
+        return latest if timestamp(latest) else None, origin
+    except (Unavailable, ValueError):
+        return None, None
+
+
+def dirty_status(root):
+    # Ignore only the regenerable caches named in the worktree lifecycle guide.
+    raw = git(root, "status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=all",
+              "--ignore-submodules=none", "--no-renames")
+    state = "clean"
+    for item in raw.split("\0"):
+        if not item:
+            continue
+        if not item.startswith("!! "):
+            return "dirty"
+        path = item[3:]
+        cache_dir = path.endswith("/") and path.rstrip("/").rsplit("/", 1)[-1] in {"__pycache__", ".pytest_cache"}
+        if not (cache_dir or path.endswith(".pyc")):
+            state = "ignored"
+    return state
+
+
+def eligible_tree(root, path, branch, head):
+    """Recheck the selected worktree only. Never enter a linked/junction directory."""
+    if (Path(git(path, "rev-parse", "--show-toplevel").strip()).resolve(strict=True) != path
+            or git(path, "symbolic-ref", "--quiet", "HEAD").strip() != f"refs/heads/{branch}"
+            or git(path, "rev-parse", "--verify", "HEAD").strip() != head
+            or git(path, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+            != git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()):
+        raise Unavailable("worktree identity changed or differs from Git's registration")
+    gitdir = Path(git(path, "rev-parse", "--absolute-git-dir").strip())
+    metadata(path / ".git")
+    if any(os.path.lexists(gitdir / name) for name in OPERATIONS):
+        raise Unavailable("Git operation in progress")
+    if os.path.lexists(gitdir / "modules"):
+        raise Unavailable("submodule repository data; use the project's verified submodule cleanup")
+    expires = min(time.monotonic() + 8, COMMAND_DEADLINE)
+
+    def walk_error(exc):
+        raise Unavailable("could not inspect worktree paths") from exc
+
+    for directory, dirs, files in os.walk(path, onerror=walk_error):
+        for name in dirs + files:
+            if time.monotonic() >= expires:
+                raise Unavailable("worktree path check timed out")
+            metadata(Path(directory) / name)
+    for line in git(path, "ls-files", "--stage", "-z").split("\0"):
+        if line.startswith("160000 ") and os.path.lexists(path / line.split("\t", 1)[1] / ".git"):
+            raise Unavailable("checked-out submodule; use the project's verified submodule cleanup")
+
+
+class PullRequests:
+    def __init__(self, root, repo, enabled):
+        self.root = root
+        self.repo = repo
+        self.enabled = enabled and repo is not None
+        self.deadline = time.monotonic() + 20
+        self.default = None
+        if self.enabled:
+            try:
+                value = self.api(f"repos/{repo}")
+                if value["full_name"].casefold() == repo.casefold():
+                    default = value["default_branch"]
+                    if isinstance(default, str) and default:
+                        self.default = default
+            except (Unavailable, KeyError, AttributeError, TypeError):
+                pass
+
+    def api(self, endpoint, *args):
+        remaining = self.deadline - time.monotonic()
+        if not self.enabled or remaining <= 0:
+            raise Unavailable("PR lookup unavailable")
+        out = command(self.root, ["gh", "api", "--hostname", "github.com", "--method", "GET", endpoint, *args],
+                      timeout=min(remaining, 6)).stdout
+        try:
+            return json.loads(out)
+        except ValueError as exc:
+            raise Unavailable("incomplete PR response") from exc
+
+    def details(self, value):
+        try:
+            number = value["number"]
+            head, base = value["head"], value["base"]
+            head_repo = (head["repo"] or {}).get("full_name")
+            base_repo = (base["repo"] or {}).get("full_name")
+            state = value["state"]
+            merged = value["merged_at"]
+            if (type(number) is not int or number < 1 or state not in {"open", "closed"}
+                    or (merged is not None and (state != "closed" or not timestamp(merged)))):
+                return None
+            if not isinstance(base_repo, str) or base_repo.casefold() != self.repo.casefold():
+                return None
+            return {
+                "number": number, "state": "merged" if merged else state,
+                "base": base["ref"], "branch": head["ref"], "head": head["sha"],
+                "same_repo": isinstance(head_repo, str) and head_repo.casefold() == self.repo.casefold(),
+                "updated": value.get("updated_at"),
+            }
+        except (AttributeError, KeyError, TypeError):
+            return None
+
+    def branch(self, name):
+        try:
+            owner = self.repo.split("/")[0]
+            result = self.api(f"repos/{self.repo}/pulls", "--paginate", "--slurp",
+                              "-f", f"head={owner}:{name}", "-f", "state=all", "-f", "per_page=100")
+            if not isinstance(result, list) or not result or not all(isinstance(page, list) for page in result):
+                return None
+            pulls = [self.details(value) for page in result for value in page]
+            if any(pr is None or pr["branch"] != name for pr in pulls):
+                return None
+            return pulls
+        except (AttributeError, Unavailable):
+            return None
+
+    def number(self, number):
+        try:
+            return self.details(self.api(f"repos/{self.repo}/pulls/{number}"))
+        except Unavailable:
+            return None
+
+
+def retained_names(values):
+    if not isinstance(values, list) or any(not isinstance(name, str) or not TASK_DIR.fullmatch(name)
+                                           or name.endswith(".") for name in values):
+        raise Unavailable("params.retained_task_dirs must contain direct .tmp directory names")
+    names = {name.casefold() for name in values}
+    if len(names) != len(values):
+        raise Unavailable("params.retained_task_dirs contains duplicate names")
+    return names | {"msg"}
+
+
+def temp_inventory(root, repo, retained):
+    parent = root / ".tmp"
+    if not os.path.lexists(parent):
+        return [], {}
+    if not normal_directory(parent):
+        raise Unavailable(".tmp is not a regular directory")
+    rows = []
+    owners = defaultdict(set)
+    for path in sorted(parent.iterdir()):
+        if path.name.casefold() in retained:
+            continue
+        if not (path.is_dir() or path.is_symlink()):
+            continue
+        row = {"kind": "tmp", "path": str(path), "activity": {"directory_mtime": mtime(path)},
+               "class": "keep", "owner": None, "pr": None}
+        rows.append(row)
+        try:
+            if not normal_directory(path):
+                raise Unavailable("linked or noncanonical path")
+            marker_path = path / "owner.json"
+            if not os.path.lexists(marker_path):
+                row.update({"class": "confirm", "reason": "unmarked directory; confirm ownership before retiring"})
+                continue
+            marker = object_file(marker_path)
+            issue = REFERENCE.fullmatch(marker.get("issue", "")) if isinstance(marker.get("issue"), str) else None
+            if type(marker.get("schema_version")) is not int or marker["schema_version"] != 1 or not issue:
+                raise Unavailable("invalid owner marker")
+            named_trees = marker.get("worktrees", [])
+            if not isinstance(named_trees, list) or any(not isinstance(name, str) or not TASK_DIR.fullmatch(name)
+                                                        or name.endswith(".") for name in named_trees):
+                raise Unavailable("invalid worktree names in owner marker")
+            if "pr" in marker and (type(marker["pr"]) is not int or marker["pr"] < 1):
+                raise Unavailable("invalid PR number in owner marker")
+            row["owner"] = f"{issue[1].casefold()}#{issue[2]}"
+            row["reason"] = "task owner decides when to archive or remove"
+            if repo and issue[1].casefold() == repo.casefold():
+                if marker.get("pr"):
+                    row["pr"] = {"number": marker["pr"], "state": "unknown"}
+                for name in named_trees:
+                    owners[os.path.normcase(name)].add(row["owner"])
+        except (Unavailable, OSError) as exc:
+            row["reason"] = str(exc)
+    return rows, owners
+
+
+def classify(root, entry, pulls, release, default, integration, creation, now):
+    if entry.get("blocked"):
+        return "keep", entry["blocked"]
+    if entry["branch"].casefold() in PROTECTED | {name.casefold() for name in (default, integration) if name}:
+        return "keep", "protected branch"
+    if pulls is None:
+        return "keep", "PR state unknown"
+    if any(pr["state"] == "open" and pr["same_repo"] for pr in pulls):
+        return "keep", "open PR"
+    if release:
+        number, head = release
+        pr = next((pr for pr in pulls if pr["number"] == number), None)
+        if entry["head"] != head or not default or not integration:
+            return "keep", "release tip or repository branches could not be verified"
+        if (not pr or pr["state"] != "merged" or pr["base"] != integration or not pr["same_repo"]
+                or not isinstance(pr["head"], str) or not OID.fullmatch(pr["head"])
+                or not is_ancestor(root, head, pr["head"])):
+            return "keep", "no matching merged PR for the released tip and integration branch"
+        return "retire", "released, clean, and contained in the merged PR head"
+    activity = [timestamp(value) for value in entry["activity"].values()]
+    known_activity = [value for value in activity if value]
+    if not known_activity or now - max(known_activity) < RECENT:
+        return "keep", "recent or unknown activity"
+    if any(pr["state"] == "merged" for pr in pulls):
+        return "keep", "confirm the task owner has released this exact checkout and tip"
+    ahead = entry.get("ahead")
+    without_pr = not pulls and (creation == entry["head"] or (ahead is not None and ahead > 0))
+    if without_pr or any(pr["state"] == "closed" for pr in pulls):
+        return "confirm", "unmerged or never committed; obtain user confirmation before retiring"
+    return "keep", "no proven merge or abandonment"
+
+
+def inventory(cwd, online, released=None, released_path=None):
+    if any(os.environ.get(name) for name in GIT_OVERRIDES):
+        raise Unavailable("unset inherited Git repository overrides")
+    trees = worktrees(cwd)
+    root = Path(trees[0]["worktree"]).resolve(strict=True)
+    if released and cwd != root:
+        raise Unavailable("retirement must be checked from the main checkout")
+    root_trees = root / ".worktrees"
+    if os.path.lexists(root_trees) and not normal_directory(root_trees):
+        raise Unavailable(".worktrees is not a regular directory")
+    try:
+        origin = ORIGIN.fullmatch(git(root, "remote", "get-url", "origin").strip().removesuffix(".git"))
+    except Unavailable:
+        origin = None
+    repo = origin[1] if origin else None
+    params_path = root / ".mercury" / "config.json"
+    params = object_file(params_path).get("params", {}) if os.path.lexists(params_path) else {}
+    if not isinstance(params, dict):
+        raise Unavailable("invalid Mercury params")
+    retained = retained_names(params.get("retained_task_dirs", []))
+    prs = PullRequests(root, repo, online)
+    try:
+        origin_head = git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD").strip()
+    except Unavailable:
+        origin_head = ""
+    default = prs.default or origin_head.removeprefix("origin/") or None
+    integration = params.get("integration_branch", default)
+    if integration is not None and (not isinstance(integration, str)
+                                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", integration)
+                                    or ".." in integration):
+        raise Unavailable("invalid integration branch")
+    tmp, owners = temp_inventory(root, repo, retained)
+    if not released and online:
+        for item in tmp:
+            if item["pr"]:
+                item["pr"] = prs.number(item["pr"]["number"]) or item["pr"]
+    issue_paths = defaultdict(set)
+    for tree in trees[1:]:
+        path = Path(tree["worktree"])
+        if path.parent == root_trees and path.name.casefold() != "lanes":
+            for issue in owners.get(os.path.normcase(path.name), ()):
+                issue_paths[issue].add(path)
+    rows = []
+    branches = {}
+    for row in git(root, "for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads").splitlines():
+        name, head = row.split("\0", 1)
+        branches[name.removeprefix("refs/heads/")] = head
+    now = datetime.now(timezone.utc)
+    claimed = {row.get("branch", "").removeprefix("refs/heads/") for row in trees}
+    # Use fresh network evidence first, then re-read the Git state as close to removal as possible.
+    target_pulls = prs.branch(released[0]) if released else None
+    if released:
+        if worktrees(root) != trees:
+            raise Unavailable("worktree registration or tip changed during the PR lookup")
+        if git(root, "rev-parse", "--verify", f"refs/heads/{released[0]}").strip() != released[1]:
+            raise Unavailable("local branch changed during the PR lookup")
+    for tree in trees[1:]:
+        path = Path(tree["worktree"])
+        branch = tree.get("branch", "").removeprefix("refs/heads/") or None
+        if released and branch != released[0]:
+            continue
+        entry = {"kind": "worktree", "path": str(path), "branch": branch, "head": tree.get("HEAD"),
+                 "activity": {"directory_mtime": mtime(path)}, "dirty": "unknown", "flags": []}
+        rows.append(entry)
+        try:
+            if path.parent != root_trees or path.name.casefold() == "lanes" or not normal_directory(path):
+                raise Unavailable("outside the task roots, long-lived, or noncanonical")
+            local_owners = owners.get(os.path.normcase(path.name), set())
+            if len(local_owners) == 1:
+                entry["owner"] = next(iter(local_owners))
+                if len(issue_paths[entry["owner"]]) > 1:
+                    entry["flags"].append("multiple worktrees for the same Issue")
+            entry["dirty"] = dirty_status(path)
+            if not branch and entry["dirty"] == "dirty":
+                entry["flags"].append("detached with uncommitted changes")
+            if entry["dirty"] != "clean":
+                raise Unavailable("worktree contains changes or ignored content")
+            if entry["flags"]:
+                raise Unavailable("same Issue has multiple registered worktrees")
+            if "locked" in tree or "prunable" in tree:
+                raise Unavailable("Git worktree is locked or prunable")
+            if len(local_owners) > 1:
+                raise Unavailable("conflicting owner markers")
+            if not branch:
+                raise Unavailable("detached HEAD; branch ownership cannot be verified")
+            if branches.get(branch) != entry["head"] or sum(r.get("branch") == tree.get("branch") for r in trees) != 1:
+                raise Unavailable("branch/checkout association changed or is ambiguous")
+            if released:
+                if released_path is None or path != released_path or released_path != released_path.resolve(strict=True):
+                    raise Unavailable("worktree path differs from the recorded release")
+                git(root, "check-ignore", "--quiet", "--", path.relative_to(root).as_posix() + "/")
+                eligible_tree(root, path, branch, entry["head"])
+                if dirty_status(path) != "clean":
+                    raise Unavailable("worktree changes appeared during revalidation")
+        except (OSError, Unavailable) as exc:
+            entry["blocked"] = str(exc)
+    for branch, head in branches.items():
+        if branch not in claimed and (not released or branch == released[0]):
+            entry = {"kind": "branch", "branch": branch, "head": head, "activity": {}, "flags": []}
+            if released and released_path is not None:
+                entry["blocked"] = "released worktree registration disappeared"
+            rows.append(entry)
+    for entry in rows:
+        branch = entry["branch"]
+        entry.setdefault("owner", None)
+        entry["ahead"] = None
+        entry["prs"] = None
+        if integration and entry["head"] and OID.fullmatch(entry["head"]):
+            try:
+                entry["ahead"] = int(git(root, "rev-list", "--count",
+                                        f"refs/remotes/origin/{integration}..{entry['head']}"))
+            except (Unavailable, ValueError):
+                pass
+        if branch is not None:
+            edited, creation = last_changes(root, f"refs/heads/{branch}")
+            entry["activity"]["branch_reflog"] = edited
+            protected = PROTECTED | {name.casefold() for name in (default, integration) if name}
+            pulls = target_pulls if released else (prs.branch(branch) if branch.casefold() not in protected else None)
+            entry["prs"] = pulls
+            if pulls:
+                entry["activity"]["pull_requests"] = max((pr["updated"] for pr in pulls if pr["updated"]), default=None)
+            release = (released[2], released[1]) if released else None
+            category, reason = classify(root, entry, pulls, release, prs.default if release else default,
+                                        integration, creation, now)
+        else:
+            category, reason = "keep", entry.get("blocked", "detached HEAD")
+        entry["class"] = category
+        entry["reason"] = reason
+    return {"root": str(root), "repo": repo, "integration": integration, "entries": rows if released else rows + tmp}
+
+
+def main():
+    global COMMAND_DEADLINE
+    COMMAND_DEADLINE = time.monotonic() + 30
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-prs", action="store_true", help="look up PRs with the GitHub CLI")
+    parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument("--released", nargs=3, metavar=("BRANCH", "HEAD", "PR"),
+                        help="check a single exact release, read-only")
+    parser.add_argument("--released-path", type=Path, help="registered path, omitted only for a branch without a worktree")
+    args = parser.parse_args()
+    released = None
+    if args.released:
+        branch, head, pr = args.released
+        if not OID.fullmatch(head) or not re.fullmatch(r"[1-9][0-9]*", pr):
+            parser.error("a release needs a full commit ID and a positive PR number")
+        if args.released_path is not None and not args.released_path.is_absolute():
+            parser.error("a released path must be absolute")
+        released = branch, head, int(pr)
+    elif args.released_path is not None:
+        parser.error("--released-path requires --released")
+    try:
+        report = inventory(Path.cwd().resolve(), args.with_prs or released is not None, released, args.released_path)
+    except (OSError, Unavailable) as exc:
+        parser.exit(2, f"worktree audit: {exc}\n")
+    if args.json:
+        print(json.dumps(report))
+    else:
+        for entry in report["entries"]:
+            print(f"{entry['class'].upper():7} {entry['kind']:8} {entry.get('path') or entry.get('branch')} "
+                  f"- {entry['reason']}")
+            evidence = {key: entry.get(key) for key in ("branch", "head", "dirty", "owner", "ahead", "activity", "prs", "flags")
+                        if key in entry}
+            if entry["kind"] == "tmp":
+                evidence["pr"] = entry["pr"]
+            print(f"        {json.dumps(evidence)}")
+    if released and (len(report["entries"]) != 1 or report["entries"][0]["class"] != "retire"):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

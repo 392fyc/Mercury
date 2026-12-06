@@ -1,0 +1,61 @@
+# Worktree and task directory inventory
+
+Run this read-only script at PR closeout and at handoff or session start. From the project checkout, run
+`python -B .mercury/packs/git-safe/scripts/worktree_audit.py`. Mercury itself uses
+`python -B packs/git-safe/scripts/worktree_audit.py`. It locates the main checkout through Git and includes its
+registered task worktrees, otherwise unchecked-out local branches, and direct task directories under `.tmp/`.
+Use Python 3.9 or newer. Add `--with-prs` to read PRs from the GitHub repository identified by `origin`
+with an authenticated GitHub CLI. Use `--json` for machine-readable output. PR lookups have a deadline.
+An unavailable lookup is reported as unknown.
+
+- **Keep and report.** Keep work with changes or retained ignored content, recent or unknown activity, an open PR,
+  a lock, or an uncertain owner or path. Detached checkouts with changes and multiple checkouts attributed to one
+  Issue are flagged. Activity fields identify the source of each timestamp. Directory timestamps alone do not
+  establish inactivity. The ahead count compares against the locally recorded integration ref and can be positive
+  after a squash merge. Merge proof comes from the PR record, independent of the count.
+- **Needs user confirmation.** Old closed unmerged PRs, old branches without a PR that have unmerged commits
+  or were cut but never advanced, and unmarked task directories can be listed for confirmation. Nothing in
+  this class is automatically removed.
+- **Eligible to retire.** At closeout, the integrator supplies the exact branch, full commit ID, merged PR number
+  and registered worktree path after confirming the current users released it and preserving required ignored
+  evidence. A Git lock or known use by another session blocks retirement. A Paseo cwd match is evidence of
+  possible use. A session may also work from another cwd through an absolute path.
+
+From the main checkout, the authorized integrator uses the controlled entry for each exact released task:
+
+```powershell
+powershell -File .mercury/packs/git-safe/scripts/git-safe.ps1 retire-worktree <branch> <full-head> <merged-pr> -WorktreePath <absolute-path>
+```
+
+Omit `-WorktreePath` only when the branch has no registered checkout. The command verifies the fresh remote
+default branch, an exact same-repository PR into the integration branch, the local tip, and clean, registered,
+unlocked paths in the task worktree root. It uses non-force worktree removal and ordinary branch deletion.
+If ordinary branch deletion is refused after a squash or rebase merge, it repeats the exact merge and tip
+checks before using `git branch -D`. The command keeps worktrees with submodule repository data for the
+project's verified, separately scoped submodule procedure. Remote branches and task temporary directories
+stay under their existing cleanup rules.
+
+To preview the exact release without writing, pass `--released <branch> <full-head> <merged-pr>` to the
+audit, with `--released-path <absolute-path>` when the branch still has a registered checkout.
+The preview succeeds only for an eligible release.
+
+## Task directory ownership
+
+When creating a task's ignored `.tmp/<task>/`, the task owner writes an `owner.json` beside its evidence:
+
+```json
+{"schema_version": 1, "issue": "owner/repository#123", "pr": 456, "worktrees": ["feature-checkout"]}
+```
+
+Set `issue` to the fully qualified Issue. `pr` is an optional PR number in the same repository.
+`worktrees` names the task's registered directories directly under `.worktrees/`. Omit it for tasks with
+no checkout. Record all paths if an Issue has parallel deliveries. The marker records attribution and
+supplies no clearance to delete.
+Only add a marker to a pre-existing task directory when records establish its owner. This audit never edits
+the markers or infers ownership from a directory name.
+
+The script skips `.tmp/msg/`. Projects list other long-lived tool directories by exact name under
+`params.retained_task_dirs` in `.mercury/config.json`. Use direct child names with letters, digits, underscore,
+dot or hyphen, starting with a letter, digit or underscore, with no trailing dot. The script reads marker files
+only from ordinary directories and skips links and reparse points. Downstream agents use the audit and their
+authorized retirement entry in their own project.
