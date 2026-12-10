@@ -348,13 +348,16 @@ class AuditRules(unittest.TestCase):
 
         walk = [(ROOT, ["Assets"], []), (ROOT / "Assets", [], ["link"])]
         dir_info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0, st_ino=6, st_dev=1)
-        for label, lstat, reason in (("same link", lstat_same, None),
-                                     ("different file", lstat_other, "untracked or changed symlink"),
-                                     ("case-sensitive file system", lstat_missing, "untracked or changed symlink")):
+        for label, lstat, listed, reason in (
+                ("same link", lstat_same, ["Assets"], None),
+                ("different file", lstat_other, ["Assets"], "untracked or changed symlink"),
+                ("case-sensitive file system", lstat_missing, ["Assets"], "untracked or changed symlink"),
+                ("separate entry, e.g. a hard link", lstat_same, ["Assets", "assets"], "untracked or changed symlink")):
             def lstat_fixture(self, lstat=lstat):
-                return dir_info if self.name == "Assets" else lstat(self)
+                return dir_info if self.name.casefold() == "assets" else lstat(self)
 
             with (self.subTest(label=label), patch.object(audit, "git", git_fixture),
+                  patch.object(audit.os, "listdir", return_value=listed),
                   patch.object(audit.os, "walk", return_value=[(d, list(ds), fs) for d, ds, fs in walk]),
                   patch.object(Path, "lstat", lstat_fixture), patch.object(audit.os, "readlink", return_value=b"../outside")):
                 if reason:
@@ -373,6 +376,28 @@ class AuditRules(unittest.TestCase):
             self.assertIsNone(audit.indexed_link(ROOT, item, SimpleNamespace(**{**vars(info), "st_ino": 0}),
                                                  {b"assets/link": TIP}, {"assets/link": [b"assets/link"]}),
                               "a file system without file IDs cannot prove the same link")
+
+    def test_a_case_only_difference_on_the_real_file_system(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            (root / "Assets").mkdir()
+            walked = root / "Assets" / "link"
+            walked.write_bytes(b"../outside")  # A regular file stands in for the link; only the names matter here.
+
+            def lookup(indexed):
+                return audit.indexed_link(root, walked, walked.lstat(), {indexed: TIP},
+                                          {audit.index_name(indexed).casefold(): [indexed]})
+
+            if (root / "assets").exists():  # Case-insensitive, as on default Windows and macOS volumes.
+                self.assertEqual(lookup(b"assets/link"), TIP)
+                self.assertEqual(lookup(b"Assets/LINK"), TIP)
+                return
+            self.assertIsNone(lookup(b"assets/link"))
+            (root / "assets").mkdir()
+            os.link(walked, root / "assets" / "link")
+            self.assertIsNone(lookup(b"assets/link"), "a hard link in another directory is a different entry")
+            os.link(walked, root / "Assets" / "LINK")
+            self.assertIsNone(lookup(b"Assets/LINK"), "a hard link in the same directory is a different entry")
 
     def test_a_submodule_name_that_is_not_utf8_blocks_on_windows(self):
         index = f"160000 {TIP} 0\tbad\udcff".encode("utf-8", "surrogateescape")

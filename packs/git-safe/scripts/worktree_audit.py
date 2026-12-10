@@ -218,15 +218,28 @@ def indexed_link(path, item, info, links, folded):
     if key in links:
         return links[key]
     # A case-insensitive file system can show a different case than the index. Accept that only for a single
-    # case-equal index entry whose path, read without following links, is this same link.
+    # case-equal index entry that names this same directory entry: at each differing component the index
+    # spelling must not be listed as an entry of its own (a hard link would be) and must resolve, without
+    # following the final link, to the same object.
     candidates = folded.get(index_name(key).casefold(), [])
     if len(candidates) != 1 or not info.st_ino:
         return None
+    disk_parts = item.relative_to(path).parts
+    index_parts = index_name(candidates[0]).split("/")
+    if len(disk_parts) != len(index_parts):
+        return None
+    parent = path
     try:
-        same = os.path.samestat(info, (path / index_name(candidates[0])).lstat())
+        for disk, indexed in zip(disk_parts, index_parts):
+            if disk != indexed and (indexed in os.listdir(parent) or not os.path.samestat(
+                    (parent / disk).lstat(), (parent / indexed).lstat())):
+                return None
+            parent = parent / disk
+        if not os.path.samestat(info, path.joinpath(*index_parts).lstat()):
+            return None
     except (OSError, ValueError):
         return None
-    return links[candidates[0]] if same else None
+    return links[candidates[0]]
 
 
 def check_worktree_paths(path):
