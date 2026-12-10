@@ -198,8 +198,10 @@ All of these must hold:
    No open PR, worktree lock or continued use blocks retirement.
 
 For an ordinary merged PR, run the guarded `retire-worktree` action described in
-[Leftover inventory](#leftover-inventory). It also checks the exact release,
-integration branch and current remote default. For an individually verified
+[Leftover inventory](#leftover-inventory). It checks the exact release against a merged same-repository PR
+into the integration branch or the default branch verified by GitHub. If the default is unknown, only the
+integration branch is an allowed target. Neither the integration branch nor the known default branch can
+itself be retired. For an individually verified
 branch covered only by base ancestry, use the project's targeted cleanup
 procedure, `scripts/cleanup-worktree-branch.sh <branch> master` in Mercury.
 The targeted script verifies the merge and branch protection before removal,
@@ -285,16 +287,21 @@ Never delete `main`, `master`, `develop` or the default branch this way.
 
 Run `python -B packs/git-safe/scripts/worktree_audit.py` at PR closeout and at handoff or session start.
 Add `--with-prs` for bounded GitHub lookups. The existing `bash scripts/worktree-reaper.sh --dry-run`
-entry includes these lookups. See the [pack guide](../../packs/git-safe/docs/worktree-audit.md) for
+entry includes these lookups. It uses `python3` if present, then `python`; it requires Python 3.9 or newer.
+See the [pack guide](../../packs/git-safe/docs/worktree-audit.md) for
 `owner.json`, the retained tool directory setting, and the evidence each classification uses.
 
 At closeout, confirm that the current owners have released the exact checkout and tip, and that important
 ignored outputs have been preserved. Then use the guarded action above. Omit `-WorktreePath` only when the
 branch has no registered checkout. Downstream projects run the installed audit and their authorized retirement
-entry in their own checkout. Keep ambiguous, dirty, locked or active work and report the reason.
+entry in their own checkout. Keep ambiguous, dirty, locked or active work and report the reason. Conflicting
+owner markers and detached HEAD still block retirement. Multiple worktrees attributed to one Issue are a hint
+for the owner, not a blocker for a named-branch checkout whose own PR is merged and that passes the other checks.
 
 The unscoped shell `--prune` now refuses deletion. For a released, verified submodule worktree, use the
-targeted procedure above. Older `.tmp/<task>/` directories remain under the owner's cleanup policy.
+targeted procedure above. The audit only lists `.tmp/<task>/` directories. A valid owner marker with a PR
+verified merged online and no listed worktree still registered yields `CONFIRM` for the owner to review.
+Marked directories with offline or unknown PR state stay `KEEP`. Only the owner applies the cleanup policy.
 
 ---
 

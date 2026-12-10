@@ -9,13 +9,17 @@ with an authenticated GitHub CLI. Use `--json` for machine-readable output. PR l
 An unavailable lookup is reported as unknown.
 
 - **Keep and report.** Keep work with changes or retained ignored content, recent or unknown activity, an open PR,
-  a lock, or an uncertain owner or path. Detached checkouts with changes and multiple checkouts attributed to one
-  Issue are flagged. Activity fields identify the source of each timestamp. Directory timestamps alone do not
+  a lock, or an uncertain owner or path. Conflicting owner markers and detached HEAD (no named branch) block
+  retirement; detached checkouts with changes are also flagged. The multiple-worktrees-for-one-Issue flag is a hint
+  for the owner, not a blocker for a named-branch checkout whose own PR is merged and that passes the other checks.
+  Activity fields identify the source of each timestamp. Directory timestamps alone do not
   establish inactivity. The ahead count compares against the locally recorded integration ref and can be positive
   after a squash merge. Merge proof comes from the PR record, independent of the count.
 - **Needs user confirmation.** Old closed unmerged PRs, old branches without a PR that have unmerged commits
-  or were cut but never advanced, and unmarked task directories can be listed for confirmation. Nothing in
-  this class is automatically removed.
+  or were cut but never advanced, and unmarked task directories can be listed for confirmation. A marked task
+  directory is `CONFIRM` when an online lookup verifies its linked PR was merged and none of the worktrees in
+  its marker is still registered. Without that evidence (including offline or unknown PR state), it stays `KEEP`.
+  Nothing in this class is automatically removed.
 - **Retirement candidate.** The audit lists structurally eligible items as `RETIRE-CANDIDATE` and names the merged
   PR. The item still needs release confirmation. At closeout, the integrator supplies the exact branch,
   full commit ID, merged PR number
@@ -31,13 +35,16 @@ From the main checkout, the authorized integrator uses the controlled entry for 
 powershell -File .mercury/packs/git-safe/scripts/git-safe.ps1 retire-worktree <branch> <full-head> <merged-pr> -WorktreePath <absolute-path>
 ```
 
-Omit `-WorktreePath` only when the branch has no registered checkout. The command verifies the fresh remote
-default branch, an exact same-repository PR into the integration branch, the local tip, and clean, registered,
+Omit `-WorktreePath` only when the branch has no registered checkout. The command verifies an exact merged
+same-repository PR targeting the integration branch or the default branch verified by GitHub. If the default
+branch cannot be verified, only the integration branch is an allowed target. The integration and known default
+branches themselves remain excluded. The command also verifies the local tip and clean, registered,
 unlocked paths in the task worktree root. It uses non-force worktree removal and ordinary branch deletion.
 If ordinary branch deletion is refused after a squash or rebase merge, it repeats the exact merge and tip
 checks before using `git branch -D`. The command keeps worktrees with submodule repository data for the
-project's verified, separately scoped submodule procedure. Remote branches and task temporary directories
-stay under their existing cleanup rules.
+project's verified, separately scoped submodule procedure. The retirement command never deletes remote branches
+or task temporary directories. The audit only lists `.tmp/` directories; their owners follow the project's
+cleanup rules.
 
 Leave the target worktree before invoking retirement. Its released checkout and branch must stay released
 until the command ends. Git's final commands follow the checks in separate operations, so a concurrent writer

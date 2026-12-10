@@ -56,7 +56,7 @@ class AuditRules(unittest.TestCase):
         self.assertEqual(result(release=None), "retire-candidate")
         self.assertEqual(result(row={**entry, "branch": "master"}), "exclude")
         for variant in (
-                {"pulls": None}, {"pulls": ()}, {"default": None},
+                {"pulls": None}, {"pulls": ()}, {"release": (8, TIP)},
                 {"pulls": ({**pr, "base": "other"},)}, {"pulls": ({**pr, "same_repo": False},)},
                 {"pulls": (pr, {**pr, "number": 8, "state": "open"})},
                 {"row": {**entry, "head": NEW}},
@@ -66,6 +66,24 @@ class AuditRules(unittest.TestCase):
                 self.assertEqual(result(**variant), "keep")
         with patch.object(audit, "is_ancestor", return_value=False):
             self.assertEqual(result(row={**entry, "head": NEW}, release=(7, NEW)), "keep")
+
+    def test_merge_accepts_only_integration_and_known_default_as_bases(self):
+        entry = {"branch": "feature/release", "head": TIP, "activity": {}}
+        pr = {"number": 7, "state": "merged", "same_repo": True, "head": TIP}
+
+        def result(base, default, branch=entry["branch"], release=(7, TIP)):
+            return audit.classify(ROOT, {**entry, "branch": branch}, [{**pr, "base": base}], release,
+                                  default, "integration", None, NOW)[0]
+
+        self.assertEqual(result("stable", "stable"), "retire")
+        self.assertEqual(result("stable", "stable", release=None), "retire-candidate")
+        self.assertEqual(result("integration", "stable"), "retire")
+        self.assertEqual(result("integration", None), "retire")
+        self.assertEqual(result("stable", None), "keep")
+        self.assertEqual(result("unrelated", "stable"), "keep")
+        for protected in ("stable", "integration"):
+            with self.subTest(protected=protected):
+                self.assertEqual(result("stable", "stable", branch=protected), "exclude")
 
     def test_no_pr_without_own_commits_is_never_retired(self):
         entry = {"branch": "feature/topic", "head": TIP,
@@ -77,7 +95,7 @@ class AuditRules(unittest.TestCase):
         entry["activity"]["branch_reflog"] = "2026-12-06T00:00:00+00:00"
         self.assertEqual(audit.classify(ROOT, entry, [], None, "trunk", "trunk", TIP, NOW)[0], "keep")
 
-    def test_audit_keeps_detached_dirty_and_duplicate_checkouts(self):
+    def test_audit_keeps_dirty_detached_and_unverified_named_checkouts(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             a, b = root / ".worktrees/draft-a", root / ".worktrees/draft-b"
@@ -103,6 +121,10 @@ class AuditRules(unittest.TestCase):
 
             with patch.object(audit, "worktrees", return_value=trees), patch.object(audit, "git", git_fixture):
                 items = audit.inventory(root, False)["entries"]
+                with patch.object(audit, "dirty_status", return_value="clean"):
+                    clean_detached = audit.inventory(root, False)["entries"][1]
+            self.assertEqual(clean_detached["class"], "keep")
+            self.assertIn("detached HEAD", clean_detached["reason"])
             excluded, detached, named = items[:3]
             self.assertEqual(excluded["class"], "exclude")
             self.assertEqual(excluded["path"], str(root))
@@ -112,6 +134,66 @@ class AuditRules(unittest.TestCase):
                 self.assertEqual(entry["class"], "keep")
                 self.assertEqual(entry["owner"], ISSUE)
                 self.assertIn("multiple worktrees for the same Issue", entry["flags"])
+
+    def test_parallel_deliveries_can_each_retire_only_on_their_own_release(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            deliveries = [("feature/a", TIP, 7, root / ".worktrees/a"),
+                          ("feature/b", NEW, 8, root / ".worktrees/b")]
+            for _, _, _, path in deliveries:
+                path.mkdir(parents=True)
+            marker = root / ".tmp/topic/owner.json"
+            marker.parent.mkdir(parents=True)
+            marker.write_text(json.dumps({"schema_version": 1, "issue": ISSUE,
+                                          "worktrees": [d[3].name for d in deliveries]}))
+            trees = [{"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"}]
+            trees += [{"worktree": str(path), "HEAD": tip, "branch": f"refs/heads/{branch}"}
+                      for branch, tip, _, path in deliveries]
+            heads = {branch: tip for branch, tip, _, _ in deliveries}
+            pulls = {branch: [{"number": number, "state": "merged", "base": "main", "head": tip,
+                               "same_repo": True, "updated": None}] for branch, tip, number, _ in deliveries}
+
+            def git_fixture(path, *args):
+                if args[0] == "remote":
+                    return "https://github.com/test/project.git"
+                if args[0] == "symbolic-ref":
+                    return "origin/main"
+                if args[0] == "for-each-ref":
+                    return "".join(f"refs/heads/{name}\0{tip}\n" for name, tip in heads.items())
+                if args[0] == "rev-parse":
+                    return heads[args[-1].removeprefix("refs/heads/")]
+                if args[0] in {"status", "check-ignore"}:
+                    return ""
+                raise audit.Unavailable("not available")
+
+            def released(branch, tip, number, path):
+                [entry] = audit.inventory(root, True, (branch, tip, number), path)["entries"]
+                return entry
+
+            with (patch.object(audit, "worktrees", return_value=trees),
+                  patch.object(audit, "git", git_fixture),
+                  patch.object(audit.PullRequests, "api", return_value={
+                      "full_name": "test/project", "default_branch": "main"}),
+                  patch.object(audit.PullRequests, "branch", side_effect=pulls.__getitem__),
+                  patch.object(audit, "eligible_tree") as verify_tree):
+                for branch, tip, number, path in deliveries:
+                    with self.subTest(branch=branch):
+                        row = released(branch, tip, number, path)
+                        self.assertEqual(row["class"], "retire")
+                        self.assertIn("multiple worktrees for the same Issue", row["flags"])
+                        verify_tree.assert_called_with(root, path, branch, tip)
+                branch, tip, number, path = deliveries[0]
+                _, other_tip, other_pr, other_path = deliveries[1]
+                with self.assertRaisesRegex(audit.Unavailable, "local branch changed"):
+                    released(branch, other_tip, number, path)
+                self.assertEqual(released(branch, tip, other_pr, path)["class"], "keep")
+                self.assertEqual(released(branch, tip, number, other_path)["class"], "keep")
+                other = root / ".tmp/other/owner.json"
+                other.parent.mkdir()
+                other.write_text(json.dumps({"schema_version": 1, "issue": "test/project#14",
+                                             "worktrees": [path.name]}))
+                conflict = released(branch, tip, number, path)
+                self.assertEqual((conflict["class"], conflict["reason"]), ("keep", "conflicting owner markers"))
 
     def test_ignored_evidence_and_untracked_files_are_not_regenerable_caches(self):
         with patch.object(audit, "git", return_value="!! .tmp/report.md\0"):
@@ -130,7 +212,7 @@ class AuditRules(unittest.TestCase):
                 {"schema_version": 1, "issue": ISSUE, "pr": 37, "worktrees": ["active"]}))
             (root / ".tmp/bad/owner.json").write_text(json.dumps(
                 {"schema_version": 1, "issue": ISSUE, "worktrees": ["../external"]}))
-            rows, owners = audit.temp_inventory(root, "test/project", audit.retained_names(["tool-cache"]))
+            rows, owners = audit.temp_inventory(root, "test/project", audit.retained_names(["tool-cache"]), set())
             items = {Path(row["path"]).name: row for row in rows}
             self.assertEqual(set(items), {"old", "task", "bad", "msg", "tool-cache"})
             self.assertEqual(items["msg"]["class"], "exclude")
@@ -142,6 +224,36 @@ class AuditRules(unittest.TestCase):
         for bad in ("../other", "foo/bar", "foo\\bar", "name.", ".", "C:"):
             with self.subTest(name=bad), self.assertRaises(audit.Unavailable):
                 audit.retained_names([bad])
+
+    def test_owned_temp_is_confirm_only_after_merge_and_last_registration_is_gone(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            marker = root / ".tmp/topic/owner.json"
+            marker.parent.mkdir(parents=True)
+            metadata = {"schema_version": 1, "issue": ISSUE, "pr": 37, "worktrees": ["first", "last"]}
+            marker.write_text(json.dumps(metadata))
+            prs = audit.PullRequests(root, "test/project", False)
+            merged = {"number": 37, "state": "merged"}
+            for label, online, reply, registered, expected in (
+                    ("finished", True, merged, {root / ".worktrees/unrelated"}, "confirm"),
+                    ("one still registered", True, merged, {root / ".worktrees/last"}, "keep"),
+                    ("offline", False, merged, set(), "keep"),
+                    ("unknown", True, None, set(), "keep"),
+                    ("open", True, {**merged, "state": "open"}, set(), "keep"),
+                    ("different PR", True, {**merged, "number": 38}, set(), "keep"),
+            ):
+                with self.subTest(label=label), patch.object(prs, "number", return_value=reply) as lookup:
+                    [row], owners = audit.temp_inventory(root, "test/project", {"msg"}, registered,
+                                                         prs if online else None)
+                    self.assertEqual(row["class"], expected)
+                    self.assertEqual(owners, {"first": {ISSUE}, "last": {ISSUE}})
+                    if online:
+                        lookup.assert_called_once_with(37)
+                    else:
+                        lookup.assert_not_called()
+                    if expected == "confirm":
+                        self.assertEqual(row["reason"], "linked PR merged; owner may clean up")
+                    self.assertEqual(json.loads(marker.read_text()), metadata)
 
     def test_pr_lookup_requires_complete_pages_and_github_repository_identity(self):
         with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):

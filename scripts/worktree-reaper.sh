@@ -15,5 +15,14 @@ case "$#:$*" in
     ;;
 esac
 
+if command -v python3 >/dev/null 2>&1; then
+  python_cmd=python3
+elif command -v python >/dev/null 2>&1; then
+  python_cmd=python
+else
+  printf '%s\n' 'worktree reaper: Python 3.9 or newer is required; neither python3 nor python was found.' >&2
+  exit 2
+fi
+
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-exec python -B "$script_dir/../packs/git-safe/scripts/worktree_audit.py" --with-prs
+exec "$python_cmd" -B "$script_dir/../packs/git-safe/scripts/worktree_audit.py" --with-prs

@@ -265,7 +265,7 @@ def retained_names(values):
     return names | {"msg"}
 
 
-def temp_inventory(root, repo, retained):
+def temp_inventory(root, repo, retained, registered_paths, prs=None):
     parent = root / ".tmp"
     if not os.path.lexists(parent):
         return [], {}
@@ -307,6 +307,14 @@ def temp_inventory(root, repo, retained):
                     row["pr"] = {"number": marker["pr"], "state": "unknown"}
                 for name in named_trees:
                     owners[os.path.normcase(name)].add(row["owner"])
+                if prs is not None and row["pr"]:
+                    number = row["pr"]["number"]
+                    pr = prs.number(number)
+                    if pr and pr["number"] == number:
+                        row["pr"] = pr
+                        if pr["state"] == "merged" and not any(
+                                root / ".worktrees" / name in registered_paths for name in named_trees):
+                            row.update({"class": "confirm", "reason": "linked PR merged; owner may clean up"})
         except (Unavailable, OSError) as exc:
             row["reason"] = str(exc)
     return rows, owners
@@ -324,9 +332,10 @@ def classify(root, entry, pulls, release, default, integration, creation, now):
     tip = entry["head"]
     if release and tip != release[1]:
         return "keep", "release tip does not match the local branch"
-    if default and integration and tip and OID.fullmatch(tip):
+    allowed_bases = tuple(name for name in (integration, default) if name)
+    if allowed_bases and tip and OID.fullmatch(tip):
         for pr in pulls:
-            if (pr["state"] == "merged" and pr["base"] == integration and pr["same_repo"]
+            if (pr["state"] == "merged" and pr["base"] in allowed_bases and pr["same_repo"]
                     and (not release or pr["number"] == release[0])
                     and isinstance(pr["head"], str) and OID.fullmatch(pr["head"])
                     and is_ancestor(root, tip, pr["head"])):
@@ -334,13 +343,13 @@ def classify(root, entry, pulls, release, default, integration, creation, now):
                     return "retire", f"released tip is contained in merged PR #{pr['number']}"
                 return "retire-candidate", f"merged PR #{pr['number']}; confirm owner release before retirement"
     if release:
-        return "keep", "no matching merged PR for the released tip and integration branch"
+        return "keep", "no matching merged PR for the released tip and an allowed base branch"
     activity = [timestamp(value) for value in entry["activity"].values()]
     known_activity = [value for value in activity if value]
     if not known_activity or now - max(known_activity) < RECENT:
         return "keep", "recent or unknown activity"
     if any(pr["state"] == "merged" for pr in pulls):
-        return "keep", "merged PR does not cover the local tip or integration branch"
+        return "keep", "merged PR does not cover the local tip or target an allowed base branch"
     ahead = entry.get("ahead")
     without_pr = not pulls and (creation == entry["head"] or (ahead is not None and ahead > 0))
     if without_pr or any(pr["state"] == "closed" for pr in pulls):
@@ -379,11 +388,8 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
                                     or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", integration)
                                     or ".." in integration):
         raise Unavailable("invalid integration branch")
-    tmp, owners = temp_inventory(root, repo, retained)
-    if not released and online:
-        for item in tmp:
-            if item["pr"]:
-                item["pr"] = prs.number(item["pr"]["number"]) or item["pr"]
+    registered_paths = {Path(tree["worktree"]) for tree in trees}
+    tmp, owners = temp_inventory(root, repo, retained, registered_paths, prs if online and not released else None)
     issue_paths = defaultdict(set)
     for tree in trees[1:]:
         path = Path(tree["worktree"])
@@ -430,8 +436,6 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
                 entry["flags"].append("detached with uncommitted changes")
             if entry["dirty"] != "clean":
                 raise Unavailable("worktree contains changes or ignored content")
-            if entry["flags"]:
-                raise Unavailable("same Issue has multiple registered worktrees")
             if "locked" in tree or "prunable" in tree:
                 raise Unavailable("Git worktree is locked or prunable")
             if len(local_owners) > 1:
