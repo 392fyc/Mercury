@@ -411,6 +411,18 @@ class AuditRules(unittest.TestCase):
                 (root / "Assets" / "caf\u00e9").write_bytes(b"../outside")
                 self.assertIsNone(lookup("Assets/caf\u00e9".encode()), "NFC and NFD names are separate entries here")
 
+    def test_a_parent_directory_is_listed_once_per_scan(self):
+        info = SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0, st_ino=7, st_dev=1)
+        names = [f"Link{n}" for n in range(3)]
+        links = {f"link{n}".encode(): TIP for n in range(3)}
+        folded = {audit.fold(audit.index_name(name)): [name] for name in links}
+        listings = {}
+        with (patch.object(audit.os, "listdir", return_value=names) as listdir,
+              patch.object(Path, "lstat", lambda self: info)):
+            for name in names:
+                self.assertEqual(audit.indexed_link(ROOT, ROOT / name, info, links, folded, listings), TIP)
+        listdir.assert_called_once_with(ROOT)
+
     def test_a_submodule_name_that_is_not_utf8_blocks_on_windows(self):
         index = f"160000 {TIP} 0\tbad\udcff".encode("utf-8", "surrogateescape")
         with (patch.object(audit, "git", return_value=index + b"\0"), patch.object(audit.os, "walk", return_value=[]),

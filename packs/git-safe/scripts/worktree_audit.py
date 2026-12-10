@@ -218,7 +218,7 @@ def fold(name):
     return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
 
 
-def indexed_link(path, item, info, links, folded):
+def indexed_link(path, item, info, links, folded, listings=None):
     """Return the index entry for this on-disk link, allowing a case or Unicode-form difference the file system resolves."""
     key = os.fsencode(item.relative_to(path).as_posix())
     if key in links:
@@ -234,10 +234,13 @@ def indexed_link(path, item, info, links, folded):
     index_parts = index_name(candidates[0]).split("/")
     if len(disk_parts) != len(index_parts):
         return None
+    listings = {} if listings is None else listings  # One listing per parent directory within a scan.
     parent = path
     try:
         for disk, indexed in zip(disk_parts, index_parts):
-            if disk != indexed and (indexed in os.listdir(parent) or not os.path.samestat(
+            if disk != indexed and parent not in listings:
+                listings[parent] = frozenset(os.listdir(parent))
+            if disk != indexed and (indexed in listings[parent] or not os.path.samestat(
                     (parent / disk).lstat(), (parent / indexed).lstat())):
                 return None
             parent = parent / disk
@@ -271,6 +274,7 @@ def check_worktree_paths(path):
     for name in links:
         folded.setdefault(fold(index_name(name)), []).append(name)
     checks = []
+    listings = {}
     for directory, dirs, files in os.walk(path, onerror=walk_error):
         for name in dirs + files:
             if time.monotonic() >= expires:
@@ -279,7 +283,7 @@ def check_worktree_paths(path):
             info = item.lstat()
             if stat.S_ISLNK(info.st_mode) and (
                     not reparse(info) or getattr(info, "st_reparse_tag", None) == SYMLINK_TAG):
-                oid = indexed_link(path, item, info, links, folded)
+                oid = indexed_link(path, item, info, links, folded, listings)
                 if not oid:
                     raise Unavailable("untracked or changed symlink")
                 checks.append((oid, link_target(item)))
