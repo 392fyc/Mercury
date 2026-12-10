@@ -21,7 +21,8 @@ specified branch and requires a complete PR result.
   `assume-unchanged` or `skip-worktree` index entries: these flags can hide changes from `git status`.
   A symlink is eligible only if Git tracks it as a symlink, its target matches the indexed target, and the
   worktree passes the normal clean-tree checks. The audit does not descend through the link. On a case-insensitive
-  file system, a path that differs from the index only in letter case is accepted when exactly one index entry
+  file system, a path that differs from the index only in letter case or Unicode canonical form (as macOS
+  may store a decomposed name) is accepted when exactly one index entry
   matches it that way and both spellings name the same directory entry: at each differing component the
   index spelling is not listed as an entry of its own (a hard link would be) and resolves, without following
   the final link, to the same object. Untracked or

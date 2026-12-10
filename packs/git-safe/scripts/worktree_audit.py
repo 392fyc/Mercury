@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
 
 TASK_DIR = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
@@ -212,6 +213,11 @@ def index_name(name):
     return name.decode("utf-8", "surrogateescape")
 
 
+def fold(name):
+    """Key for names a file system may treat as one: letter case and Unicode canonical form (NFC/NFD)."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
+
+
 def indexed_link(path, item, info, links, folded):
     """Return the index entry for this on-disk link, allowing a case-only difference that the file system resolves."""
     key = os.fsencode(item.relative_to(path).as_posix())
@@ -221,7 +227,7 @@ def indexed_link(path, item, info, links, folded):
     # case-equal index entry that names this same directory entry: at each differing component the index
     # spelling must not be listed as an entry of its own (a hard link would be) and must resolve, without
     # following the final link, to the same object.
-    candidates = folded.get(index_name(key).casefold(), [])
+    candidates = folded.get(fold(index_name(key)), [])
     if len(candidates) != 1 or not info.st_ino:
         return None
     disk_parts = item.relative_to(path).parts
@@ -263,7 +269,7 @@ def check_worktree_paths(path):
 
     folded = {}
     for name in links:
-        folded.setdefault(index_name(name).casefold(), []).append(name)
+        folded.setdefault(fold(index_name(name)), []).append(name)
     checks = []
     for directory, dirs, files in os.walk(path, onerror=walk_error):
         for name in dirs + files:

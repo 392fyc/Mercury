@@ -369,13 +369,18 @@ class AuditRules(unittest.TestCase):
         links = {b"assets/link": TIP, b"ASSETS/link": TIP, b"bad\xff/link": TIP}
         folded = {}
         for name in links:
-            folded.setdefault(audit.index_name(name).casefold(), []).append(name)
+            folded.setdefault(audit.fold(audit.index_name(name)), []).append(name)
         item = ROOT / "Assets" / "link"
         with patch.object(Path, "lstat", lambda self: info):
             self.assertIsNone(audit.indexed_link(ROOT, item, info, links, folded), "two case-equal entries are ambiguous")
             self.assertIsNone(audit.indexed_link(ROOT, item, SimpleNamespace(**{**vars(info), "st_ino": 0}),
                                                  {b"assets/link": TIP}, {"assets/link": [b"assets/link"]}),
                               "a file system without file IDs cannot prove the same link")
+
+    def test_case_and_unicode_form_fold_to_one_lookup_key(self):
+        # macOS can store a decomposed (NFD) name where the index records the precomposed (NFC) form.
+        self.assertEqual(audit.fold("Caf\u00e9/Link"), audit.fold("cafe\u0301/link"))
+        self.assertNotEqual(audit.fold("cafe/link"), audit.fold("caf\u00e9/link"))
 
     def test_a_case_only_difference_on_the_real_file_system(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -386,7 +391,7 @@ class AuditRules(unittest.TestCase):
 
             def lookup(indexed):
                 return audit.indexed_link(root, walked, walked.lstat(), {indexed: TIP},
-                                          {audit.index_name(indexed).casefold(): [indexed]})
+                                          {audit.fold(audit.index_name(indexed)): [indexed]})
 
             if (root / "assets").exists():  # Case-insensitive, as on default Windows and macOS volumes.
                 self.assertEqual(lookup(b"assets/link"), TIP)
