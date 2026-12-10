@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -120,6 +121,31 @@ class AuditRules(unittest.TestCase):
                         row = audit.inventory(root, True, released)["entries"][-1]
                         self.assertEqual(row["branch"], "trunk")
                         self.assertEqual((row["class"], row["reason"]), ("exclude", "protected branch"))
+
+    def test_ssh_over_443_origin_uses_the_verified_github_repository(self):
+        trees = [{"worktree": str(ROOT), "HEAD": TIP, "branch": "refs/heads/main"}]
+        urls = (
+            ("ssh://git@ssh.github.com:443/test/project.git", "test/project"),
+            ("ssh://git@ssh.github.com:443/test/project", "test/project"),
+            ("ssh://git@ssh.github.com:22/test/project.git", None),
+            ("ssh://git@ssh.github.com.example:443/test/project.git", None),
+        )
+        for url, repo in urls:
+            def git_fixture(path, *args):
+                if args == ("remote", "get-url", "origin"):
+                    return url + "\n"
+                if args[0] == "for-each-ref":
+                    return ""
+                raise audit.Unavailable("not available")
+
+            with (self.subTest(url=url), patch.object(audit, "worktrees", return_value=trees),
+                  patch.object(audit, "git", git_fixture), patch.object(audit.PullRequests, "api", return_value={
+                      "full_name": "test/project", "default_branch": "main"}) as api):
+                self.assertEqual(audit.inventory(ROOT, True)["repo"], repo)
+                if repo:
+                    api.assert_called_once_with("repos/test/project")
+                else:
+                    api.assert_not_called()
 
     def test_no_pr_without_own_commits_is_never_retired(self):
         entry = {"branch": "feature/topic", "head": TIP,
@@ -266,6 +292,57 @@ class AuditRules(unittest.TestCase):
         with patch.object(audit, "git", side_effect=["H ordinary\0", ""]):
             self.assertEqual(audit.dirty_status(ROOT), "clean")
 
+    def test_only_unchanged_indexed_symlinks_pass_the_worktree_path_check(self):
+        def git_fixture(path, *args, raw=False):
+            self.assertTrue(raw)
+            if args == ("ls-files", "--stage", "-z"):
+                return index
+            self.assertEqual(args, ("cat-file", "blob", TIP))
+            return b"../outside"
+
+        name = "cache.pyc"  # An ignored cache must not let an untracked link through.
+        indexed_link = f"120000 {TIP} 0\t{name}\0".encode("ascii")
+        link_info = SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                                    st_reparse_tag=stat.IO_REPARSE_TAG_SYMLINK)
+        junction = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                                   st_reparse_tag=stat.IO_REPARSE_TAG_MOUNT_POINT)
+        with patch.object(audit, "git", git_fixture):
+            for label, index, info, target, reason in (
+                    ("unchanged", indexed_link, link_info, b"../outside", None),
+                    ("retargeted", indexed_link, link_info, b"../another", "changed symlink"),
+                    ("untracked", b"", link_info, b"../outside", "untracked or changed symlink"),
+                    ("regular index entry", indexed_link.replace(b"120000", b"100644"), link_info,
+                     b"../outside", "untracked or changed symlink"),
+                    ("junction", indexed_link, junction, b"../outside", "linked or reparse path"),
+            ):
+                dirs = [name]
+                with (self.subTest(label=label), patch.object(audit.os, "walk", return_value=[(ROOT, dirs, [])]),
+                      patch.object(Path, "lstat", return_value=info), patch.object(audit.os, "readlink", return_value=target)):
+                    if reason:
+                        with self.assertRaisesRegex(audit.Unavailable, reason):
+                            audit.check_worktree_paths(ROOT)
+                    else:
+                        audit.check_worktree_paths(ROOT)
+                        self.assertEqual(dirs, [], "the audit must not descend through a directory symlink")
+
+            index = indexed_link
+            with self.subTest(label="native filesystem"), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                tree = root / "tree"
+                tree.mkdir()
+                (root / "outside").mkdir()
+                try:
+                    (tree / name).symlink_to("../outside", target_is_directory=True)
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) == 1314:
+                        self.skipTest("Windows symlink creation needs Developer Mode or symlink privilege; simulated cases ran")
+                    raise
+                audit.check_worktree_paths(tree)
+                (tree / name).unlink()
+                (tree / name).symlink_to("../different", target_is_directory=True)
+                with self.assertRaisesRegex(audit.Unavailable, "changed symlink"):
+                    audit.check_worktree_paths(tree)
+
     def test_ignored_evidence_and_untracked_files_are_not_regenerable_caches(self):
         with patch.object(audit, "git", return_value="!! .tmp/report.md\0"):
             self.assertEqual(audit.dirty_status(ROOT), "ignored")
@@ -314,6 +391,46 @@ class AuditRules(unittest.TestCase):
                 self.assertEqual(task["reason"], "not inspectable: not a regular directory")
                 with self.assertRaisesRegex(audit.Unavailable, r"\.tmp not inspectable: not a regular directory"):
                     audit.inventory(root, False, ("feature/topic", TIP, 7))
+
+    def test_linked_task_root_is_reported_without_inspecting_its_children(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            parent = root / ".worktrees"
+            tree = parent / "checkout"
+            notes = root / ".tmp/notes"
+            notes.mkdir(parents=True)
+            trees = [
+                {"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"},
+                {"worktree": str(tree), "HEAD": TIP, "branch": "refs/heads/feature/topic"},
+            ]
+            lstat = Path.lstat
+
+            def git_fixture(path, *args):
+                self.assertEqual(path, root)
+                if args[0] == "for-each-ref":
+                    return f"refs/heads/feature/topic\0{TIP}\nrefs/heads/feature/other\0{NEW}\n"
+                raise audit.Unavailable("not available")
+
+            def path_info(path):
+                if path == parent:
+                    return info
+                self.assertNotIn(parent, path.parents, "the audit must not inspect a path through a linked root")
+                return lstat(path)
+
+            for info in (SimpleNamespace(st_mode=stat.S_IFLNK),
+                         SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                                         st_reparse_tag=stat.IO_REPARSE_TAG_MOUNT_POINT)):
+                with (self.subTest(info=info), patch.object(Path, "lstat", path_info),
+                      patch.object(audit, "worktrees", return_value=trees), patch.object(audit, "git", git_fixture)):
+                    main, blocked, child, branch, task = audit.inventory(root, False)["entries"]
+                    self.assertEqual((main["path"], main["class"]), (str(root), "exclude"))
+                    self.assertEqual((blocked["path"], blocked["class"]), (str(parent), "keep"))
+                    self.assertIn("linked or reparse path", blocked["reason"])
+                    self.assertEqual((child["path"], child["class"], child["dirty"]), (str(tree), "keep", "unknown"))
+                    self.assertEqual(branch["branch"], "feature/other")
+                    self.assertEqual((task["path"], task["class"]), (str(notes), "confirm"))
+                    with self.assertRaisesRegex(audit.Unavailable, r"\.worktrees not inspectable: linked or reparse path"):
+                        audit.inventory(root, True, ("feature/topic", TIP, 7), tree)
 
     def test_owned_temp_is_confirm_only_after_merge_and_last_registration_is_gone(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -412,7 +529,8 @@ class AuditRules(unittest.TestCase):
             {**pr_page(node), "pageInfo": {"hasNextPage": True}},
             {**pr_page(node), "totalCount": 2},
             pr_page({k: v for k, v in node.items() if k != "updatedAt"}),
-            pr_page({**node, "headRepository": {"nameWithOwner": "test/fork"}}),
+            pr_page({**node, "headRepository": None}),
+            pr_page(node, {**node, "headRepository": {"nameWithOwner": "test/fork"}}),
             pr_page({**node, "baseRepository": {"nameWithOwner": "test/wrong"}}),
             pr_page(pr_node(good)), None,
         )
@@ -425,6 +543,23 @@ class AuditRules(unittest.TestCase):
                     api.assert_called_once()
                 self.assertEqual(pulls[good][0]["state"], "merged")
                 self.assertIsNone(pulls.get(other))
+
+    def test_batch_discards_fork_prs_before_classifying_a_branch(self):
+        prs = audit.PullRequests(ROOT, "test/project", False)
+        branch = "feature/topic"
+        merged = pr_node(branch)
+        fork = {**pr_node(branch, state="OPEN"), "number": 8, "headRepository": {"nameWithOwner": "test/fork"}}
+        entry = {"branch": branch, "head": TIP, "ahead": 1,
+                 "activity": {"branch_reflog": "2026-11-01T00:00:00Z"}}
+        for nodes, numbers, category in (((fork, merged), [7], "retire-candidate"),
+                                         ((fork,), [], "confirm")):
+            response = {"data": {"repository": {"nameWithOwner": "test/project", "b0": pr_page(*nodes)}}}
+            with self.subTest(nodes=nodes), patch.object(prs, "api", return_value=response):
+                pulls = prs.branch_batch([branch])[branch]
+                self.assertEqual([pr["number"] for pr in pulls], numbers)
+                self.assertEqual(audit.classify(ROOT, entry, pulls, None, "main", "main", NEW, NOW)[0], category)
+                # Neither the open fork nor a merged same-repo PR with a different number proves this release.
+                self.assertEqual(audit.classify(ROOT, entry, pulls, (8, TIP), "main", "main", NEW, NOW)[0], "keep")
 
     def test_batch_only_trusts_partial_data_for_untouched_aliases(self):
         with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):
@@ -489,6 +624,20 @@ class NativeRetirement(unittest.TestCase):
             tree = project / ".worktrees" / "checkout"
             tree.parent.mkdir()
             git("worktree", "add", "-b", "feature/topic", str(tree))
+            outside = root / "outside"
+            outside.mkdir()
+            proof = outside / "keep.txt"
+            proof.write_text("outside the worktree\n")
+            link = tree / "outside-link"
+            try:
+                link.symlink_to("../../../outside", target_is_directory=True)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) != 1314:
+                    raise  # The focused AuditRules test reports the Windows privilege skip.
+            else:
+                git("config", "core.symlinks", "true")
+                git("-C", str(tree), "add", "outside-link")
+                self.assertTrue(git("-C", str(tree), "ls-files", "--stage", "outside-link").startswith("120000 "))
             git("-C", str(tree), "commit", "--allow-empty", "-m", "feature tip")
             tip = git("rev-parse", "feature/topic")
             git("commit", "--allow-empty", "-m", "different squash commit")
@@ -517,7 +666,8 @@ class NativeRetirement(unittest.TestCase):
                 return subprocess.run(
                     [PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
                      "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller,
-                    text=True, capture_output=True, encoding="utf-8", timeout=60,
+                    # Replace undecodable bytes: a localized Windows host can print errors in its ANSI code page.
+                    text=True, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
                 )
 
             def expect_refusal(path, reason, caller=project):
@@ -557,6 +707,7 @@ class NativeRetirement(unittest.TestCase):
             deleted = retire(alternate if os.name == "nt" else tree)
             self.assertEqual(deleted.returncode, 0, deleted.stdout + deleted.stderr)
             self.assertFalse(tree.exists())
+            self.assertEqual(proof.read_text(), "outside the worktree\n")
             self.assertEqual(git("branch", "--list", "feature/topic"), "")
             self.assertEqual(git("branch", "--show-current"), "main")
 

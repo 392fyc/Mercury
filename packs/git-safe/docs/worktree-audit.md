@@ -5,10 +5,13 @@ Run this read-only script at PR closeout and at handoff or session start. From t
 `python -B packs/git-safe/scripts/worktree_audit.py`. It locates the main checkout through Git and includes its
 registered task worktrees, otherwise unchecked-out local branches, and direct task directories under `.tmp/`.
 Use Python 3.9 or newer. Add `--with-prs` to read PRs from the GitHub repository identified by `origin`
-with an authenticated GitHub CLI. Use `--json` for machine-readable output. PR lookups have a deadline.
+with an authenticated GitHub CLI. GitHub SSH URLs over port 443 (`ssh://git@ssh.github.com:443/<owner>/<repo>`,
+with or without `.git`) are also recognized. Use `--json` for machine-readable output. PR lookups have a deadline.
 The inventory looks up branches first, in GitHub GraphQL batches of up to 25 branch names. Each branch needs
-one complete page (up to 25 PRs) with verified repository and branch details. An incomplete or failed result
-is unknown for the affected branches; it does not invalidate other verified results. The audit only looks up
+one complete page (up to 25 PRs) with verified repository and branch details. Same-named PRs from a different
+head repository are omitted before classification. If all PRs in a verified page are from forks, the branch has
+no same-repository PR. An incomplete or failed result is unknown for the affected branches; it does not invalidate
+other verified results. The audit only looks up
 a task directory's linked PR if none of its listed worktrees is still registered, using the remaining lookup time.
 Skipped or unavailable lookups are reported as unknown. The exact release check still looks up just its
 specified branch and requires a complete PR result.
@@ -16,6 +19,12 @@ specified branch and requires a complete PR result.
 - **Keep and report.** Keep work with changes or retained ignored content, recent or unknown activity, an open PR,
   a lock, or an uncertain owner or path. The audit and guarded retirement keep worktrees with any
   `assume-unchanged` or `skip-worktree` index entries: these flags can hide changes from `git status`.
+  A symlink is eligible only if Git tracks it as a symlink, its target matches the indexed target, and the
+  worktree passes the normal clean-tree checks. The audit does not descend through the link. Untracked or
+  changed symlinks and junctions or other reparse points (special Windows filesystem entries) block retirement.
+  If `.worktrees/` itself is a link or junction, the inventory marks it and the registered checkouts beneath
+  it as `KEEP` without inspecting those checkouts. The rest of the inventory is still listed, and the exact
+  release check refuses retirement while the root is linked.
   Conflicting owner markers and detached HEAD (no named branch) block
   retirement; detached checkouts with changes are also flagged. The multiple-worktrees-for-one-Issue flag is a hint
   for the owner, not a blocker for a named-branch checkout whose own PR is merged and that passes the other checks.
