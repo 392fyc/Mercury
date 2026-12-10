@@ -24,8 +24,8 @@ completion follow `mercury-task-contract.md`. Git writes use `git-safe` or the p
 The user runs `paseo reload` after changing the user-level configuration, then starts a new agent or uses
 `paseo agent reload <id>` to restart an existing agent's underlying process. A running session retains its
 launch catalog. The catalog is not a security boundary for host-shell access. From 0.20.2 the daemon does not
-cap a created agent's mode at its creator's: the creator's host permission flow decides whether `create_agent`
-runs. The daemon still refuses an agent raising its own mode or enabling unattended options for itself,
+cap a created agent's mode at its creator's, and no longer gates mode changes on other agents or schedules by the
+caller's mode: the caller's host permission flow decides whether those tool calls run. The daemon still refuses an agent raising its own mode or enabling unattended options for itself,
 permission answers outside its descendants, and reserved `paseo.*` labels
 ([getpaseo/paseo#12446](https://github.com/getpaseo/paseo/pull/12446),
 [self-mode ceiling](https://github.com/getpaseo/paseo/blob/v0.20.3/packages/server/src/server/agent/agent-caller-policy.ts#L238-L264)).
@@ -43,7 +43,7 @@ hold that step and continue independent work.
    those fields explicitly rather than relying on a provider default. A provider's default may be a model the user has
    not approved: check the current choices with `list_models` and pick the approved configuration. On the CLI,
    `paseo run` takes `--provider`, `--model`, `--thinking <id>` and `--mode` (installed 0.20.3 help, checked
-   2026-12-10). From 0.20.2 an agent can create an agent of another provider, for example a Claude agent creating a
+   2026-12-10). From 0.20.2 an agent can create an agent of a provider without modes, for example a Claude agent creating a
    Pi agent, without passing a mode ([getpaseo/paseo#12446](https://github.com/getpaseo/paseo/pull/12446)). When no
    mode is given, a child of the same provider inherits the creator's mode, and a provider with modes needs an explicit
    `settings.modeId` when the creator's mode cannot carry over
@@ -412,7 +412,7 @@ Compatibility for version 1) closes the request. Paseo may repeat a notice after
 finish notice when the peer already messaged the requester and did no further tool work. A peer that keeps
 running may send no notice by the deadline. Keep the deadline check below, including when a route such as
 the CLI fallback cannot confirm a finish subscription. See the [MCP reference](https://github.com/getpaseo/paseo/blob/v0.20.3/public-docs/mcp.md)
-and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.20.3/docs/agent-lifecycle.md#L207-L261).
+and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.20.3/docs/agent-lifecycle.md#L207-L262).
 
 Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
 the requester checks the peer's current address even if neither seat changed. Use the status report
@@ -539,7 +539,7 @@ Use the path only after a successful `msg-write` exit, then pass it as one argum
 [Paseo CLI reads the payload as UTF-8](https://github.com/getpaseo/paseo/blob/v0.20.3/packages/cli/src/commands/agent/send.ts#L108-L144).
 
 Use the queued form for older or unverified daemons and when the peer should finish its active turn first.
-On a verified daemon of 0.19.1 or later, an ordinary agent send can use the default steer. Without transport sender metadata
+On a verified daemon (checked on 0.19.1 and 0.20.3), an ordinary agent send can use the default steer. Without transport sender metadata
 the receiver treats the sender's identity as unverified under step 2, including for an older sender. A YAML
 envelope still carries no user authorization. The normal recipient and sender checks apply to every full
 envelope, including messages sent using a file.

@@ -80,7 +80,7 @@ the user has paused the peer or its queue is held after Stop, use read-only chec
 and known delivery state until the user resumes it. This applies to every send, including pointers and
 status queries prompted by a notice, deadline, or handoff. Hold an exchange that requires the recipient
 to remain asleep if readiness cannot be verified. Record confirmed Stop-held messages as undelivered.
-See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.20.3/docs/agent-lifecycle.md#L157-L261).
+See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.20.3/docs/agent-lifecycle.md#L157-L262).
 
 Before ending any turn with open outbound requests, the requester arranges deadline checks, including for
 parallel requests. If there is no authorized reminder or peer follow-up with a verified trigger for a
