@@ -6,7 +6,9 @@ Run this read-only script at PR closeout and at handoff or session start. From t
 registered task worktrees, otherwise unchecked-out local branches, and direct task directories under `.tmp/`.
 Use Python 3.9 or newer. Add `--with-prs` to read PRs from the GitHub repository identified by `origin`
 with an authenticated GitHub CLI. Use `--json` for machine-readable output. PR lookups have a deadline.
-An unavailable lookup is reported as unknown.
+Branch PR lookups run first. The audit only looks up a task directory's linked PR if none of its listed
+worktrees is still registered, using the remaining lookup time. Skipped or unavailable lookups are
+reported as unknown.
 
 - **Keep and report.** Keep work with changes or retained ignored content, recent or unknown activity, an open PR,
   a lock, or an uncertain owner or path. Conflicting owner markers and detached HEAD (no named branch) block
@@ -14,11 +16,15 @@ An unavailable lookup is reported as unknown.
   for the owner, not a blocker for a named-branch checkout whose own PR is merged and that passes the other checks.
   Activity fields identify the source of each timestamp. Directory timestamps alone do not
   establish inactivity. The ahead count compares against the locally recorded integration ref and can be positive
-  after a squash merge. Merge proof comes from the PR record, independent of the count.
+  after a squash merge. Guarded retirement requires a merged PR record, independent of the count.
 - **Needs user confirmation.** Old closed unmerged PRs, old branches without a PR that have unmerged commits
-  or were cut but never advanced, and unmarked task directories can be listed for confirmation. A marked task
-  directory is `CONFIRM` when an online lookup verifies its linked PR was merged and none of the worktrees in
-  its marker is still registered. Without that evidence (including offline or unknown PR state), it stays `KEEP`.
+  or were cut but never advanced, and unmarked task directories can be listed for confirmation. For an old
+  branch with no PR, a recorded creation commit different from its current tip, and no commits ahead of the
+  locally recorded `origin/<integration>` branch, `CONFIRM` points to the project's targeted cleanup
+  procedure for individual verification. That finding does not qualify the branch for `retire-worktree`.
+  A marked task directory is `CONFIRM` when an online lookup verifies its linked PR was merged and none of
+  the worktrees in its marker is still registered. Without that evidence (including offline or unknown PR
+  state), it stays `KEEP`.
   Nothing in this class is automatically removed.
 - **Retirement candidate.** The audit lists structurally eligible items as `RETIRE-CANDIDATE` and names the merged
   PR. The item still needs release confirmation. At closeout, the integrator supplies the exact branch,
@@ -27,7 +33,9 @@ An unavailable lookup is reported as unknown.
   evidence. A Git lock or known use by another session blocks retirement. A Paseo cwd match is evidence of
   possible use. A session may also work from another cwd through an absolute path.
 - **Excluded.** The inventory lists the main checkout, protected branches, long-lived or out-of-scope worktrees,
-  and reserved tool directories as `EXCLUDE`.
+  and reserved tool directories as `EXCLUDE`. Protected names include `main`, `master`, `develop`, the
+  integration branch, the GitHub-verified default branch and the branch named by local `origin/HEAD`,
+  even if the last two differ.
 
 From the main checkout, the authorized integrator uses the controlled entry for each exact released task:
 
@@ -37,8 +45,9 @@ powershell -File .mercury/packs/git-safe/scripts/git-safe.ps1 retire-worktree <b
 
 Omit `-WorktreePath` only when the branch has no registered checkout. The command verifies an exact merged
 same-repository PR targeting the integration branch or the default branch verified by GitHub. If GitHub
-cannot confirm the default branch, the command keeps everything; the read-only audit then lists only PRs into the integration branch as candidates. The integration and known default
-branches themselves remain excluded. The command also verifies the local tip and clean, registered,
+cannot confirm the default branch, the command keeps everything; the read-only audit then considers only
+PRs into the integration branch for `RETIRE-CANDIDATE`. The protected names above cannot be retired.
+The command also verifies the local tip and clean, registered,
 unlocked paths in the task worktree root. It uses non-force worktree removal and ordinary branch deletion.
 If ordinary branch deletion is refused after a squash or rebase merge, it repeats the exact merge and tip
 checks before using `git branch -D`. The command keeps worktrees with submodule repository data for the

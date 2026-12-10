@@ -265,14 +265,15 @@ def retained_names(values):
     return names | {"msg"}
 
 
-def temp_inventory(root, repo, retained, registered_paths, prs=None):
+def temp_inventory(root, repo, retained, registered_paths):
     parent = root / ".tmp"
     if not os.path.lexists(parent):
-        return [], {}
+        return [], {}, []
     if not normal_directory(parent):
         raise Unavailable(".tmp is not a regular directory")
     rows = []
     owners = defaultdict(set)
+    pending_prs = []
     for path in sorted(parent.iterdir()):
         if path.name.casefold() in retained:
             rows.append({"kind": "tmp", "path": str(path), "class": "exclude",
@@ -307,21 +308,29 @@ def temp_inventory(root, repo, retained, registered_paths, prs=None):
                     row["pr"] = {"number": marker["pr"], "state": "unknown"}
                 for name in named_trees:
                     owners[os.path.normcase(name)].add(row["owner"])
-                if prs is not None and row["pr"]:
-                    number = row["pr"]["number"]
-                    pr = prs.number(number)
-                    if pr and pr["number"] == number:
-                        row["pr"] = pr
-                        if pr["state"] == "merged" and not any(
-                                root / ".worktrees" / name in registered_paths for name in named_trees):
-                            row.update({"class": "confirm", "reason": "linked PR merged; owner may clean up"})
+                if row["pr"] and not any(root / ".worktrees" / name in registered_paths for name in named_trees):
+                    pending_prs.append(row)
         except (Unavailable, OSError) as exc:
             row["reason"] = str(exc)
-    return rows, owners
+    return rows, owners, pending_prs
+
+
+def lookup_temp_prs(pending, prs):
+    for row in pending:
+        number = row["pr"]["number"]
+        pr = prs.number(number)
+        if pr and pr["number"] == number:
+            row["pr"] = pr
+            if pr["state"] == "merged":
+                row.update({"class": "confirm", "reason": "linked PR merged; owner may clean up"})
+
+
+def protected_branches(*names):
+    return PROTECTED | {name.casefold() for name in names if name}
 
 
 def classify(root, entry, pulls, release, default, integration, creation, now):
-    if entry["branch"].casefold() in PROTECTED | {name.casefold() for name in (default, integration) if name}:
+    if entry["branch"].casefold() in protected_branches(default, integration):
         return "exclude", "protected branch"
     if entry.get("blocked"):
         return "keep", entry["blocked"]
@@ -353,7 +362,9 @@ def classify(root, entry, pulls, release, default, integration, creation, now):
     if any(pr["state"] == "merged" for pr in pulls):
         return "keep", "merged PR does not cover the local tip or target an allowed base branch"
     ahead = entry.get("ahead")
-    without_pr = not pulls and (creation == entry["head"] or (ahead is not None and ahead > 0))
+    if not pulls and integration and ahead == 0 and creation and creation != tip:
+        return "confirm", f"tip is contained in origin/{integration}; verify using the project's targeted cleanup procedure"
+    without_pr = not pulls and (creation == tip or (ahead is not None and ahead > 0))
     if without_pr or any(pr["state"] == "closed" for pr in pulls):
         return "confirm", "unmerged or never committed; obtain user confirmation before retiring"
     return "keep", "no proven merge or abandonment"
@@ -384,14 +395,15 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
         origin_head = git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD").strip()
     except Unavailable:
         origin_head = ""
-    default = prs.default or origin_head.removeprefix("origin/") or None
-    integration = params.get("integration_branch", default)
+    local_default = origin_head.removeprefix("origin/") or None
+    integration = params.get("integration_branch", prs.default or local_default)
     if integration is not None and (not isinstance(integration, str)
                                     or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", integration)
                                     or ".." in integration):
         raise Unavailable("invalid integration branch")
+    protected = protected_branches(prs.default, local_default, integration)
     registered_paths = {Path(tree["worktree"]) for tree in trees}
-    tmp, owners = temp_inventory(root, repo, retained, registered_paths, prs if online and not released else None)
+    tmp, owners, pending_tmp_prs = temp_inventory(root, repo, retained, registered_paths)
     issue_paths = defaultdict(set)
     for tree in trees[1:]:
         path = Path(tree["worktree"])
@@ -475,7 +487,6 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
         if branch is not None:
             edited, creation = last_changes(root, f"refs/heads/{branch}")
             entry["activity"]["branch_reflog"] = edited
-            protected = PROTECTED | {name.casefold() for name in (default, integration) if name}
             if branch.casefold() in protected:
                 entry.update({"class": "exclude", "reason": "protected branch"})
                 continue
@@ -498,6 +509,9 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
             except (OSError, Unavailable) as exc:
                 category, reason = "keep", str(exc)
         entry.update({"class": category, "reason": reason})
+    # Ownership is needed above, but optional marker PR queries only use the budget left after branch checks.
+    if online and not released:
+        lookup_temp_prs(pending_tmp_prs, prs)
     return {"root": str(root), "repo": repo, "integration": integration, "entries": rows if released else rows + tmp}
 
 

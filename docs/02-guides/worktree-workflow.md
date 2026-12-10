@@ -85,7 +85,7 @@ The worktree root (`.worktrees/`) is listed in `.gitignore` as `/.worktrees/` â€
 worktrees are transient and must not be committed.
 
 When creating an ignored `.tmp/<task>/`, record the Issue and worktree in
-`owner.json` as described in the [pack guide](../../packs/git-safe/docs/worktree-audit.md).
+`owner.json` as described in `packs/git-safe/docs/worktree-audit.md`.
 
 ---
 
@@ -189,9 +189,11 @@ All of these must hold:
    `git worktree remove` also deletes ignored files (`.handoff/`, `.tmp/`, a local
    `.env`), which `git status` alone does not show. If `git status` fails (broken
    `.git` link, damaged index) the state is unknown and counts as not clean.
-3. The branch is not `main`, `master`, `develop` or origin's default branch
+3. The branch is not `main`, `master`, `develop` or the branch named by local `origin/HEAD`
    (`git symbolic-ref refs/remotes/origin/HEAD`). The guarded and targeted commands refuse these before
-   any local delete. Nothing on the GitHub side stops a deletion of these
+   any local delete. The audit and guarded retirement also exclude the integration branch and the
+   GitHub-verified default branch, even when GitHub and local `origin/HEAD` disagree.
+   Nothing on the GitHub side stops a deletion of these
    branches in the Mercury-family repositories (`protected: false`), so this
    check is the only guard; never rely on remote branch protection.
 4. The checkout and exact branch tip have been released by the task owners.
@@ -200,10 +202,9 @@ All of these must hold:
 For an ordinary merged PR, run the guarded `retire-worktree` action described in
 [Leftover inventory](#leftover-inventory). It checks the exact release against a merged same-repository PR
 into the integration branch or the default branch verified by GitHub. If GitHub cannot confirm the default
-branch, retirement refuses; the read-only audit then lists only PRs into the integration branch. Neither the integration branch nor the known default branch can
-itself be retired. For an individually verified
-branch covered only by base ancestry, use the project's targeted cleanup
-procedure, `scripts/cleanup-worktree-branch.sh <branch> master` in Mercury.
+branch, retirement refuses; the read-only audit then considers only PRs into the integration branch for
+`RETIRE-CANDIDATE`. For an individually verified branch covered only by base ancestry, use the project's
+targeted cleanup procedure, `scripts/cleanup-worktree-branch.sh <branch> master` in Mercury.
 The targeted script verifies the merge and branch protection before removal,
 then reads the remote back. GitHub's automatic head-branch deletion handles the
 remote branch. Handle a surviving remote branch through the procedure below.
@@ -287,8 +288,8 @@ Never delete `main`, `master`, `develop` or the default branch this way.
 
 Run `python -B packs/git-safe/scripts/worktree_audit.py` at PR closeout and at handoff or session start.
 Add `--with-prs` for bounded GitHub lookups. The existing `bash scripts/worktree-reaper.sh --dry-run`
-entry includes these lookups. It uses `python3` if present, then `python`; it requires Python 3.9 or newer.
-See the [pack guide](../../packs/git-safe/docs/worktree-audit.md) for
+entry includes these lookups. It tries `python3` first, then `python`, and requires a working Python 3.9 or newer.
+See `packs/git-safe/docs/worktree-audit.md` for
 `owner.json`, the retained tool directory setting, and the evidence each classification uses.
 
 At closeout, confirm that the current owners have released the exact checkout and tip, and that important
@@ -299,9 +300,14 @@ owner markers and detached HEAD still block retirement. Multiple worktrees attri
 for the owner, not a blocker for a named-branch checkout whose own PR is merged and that passes the other checks.
 
 The unscoped shell `--prune` now refuses deletion. For a released, verified submodule worktree, use the
-targeted procedure above. The audit only lists `.tmp/<task>/` directories. A valid owner marker with a PR
-verified merged online and no listed worktree still registered yields `CONFIRM` for the owner to review.
-Marked directories with offline or unknown PR state stay `KEEP`. Only the owner applies the cleanup policy.
+targeted procedure above. An old branch with no PR, a tip different from its recorded creation commit, and no
+commits ahead of the locally recorded `origin/master` is listed as `CONFIRM`, not `RETIRE-CANDIDATE`.
+Verify each such branch with the targeted cleanup procedure above; `retire-worktree` still requires a merged PR.
+
+The audit only lists `.tmp/<task>/` directories. It skips a marker's PR lookup if any of its listed worktrees is
+still registered and checks the other markers' PRs only after branch PR lookups. A valid marker with no listed
+worktree still registered and a PR verified merged online yields `CONFIRM` for the owner to review. Marked
+directories with offline or unknown PR state stay `KEEP`. Only the owner applies the cleanup policy.
 
 ---
 
