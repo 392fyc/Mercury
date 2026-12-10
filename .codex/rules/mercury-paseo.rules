@@ -6,8 +6,9 @@
 # relay enablement as `paseo daemon pair --relay`, and that help no longer lists root `--relay`/`--no-relay`; they
 # stay forbidden defensively, since what an older CLI does with them is unverified.
 #
-# Deliberately not forbidden: `paseo send`, `paseo run` and the other agent operations. They grant no permission, and
-# peers may message each other with `paseo send --no-wait` (the CLI fallback). An early #831 plan listed `paseo send`; the user's decision of
+# Deliberately not forbidden: `paseo send`, `paseo run` and the other agent operations. They answer no permission
+# request. `paseo run --mode` starts an agent in the mode it names, which follows dispatch rule 1 (fit the role and
+# the user's authorization for the task). Peers may message each other with `paseo send --no-wait` (the CLI fallback). An early #831 plan listed `paseo send`; the user's decision of
 # 2026-11-30 to keep the command rules minimal (#833) dropped it.
 #
 # Known gaps: the official Getting started page says a bare `paseo` starts the daemon and asks whether to enable relay;

@@ -48,6 +48,9 @@ hold that step and continue independent work.
    mode is given, a child of the same provider inherits the creator's mode, and a provider with modes needs an explicit
    `settings.modeId` when the creator's mode cannot carry over
    ([mode resolution](https://github.com/getpaseo/paseo/blob/v0.20.3/packages/server/src/server/agent/create-agent-mode.ts#L45-L84)).
+   Paseo no longer limits that mode to the creator's, so the creator chooses it: an explicit or inherited mode must
+   fit the new agent's role and stay within what the user has authorized for the task. When that cannot be confirmed,
+   do not create the agent and ask the user.
 2. **Only the integrating agent makes authorized Git writes.** An executor without that role changes ordinary
    files in the task worktree. When a check needs staging or any other Git write, that executor stops and
    hands the check back with the reason. It never constructs a substitute index or repository (`GIT_INDEX_FILE`,
