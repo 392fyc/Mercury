@@ -27,6 +27,17 @@ NEW = "b" * 40
 NOW = datetime(2026, 12, 7, tzinfo=timezone.utc)
 
 
+def pr_node(branch, state="MERGED"):
+    repo = {"nameWithOwner": "test/project"}
+    return {"number": 7, "state": state, "headRefName": branch, "headRefOid": TIP,
+            "baseRefName": "main", "headRepository": repo, "baseRepository": repo,
+            "updatedAt": "2026-12-06T00:00:00Z"}
+
+
+def pr_page(*nodes):
+    return {"totalCount": len(nodes), "pageInfo": {"hasNextPage": False}, "nodes": list(nodes)}
+
+
 class AuditRules(unittest.TestCase):
     def test_caller_alias_still_identifies_a_subdirectory_of_the_target_worktree(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -163,6 +174,8 @@ class AuditRules(unittest.TestCase):
                     return "https://github.com/test/project.git"
                 if args[0] == "for-each-ref":
                     return "refs/heads/main\0" + TIP + "\nrefs/heads/feature/topic\0" + TIP + "\n"
+                if args[0] == "ls-files":
+                    return ""
                 if args[0] == "status":
                     return " M notes.md\0" if path == a else ""
                 raise audit.Unavailable("not available")
@@ -210,7 +223,7 @@ class AuditRules(unittest.TestCase):
                     return "".join(f"refs/heads/{name}\0{tip}\n" for name, tip in heads.items())
                 if args[0] == "rev-parse":
                     return heads[args[-1].removeprefix("refs/heads/")]
-                if args[0] in {"status", "check-ignore"}:
+                if args[0] in {"status", "check-ignore", "ls-files"}:
                     return ""
                 raise audit.Unavailable("not available")
 
@@ -243,6 +256,16 @@ class AuditRules(unittest.TestCase):
                 conflict = released(branch, tip, number, path)
                 self.assertEqual((conflict["class"], conflict["reason"]), ("keep", "conflicting owner markers"))
 
+    def test_index_flags_block_worktrees_even_when_status_would_be_clean(self):
+        for tag, reason in (("h", "assume-unchanged"), ("S", "skip-worktree"),
+                            ("s", "assume-unchanged and skip-worktree")):
+            with self.subTest(tag=tag), patch.object(audit, "git", side_effect=[f"H ordinary\0{tag} file\0", ""]) as git:
+                with self.assertRaisesRegex(audit.Unavailable, f"index has {reason} entries"):
+                    audit.dirty_status(ROOT)
+                git.assert_called_once_with(ROOT, "ls-files", "-v", "-z")
+        with patch.object(audit, "git", side_effect=["H ordinary\0", ""]):
+            self.assertEqual(audit.dirty_status(ROOT), "clean")
+
     def test_ignored_evidence_and_untracked_files_are_not_regenerable_caches(self):
         with patch.object(audit, "git", return_value="!! .tmp/report.md\0"):
             self.assertEqual(audit.dirty_status(ROOT), "ignored")
@@ -272,6 +295,25 @@ class AuditRules(unittest.TestCase):
         for bad in ("../other", "foo/bar", "foo\\bar", "name.", ".", "C:"):
             with self.subTest(name=bad), self.assertRaises(audit.Unavailable):
                 audit.retained_names([bad])
+
+    def test_uninspectable_temp_is_reported_without_losing_git_inventory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            (root / ".tmp").touch()
+            trees = [{"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"}]
+
+            def git_fixture(path, *args):
+                if args[0] == "for-each-ref":
+                    return f"refs/heads/feature/topic\0{TIP}\n"
+                raise audit.Unavailable("not available")
+
+            with patch.object(audit, "worktrees", return_value=trees), patch.object(audit, "git", git_fixture):
+                main, branch, task = audit.inventory(root, False)["entries"]
+                self.assertEqual((main["class"], branch["branch"]), ("exclude", "feature/topic"))
+                self.assertEqual((task["kind"], task["path"], task["class"]), ("tmp", str(root / ".tmp"), "keep"))
+                self.assertEqual(task["reason"], "not inspectable: not a regular directory")
+                with self.assertRaisesRegex(audit.Unavailable, r"\.tmp not inspectable: not a regular directory"):
+                    audit.inventory(root, False, ("feature/topic", TIP, 7))
 
     def test_owned_temp_is_confirm_only_after_merge_and_last_registration_is_gone(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -320,10 +362,10 @@ class AuditRules(unittest.TestCase):
                 if args[0] == "remote":
                     return "https://github.com/test/project.git"
                 if args[0] == "for-each-ref":
-                    return f"refs/heads/feature/topic\0{TIP}\n"
+                    return f"refs/heads/feature/topic\0{TIP}\nrefs/heads/feature/second\0{TIP}\n"
                 raise audit.Unavailable("not available")
 
-            def response(path, args, timeout):
+            def response(path, args, timeout, allowed):
                 nonlocal clock
                 endpoint = args[6]
                 endpoints.append(endpoint)
@@ -334,26 +376,73 @@ class AuditRules(unittest.TestCase):
                 if endpoint == "repos/test/project":
                     clock += 2
                     value = {**repo, "default_branch": "main"}
-                elif endpoint == "repos/test/project/pulls":
+                elif endpoint == "graphql":
                     clock += 4
-                    value = [[merged]]
+                    self.assertEqual(args[5], "POST")
+                    self.assertIn('b0:pullRequests(headRefName:"feature/topic"', args[-1])
+                    self.assertIn('b1:pullRequests(headRefName:"feature/second"', args[-1])
+                    value = {"data": {"repository": {"nameWithOwner": "test/project",
+                                                    "b0": pr_page(pr_node("feature/topic")),
+                                                    "b1": pr_page(pr_node("feature/second", state="OPEN"))}}}
                 else:
                     clock += timeout  # Slow marker lookups together exhaust the 20-second budget.
                     value = {**merged, "number": int(endpoint.rsplit("/", 1)[-1])}
-                return SimpleNamespace(stdout=json.dumps(value))
+                return SimpleNamespace(stdout=json.dumps(value), returncode=0)
 
             with (patch.object(audit, "worktrees", return_value=trees),
                   patch.object(audit, "git", git_fixture),
                   patch.object(audit, "command", response),
                   patch.object(audit.time, "monotonic", side_effect=lambda: clock)):
-                _, branch, *tasks = audit.inventory(root, True)["entries"]
-            self.assertEqual(endpoints, ["repos/test/project", "repos/test/project/pulls",
+                _, branch, second, *tasks = audit.inventory(root, True)["entries"]
+            self.assertEqual((second["class"], second["reason"]), ("keep", "open PR"))
+            self.assertEqual(endpoints, ["repos/test/project", "graphql",
                                          "repos/test/project/pulls/37", "repos/test/project/pulls/38",
                                          "repos/test/project/pulls/39"])
             self.assertEqual(clock, 20)
             self.assertEqual(branch["class"], "retire-candidate")
             self.assertEqual([row["class"] for row in tasks], ["confirm", "confirm", "confirm", "keep"])
             self.assertEqual(tasks[-1]["pr"], {"number": 40, "state": "unknown"})
+
+    def test_batch_rejects_incomplete_or_mismatched_alias_without_losing_the_other(self):
+        with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):
+            prs = audit.PullRequests(ROOT, "test/project", True)
+        good, other = "feature/good", "feature/other"
+        node = pr_node(other)
+        bad_pages = (
+            {**pr_page(node), "pageInfo": {"hasNextPage": True}},
+            {**pr_page(node), "totalCount": 2},
+            pr_page({k: v for k, v in node.items() if k != "updatedAt"}),
+            pr_page({**node, "headRepository": {"nameWithOwner": "test/fork"}}),
+            pr_page({**node, "baseRepository": {"nameWithOwner": "test/wrong"}}),
+            pr_page(pr_node(good)), None,
+        )
+        for page in bad_pages:
+            with self.subTest(page=page):
+                response = {"data": {"repository": {"nameWithOwner": "test/project",
+                                                    "b0": pr_page(pr_node(good)), "b1": page}}}
+                with patch.object(prs, "api", return_value=response) as api:
+                    pulls = prs.branches([good, other])
+                    api.assert_called_once()
+                self.assertEqual(pulls[good][0]["state"], "merged")
+                self.assertIsNone(pulls.get(other))
+
+    def test_batch_only_trusts_partial_data_for_untouched_aliases(self):
+        with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):
+            prs = audit.PullRequests(ROOT, "test/project", True)
+        names = ["feature/empty", "feature/failed"]
+        data = {"repository": {"nameWithOwner": "test/project", "b0": pr_page(), "b1": pr_page()}}
+        for errors, expected in (([{"path": ["repository", "b1", "nodes"], "message": "timed out"}], []),
+                                 ([{"message": "unscoped failure"}], None)):
+            with self.subTest(errors=errors), patch.object(audit, "command", return_value=SimpleNamespace(
+                    stdout=json.dumps({"data": data, "errors": errors}), returncode=1)):
+                pulls = prs.branches(names)
+                self.assertEqual(pulls.get(names[0]), expected)
+                self.assertIsNone(pulls.get(names[1]))
+        with (patch.object(prs, "BATCH_SIZE", 1), patch.object(prs, "api", side_effect=[
+                audit.Unavailable("timed out"), {"data": data}])):
+            pulls = prs.branches(names)
+            self.assertIsNone(pulls.get(names[0]))
+            self.assertEqual(pulls.get(names[1]), [])
 
     def test_pr_lookup_requires_complete_pages_and_github_repository_identity(self):
         with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):

@@ -189,6 +189,9 @@ All of these must hold:
    `git worktree remove` also deletes ignored files (`.handoff/`, `.tmp/`, a local
    `.env`), which `git status` alone does not show. If `git status` fails (broken
    `.git` link, damaged index) the state is unknown and counts as not clean.
+   The audit and guarded `retire-worktree` also check `git ls-files -v -z` and keep the worktree if
+   the index has any `assume-unchanged` or `skip-worktree` entry. These flags can hide local edits from
+   `git status`; an empty status is not enough.
 3. The branch is not `main`, `master`, `develop` or the branch named by local `origin/HEAD`
    (`git symbolic-ref refs/remotes/origin/HEAD`). The guarded and targeted commands refuse these before
    any local delete. The audit and guarded retirement also exclude the integration branch and the
@@ -287,8 +290,9 @@ Never delete `main`, `master`, `develop` or the default branch this way.
 ## Leftover inventory
 
 Run `python -B packs/git-safe/scripts/worktree_audit.py` at PR closeout and at handoff or session start.
-Add `--with-prs` for bounded GitHub lookups. The existing `bash scripts/worktree-reaper.sh --dry-run`
-entry includes these lookups. It tries `python3` first, then `python`, and requires a working Python 3.9 or newer.
+Add `--with-prs` for bounded GitHub lookups. The inventory requests multiple branches per query; a branch
+whose results are incomplete or unverified stays at unknown PR state. The existing
+`bash scripts/worktree-reaper.sh --dry-run` entry includes these lookups. It tries `python3` first, then `python`, and requires a working Python 3.9 or newer.
 See `packs/git-safe/docs/worktree-audit.md` for
 `owner.json`, the retained tool directory setting, and the evidence each classification uses.
 
@@ -307,7 +311,9 @@ Verify each such branch with the targeted cleanup procedure above; `retire-workt
 The audit only lists `.tmp/<task>/` directories. It skips a marker's PR lookup if any of its listed worktrees is
 still registered and checks the other markers' PRs only after branch PR lookups. A valid marker with no listed
 worktree still registered and a PR verified merged online yields `CONFIRM` for the owner to review. Marked
-directories with offline or unknown PR state stay `KEEP`. Only the owner applies the cleanup policy.
+directories with offline or unknown PR state stay `KEEP`. If `.tmp/` itself cannot be inspected (for example,
+if it is a link), the audit lists it as one `KEEP` entry and continues listing Git worktrees and branches.
+Guarded retirement refuses instead because it cannot verify ownership. Only the owner applies the cleanup policy.
 
 ---
 

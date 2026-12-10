@@ -139,6 +139,11 @@ def last_changes(root, ref):
 
 
 def dirty_status(root):
+    # Status can miss changes hidden by index flags. -v lowercases assume-unchanged tags; S is skip-worktree.
+    for item in git(root, "ls-files", "-v", "-z").split("\0"):
+        if item and item[0] in "Sabcdefghijklmnopqrstuvwxyz":
+            flag = {"S": "skip-worktree", "s": "assume-unchanged and skip-worktree"}.get(item[0], "assume-unchanged")
+            raise Unavailable(f"worktree index has {flag} entries; cleanliness cannot be verified")
     # Ignore only the regenerable caches named in the worktree lifecycle guide.
     raw = git(root, "status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=all",
               "--ignore-submodules=none", "--no-renames")
@@ -185,6 +190,9 @@ def eligible_tree(root, path, branch, head):
 
 
 class PullRequests:
+    BATCH_SIZE = 25
+    PAGE_SIZE = 25
+
     def __init__(self, root, repo, enabled):
         self.root = root
         self.repo = repo
@@ -205,12 +213,17 @@ class PullRequests:
         remaining = self.deadline - time.monotonic()
         if not self.enabled or remaining <= 0:
             raise Unavailable("PR lookup unavailable")
-        out = command(self.root, ["gh", "api", "--hostname", "github.com", "--method", "GET", endpoint, *args],
-                      timeout=min(remaining, 6)).stdout
+        graphql = endpoint == "graphql"
+        method = "POST" if graphql else "GET"
+        response = command(self.root, ["gh", "api", "--hostname", "github.com", "--method", method, endpoint, *args],
+                           timeout=min(remaining, 6), allowed=(0, 1) if graphql else (0,))
         try:
-            return json.loads(out)
+            value = json.loads(response.stdout)
         except ValueError as exc:
             raise Unavailable("incomplete PR response") from exc
+        if response.returncode and not (graphql and isinstance(value, dict) and value.get("errors")):
+            raise Unavailable("PR lookup failed")
+        return value
 
     def details(self, value):
         try:
@@ -248,6 +261,68 @@ class PullRequests:
         except (AttributeError, Unavailable):
             return None
 
+    def branch_page(self, page, branch):
+        try:
+            nodes = page["nodes"]
+            count = page["totalCount"]
+            if (page["pageInfo"]["hasNextPage"] is not False or not isinstance(nodes, list)
+                    or type(count) is not int or count != len(nodes) or count > self.PAGE_SIZE):
+                return None
+            pulls = []
+            for node in nodes:
+                number, state, base, head, updated = (node[key] for key in
+                                                     ("number", "state", "baseRefName", "headRefOid", "updatedAt"))
+                if (type(number) is not int or number < 1 or state not in ("OPEN", "CLOSED", "MERGED")
+                        or not isinstance(base, str) or not base or node["headRefName"] != branch
+                        or not isinstance(head, str) or not OID.fullmatch(head) or not timestamp(updated)
+                        or any(node[key]["nameWithOwner"].casefold() != self.repo.casefold()
+                               for key in ("headRepository", "baseRepository"))):
+                    return None
+                pulls.append({"number": number, "state": state.lower(), "base": base, "branch": branch,
+                              "head": head, "same_repo": True, "updated": updated})
+            return pulls if len({pr["number"] for pr in pulls}) == count else None
+        except (AttributeError, KeyError, TypeError):
+            return None
+
+    def branch_batch(self, names):
+        owner, repo = map(json.dumps, self.repo.split("/"))
+        aliases = {f"b{i}": name for i, name in enumerate(names)}
+        fields = "totalCount pageInfo{hasNextPage} nodes{number state baseRefName headRefName headRefOid updatedAt " \
+                 "baseRepository{nameWithOwner} headRepository{nameWithOwner}}"
+        queries = " ".join(f"{alias}:pullRequests(headRefName:{json.dumps(name)},states:[OPEN,CLOSED,MERGED],"
+                           f"first:{self.PAGE_SIZE}){{{fields}}}" for alias, name in aliases.items())
+        query = f"query{{repository(owner:{owner},name:{repo}){{nameWithOwner {queries}}}}}"
+        try:
+            value = self.api("graphql", "-f", f"query={query}")
+            errors = value.get("errors", [])
+            if not isinstance(errors, list):
+                return {}
+            failed = set()
+            for error in errors:
+                path = error["path"]
+                if (not isinstance(path, list) or len(path) < 2 or path[0] != "repository"
+                        or not isinstance(path[1], str) or path[1] not in aliases):
+                    return {}  # The error cannot be isolated to a single alias.
+                failed.add(path[1])
+            data = value["data"]["repository"]
+            if data["nameWithOwner"].casefold() != self.repo.casefold():
+                return {}
+            return {branch: self.branch_page(data.get(alias), branch)
+                    for alias, branch in aliases.items() if alias not in failed}
+        except (Unavailable, AttributeError, KeyError, TypeError):
+            return {}
+
+    def branches(self, names):
+        if not self.enabled:
+            return {}
+        result = {}
+        names = list(dict.fromkeys(names))
+        for i in range(0, len(names), self.BATCH_SIZE):
+            if time.monotonic() >= min(self.deadline, COMMAND_DEADLINE):
+                break
+            result.update(self.branch_batch(names[i:i + self.BATCH_SIZE]))
+        return result
+
     def number(self, number):
         try:
             return self.details(self.api(f"repos/{self.repo}/pulls/{number}"))
@@ -267,10 +342,11 @@ def retained_names(values):
 
 def temp_inventory(root, repo, retained, registered_paths):
     parent = root / ".tmp"
-    if not os.path.lexists(parent):
+    try:
+        if not normal_directory(parent):
+            raise Unavailable("not a regular directory")
+    except FileNotFoundError:
         return [], {}, []
-    if not normal_directory(parent):
-        raise Unavailable(".tmp is not a regular directory")
     rows = []
     owners = defaultdict(set)
     pending_prs = []
@@ -403,7 +479,14 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
         raise Unavailable("invalid integration branch")
     protected = protected_branches(prs.default, local_default, integration)
     registered_paths = {Path(tree["worktree"]) for tree in trees}
-    tmp, owners, pending_tmp_prs = temp_inventory(root, repo, retained, registered_paths)
+    try:
+        tmp, owners, pending_tmp_prs = temp_inventory(root, repo, retained, registered_paths)
+    except (OSError, Unavailable) as exc:
+        reason = f"not inspectable: {exc}"
+        if released:
+            raise Unavailable(f".tmp {reason}") from exc
+        tmp = [{"kind": "tmp", "path": str(root / ".tmp"), "class": "keep", "reason": reason, "pr": None}]
+        owners, pending_tmp_prs = {}, []
     issue_paths = defaultdict(set)
     for tree in trees[1:]:
         path = Path(tree["worktree"])
@@ -471,6 +554,9 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
             if released and released_path is not None:
                 entry["blocked"] = "released worktree registration disappeared"
             rows.append(entry)
+    if not released:
+        branch_pulls = prs.branches(row["branch"] for row in rows if "class" not in row and row["branch"]
+                                    and row["branch"].casefold() not in protected)
     for entry in rows:
         if "class" in entry:
             continue
@@ -490,7 +576,7 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
             if branch.casefold() in protected:
                 entry.update({"class": "exclude", "reason": "protected branch"})
                 continue
-            pulls = target_pulls if released else prs.branch(branch)
+            pulls = target_pulls if released else branch_pulls.get(branch)
             entry["prs"] = pulls
             if pulls:
                 entry["activity"]["pull_requests"] = max((pr["updated"] for pr in pulls if pr["updated"]), default=None)

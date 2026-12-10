@@ -6,12 +6,17 @@ Run this read-only script at PR closeout and at handoff or session start. From t
 registered task worktrees, otherwise unchecked-out local branches, and direct task directories under `.tmp/`.
 Use Python 3.9 or newer. Add `--with-prs` to read PRs from the GitHub repository identified by `origin`
 with an authenticated GitHub CLI. Use `--json` for machine-readable output. PR lookups have a deadline.
-Branch PR lookups run first. The audit only looks up a task directory's linked PR if none of its listed
-worktrees is still registered, using the remaining lookup time. Skipped or unavailable lookups are
-reported as unknown.
+The inventory looks up branches first, in GitHub GraphQL batches of up to 25 branch names. Each branch needs
+one complete page (up to 25 PRs) with verified repository and branch details. An incomplete or failed result
+is unknown for the affected branches; it does not invalidate other verified results. The audit only looks up
+a task directory's linked PR if none of its listed worktrees is still registered, using the remaining lookup time.
+Skipped or unavailable lookups are reported as unknown. The exact release check still looks up just its
+specified branch and requires a complete PR result.
 
 - **Keep and report.** Keep work with changes or retained ignored content, recent or unknown activity, an open PR,
-  a lock, or an uncertain owner or path. Conflicting owner markers and detached HEAD (no named branch) block
+  a lock, or an uncertain owner or path. The audit and guarded retirement keep worktrees with any
+  `assume-unchanged` or `skip-worktree` index entries: these flags can hide changes from `git status`.
+  Conflicting owner markers and detached HEAD (no named branch) block
   retirement; detached checkouts with changes are also flagged. The multiple-worktrees-for-one-Issue flag is a hint
   for the owner, not a blocker for a named-branch checkout whose own PR is merged and that passes the other checks.
   Activity fields identify the source of each timestamp. Directory timestamps alone do not
@@ -82,5 +87,7 @@ the markers or infers ownership from a directory name.
 The script lists `.tmp/msg/` as excluded and leaves its contents alone. Projects list other long-lived tool directories by exact name under
 `params.retained_task_dirs` in `.mercury/config.json`. Use direct child names with letters, digits, underscore,
 dot or hyphen, starting with a letter, digit or underscore, with no trailing dot. The script reads marker files
-only from ordinary directories and skips links and reparse points. Downstream agents use the audit and their
-authorized retirement entry in their own project.
+only from ordinary directories and skips links and reparse points. If `.tmp/` itself is linked, not a
+regular directory, or otherwise not inspectable, the inventory reports one `KEEP` entry for `.tmp/` and still
+lists Git worktrees and branches. The exact release check refuses in that case because it cannot verify
+ownership. Downstream agents use the audit and their authorized retirement entry in their own project.
