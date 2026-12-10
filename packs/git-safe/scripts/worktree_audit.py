@@ -207,6 +207,23 @@ def link_target(path):
     return target
 
 
+def indexed_link(path, item, info, links, folded):
+    """Return the index entry for this on-disk link, allowing a case-only difference that the file system resolves."""
+    key = os.fsencode(item.relative_to(path).as_posix())
+    if key in links:
+        return links[key]
+    # A case-insensitive file system can show a different case than the index. Accept that only for a single
+    # case-equal index entry whose path, read without following links, is this same link.
+    candidates = folded.get(os.fsdecode(key).casefold(), [])
+    if len(candidates) != 1 or not info.st_ino:
+        return None
+    try:
+        same = os.path.samestat(info, (path / os.fsdecode(candidates[0])).lstat())
+    except OSError:
+        return None
+    return links[candidates[0]] if same else None
+
+
 def check_worktree_paths(path):
     expires = min(time.monotonic() + 8, COMMAND_DEADLINE)
     # Use bytes: -z preserves path names as-is, including line breaks. Only a resolved
@@ -226,6 +243,9 @@ def check_worktree_paths(path):
     def walk_error(exc):
         raise Unavailable("could not inspect worktree paths") from exc
 
+    folded = {}
+    for name in links:
+        folded.setdefault(os.fsdecode(name).casefold(), []).append(name)
     checks = []
     for directory, dirs, files in os.walk(path, onerror=walk_error):
         for name in dirs + files:
@@ -235,7 +255,7 @@ def check_worktree_paths(path):
             info = item.lstat()
             if stat.S_ISLNK(info.st_mode) and (
                     not reparse(info) or getattr(info, "st_reparse_tag", None) == SYMLINK_TAG):
-                oid = links.get(os.fsencode(item.relative_to(path).as_posix()))
+                oid = indexed_link(path, item, info, links, folded)
                 if not oid:
                     raise Unavailable("untracked or changed symlink")
                 checks.append((oid, link_target(item)))

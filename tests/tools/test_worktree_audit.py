@@ -324,6 +324,45 @@ class AuditRules(unittest.TestCase):
                   self.assertRaisesRegex(audit.Unavailable, "could not read")):
                 audit.blobs(repo, [first])  # Trailing bytes after the last object.
 
+    def test_a_case_only_path_difference_needs_the_same_link_on_disk(self):
+        index = f"120000 {TIP} 0\tassets/link\x00120000 {TIP} 0\tother\x00".encode("ascii")
+        info = SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0, st_ino=7, st_dev=1)
+
+        def git_fixture(path, *args, raw=False, input=None):
+            if args == ("ls-files", "--stage", "-z"):
+                return index
+            return f"{TIP} blob 10\n".encode("ascii") + b"../outside\n"
+
+        def lstat_same(self):
+            return info
+
+        def lstat_other(self):
+            if self.as_posix().endswith("assets/link"):
+                return SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0, st_ino=8, st_dev=1)
+            return info
+
+        def lstat_missing(self):
+            if self.as_posix().endswith("assets/link"):
+                raise FileNotFoundError(self)
+            return info
+
+        walk = [(ROOT, ["Assets"], []), (ROOT / "Assets", [], ["link"])]
+        dir_info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0, st_ino=6, st_dev=1)
+        for label, lstat, reason in (("same link", lstat_same, None),
+                                     ("different file", lstat_other, "untracked or changed symlink"),
+                                     ("case-sensitive file system", lstat_missing, "untracked or changed symlink")):
+            def lstat_fixture(self, lstat=lstat):
+                return dir_info if self.name == "Assets" else lstat(self)
+
+            with (self.subTest(label=label), patch.object(audit, "git", git_fixture),
+                  patch.object(audit.os, "walk", return_value=[(d, list(ds), fs) for d, ds, fs in walk]),
+                  patch.object(Path, "lstat", lstat_fixture), patch.object(audit.os, "readlink", return_value=b"../outside")):
+                if reason:
+                    with self.assertRaisesRegex(audit.Unavailable, reason):
+                        audit.check_worktree_paths(ROOT)
+                else:
+                    audit.check_worktree_paths(ROOT)
+
     def test_only_unchanged_indexed_symlinks_pass_the_worktree_path_check(self):
         def git_fixture(path, *args, raw=False, input=None):
             self.assertTrue(raw)

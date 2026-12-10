@@ -20,7 +20,9 @@ specified branch and requires a complete PR result.
   a lock, or an uncertain owner or path. The audit and guarded retirement keep worktrees with any
   `assume-unchanged` or `skip-worktree` index entries: these flags can hide changes from `git status`.
   A symlink is eligible only if Git tracks it as a symlink, its target matches the indexed target, and the
-  worktree passes the normal clean-tree checks. The audit does not descend through the link. Untracked or
+  worktree passes the normal clean-tree checks. The audit does not descend through the link. On a case-insensitive
+  file system, a path that differs from the index only in letter case is accepted when exactly one index entry
+  matches it that way and both spellings, read without following links, name the same link. Untracked or
   changed symlinks and junctions or other reparse points (special Windows filesystem entries) block retirement.
   If `.worktrees/` itself is a link or junction, the inventory marks it and the registered checkouts beneath
   it as `KEEP` without inspecting those checkouts. The rest of the inventory is still listed, and the exact
