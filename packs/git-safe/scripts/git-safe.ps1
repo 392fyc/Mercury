@@ -552,11 +552,13 @@ switch ($Action) {
 
     function Confirm-Retirement([string]$ExpectedPath) {
       $audit = Join-Path $scriptDir "worktree_audit.py"
+      # Windows keeps "python"; elsewhere prefer python3, as the shell entry does.
+      $python = if ($env:OS -eq "Windows_NT" -or -not (Get-Command python3 -ErrorAction SilentlyContinue)) { "python" } else { "python3" }
       $auditArgs = @("-B", $audit, "--json", "--released", $branch, $head, $number)
       if ($ExpectedPath) { $auditArgs += @("--released-path", $ExpectedPath, "--caller-path", $callerPath) }
       Push-Location -LiteralPath $repoRoot
       try {
-        $raw = Invoke-Utf8Native "python" $auditArgs -WithStderr
+        $raw = Invoke-Utf8Native $python $auditArgs -WithStderr
         $auditExit = $LASTEXITCODE
       } finally {
         Pop-Location

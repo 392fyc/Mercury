@@ -36,8 +36,8 @@ powershell -File .mercury/packs/git-safe/scripts/git-safe.ps1 retire-worktree <b
 ```
 
 Omit `-WorktreePath` only when the branch has no registered checkout. The command verifies an exact merged
-same-repository PR targeting the integration branch or the default branch verified by GitHub. If the default
-branch cannot be verified, only the integration branch is an allowed target. The integration and known default
+same-repository PR targeting the integration branch or the default branch verified by GitHub. If GitHub
+cannot confirm the default branch, the command keeps everything; the read-only audit then lists only PRs into the integration branch as candidates. The integration and known default
 branches themselves remain excluded. The command also verifies the local tip and clean, registered,
 unlocked paths in the task worktree root. It uses non-force worktree removal and ordinary branch deletion.
 If ordinary branch deletion is refused after a squash or rebase merge, it repeats the exact merge and tip

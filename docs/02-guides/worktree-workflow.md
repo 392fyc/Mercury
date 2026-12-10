@@ -199,8 +199,8 @@ All of these must hold:
 
 For an ordinary merged PR, run the guarded `retire-worktree` action described in
 [Leftover inventory](#leftover-inventory). It checks the exact release against a merged same-repository PR
-into the integration branch or the default branch verified by GitHub. If the default is unknown, only the
-integration branch is an allowed target. Neither the integration branch nor the known default branch can
+into the integration branch or the default branch verified by GitHub. If GitHub cannot confirm the default
+branch, retirement refuses; the read-only audit then lists only PRs into the integration branch. Neither the integration branch nor the known default branch can
 itself be retired. For an individually verified
 branch covered only by base ancestry, use the project's targeted cleanup
 procedure, `scripts/cleanup-worktree-branch.sh <branch> master` in Mercury.

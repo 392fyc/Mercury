@@ -23,7 +23,15 @@ git init --quiet "$fixture"
 
 # Give the reaper a controlled PATH. Restore the real PATH for Python's Git subprocesses.
 export REAPER_PYTHON REAPER_PATH="$PATH" REAPER_DIRNAME
-REAPER_PYTHON=$(command -v python || command -v python3)
+REAPER_PYTHON=
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 &&
+    "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    REAPER_PYTHON=$(command -v "$candidate")
+    break
+  fi
+done
+test -n "$REAPER_PYTHON"
 REAPER_DIRNAME=$(command -v dirname)
 shell=$(command -v bash)
 cat > "$bin/python3" <<'SH'

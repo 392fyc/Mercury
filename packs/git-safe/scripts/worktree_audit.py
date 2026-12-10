@@ -332,6 +332,8 @@ def classify(root, entry, pulls, release, default, integration, creation, now):
     tip = entry["head"]
     if release and tip != release[1]:
         return "keep", "release tip does not match the local branch"
+    if release and not default:
+        return "keep", "default branch could not be verified on GitHub"
     allowed_bases = tuple(name for name in (integration, default) if name)
     if allowed_bases and tip and OID.fullmatch(tip):
         for pr in pulls:

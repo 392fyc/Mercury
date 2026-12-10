@@ -78,7 +78,8 @@ class AuditRules(unittest.TestCase):
         self.assertEqual(result("stable", "stable"), "retire")
         self.assertEqual(result("stable", "stable", release=None), "retire-candidate")
         self.assertEqual(result("integration", "stable"), "retire")
-        self.assertEqual(result("integration", None), "retire")
+        self.assertEqual(result("integration", None), "keep")
+        self.assertEqual(result("integration", None, release=None), "retire-candidate")
         self.assertEqual(result("stable", None), "keep")
         self.assertEqual(result("unrelated", "stable"), "keep")
         for protected in ("stable", "integration"):

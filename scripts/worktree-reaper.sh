@@ -15,11 +15,16 @@ case "$#:$*" in
     ;;
 esac
 
-if command -v python3 >/dev/null 2>&1; then
-  python_cmd=python3
-elif command -v python >/dev/null 2>&1; then
-  python_cmd=python
-else
+# Probe each name: on Windows "python3" can be a Store placeholder that does not run Python.
+python_cmd=
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 &&
+    "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    python_cmd=$candidate
+    break
+  fi
+done
+if [ -z "$python_cmd" ]; then
   printf '%s\n' 'worktree reaper: Python 3.9 or newer is required; neither python3 nor python was found.' >&2
   exit 2
 fi
