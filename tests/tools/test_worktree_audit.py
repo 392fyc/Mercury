@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -120,6 +121,31 @@ class AuditRules(unittest.TestCase):
                         row = audit.inventory(root, True, released)["entries"][-1]
                         self.assertEqual(row["branch"], "trunk")
                         self.assertEqual((row["class"], row["reason"]), ("exclude", "protected branch"))
+
+    def test_ssh_over_443_origin_uses_the_verified_github_repository(self):
+        trees = [{"worktree": str(ROOT), "HEAD": TIP, "branch": "refs/heads/main"}]
+        urls = (
+            ("ssh://git@ssh.github.com:443/test/project.git", "test/project"),
+            ("ssh://git@ssh.github.com:443/test/project", "test/project"),
+            ("ssh://git@ssh.github.com:22/test/project.git", None),
+            ("ssh://git@ssh.github.com.example:443/test/project.git", None),
+        )
+        for url, repo in urls:
+            def git_fixture(path, *args):
+                if args == ("remote", "get-url", "origin"):
+                    return url + "\n"
+                if args[0] == "for-each-ref":
+                    return ""
+                raise audit.Unavailable("not available")
+
+            with (self.subTest(url=url), patch.object(audit, "worktrees", return_value=trees),
+                  patch.object(audit, "git", git_fixture), patch.object(audit.PullRequests, "api", return_value={
+                      "full_name": "test/project", "default_branch": "main"}) as api):
+                self.assertEqual(audit.inventory(ROOT, True)["repo"], repo)
+                if repo:
+                    api.assert_called_once_with("repos/test/project")
+                else:
+                    api.assert_not_called()
 
     def test_no_pr_without_own_commits_is_never_retired(self):
         entry = {"branch": "feature/topic", "head": TIP,
@@ -266,6 +292,212 @@ class AuditRules(unittest.TestCase):
         with patch.object(audit, "git", side_effect=["H ordinary\0", ""]):
             self.assertEqual(audit.dirty_status(ROOT), "clean")
 
+    def test_indexed_symlink_targets_are_read_in_one_batch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=15)
+
+            def store(data):
+                return subprocess.run(["git", "-C", str(repo), "hash-object", "-w", "--stdin"], input=data,
+                                      capture_output=True, check=True, timeout=15).stdout.decode().strip()
+
+            first, second = store(b"../outside"), store(b"dir/with space\nand line")
+            calls = []
+            real = audit.git
+
+            def counted(*args, **kwargs):
+                calls.append(args[1:3])
+                return real(*args, **kwargs)
+
+            with patch.object(audit, "git", counted):
+                self.assertEqual(audit.blobs(repo, [first, second, first]),
+                                 {first: b"../outside", second: b"dir/with space\nand line"})
+            self.assertEqual(calls, [("cat-file", "--batch")])
+            with self.assertRaisesRegex(audit.Unavailable, "could not read"):
+                audit.blobs(repo, [first, "0" * 40])
+            self.assertEqual(audit.blobs(repo, []), {})
+            tree = subprocess.run(["git", "-C", str(repo), "mktree"], input=b"", capture_output=True, check=True,
+                                  timeout=15).stdout.decode().strip()
+            with self.assertRaisesRegex(audit.Unavailable, "could not read"):
+                audit.blobs(repo, [tree])  # Not a blob.
+            with (patch.object(audit, "git", return_value=f"{first} blob 10\n../outside\nextra".encode("ascii")),
+                  self.assertRaisesRegex(audit.Unavailable, "could not read")):
+                audit.blobs(repo, [first])  # Trailing bytes after the last object.
+
+    def test_a_case_only_path_difference_needs_the_same_link_on_disk(self):
+        index = f"120000 {TIP} 0\tassets/link\x00120000 {TIP} 0\tother\x00".encode("ascii")
+        info = SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0, st_ino=7, st_dev=1)
+
+        def git_fixture(path, *args, raw=False, input=None):
+            if args == ("ls-files", "--stage", "-z"):
+                return index
+            return f"{TIP} blob 10\n".encode("ascii") + b"../outside\n"
+
+        def lstat_same(self):
+            return info
+
+        def lstat_other(self):
+            if self.as_posix().endswith("assets/link"):
+                return SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0, st_ino=8, st_dev=1)
+            return info
+
+        def lstat_missing(self):
+            if self.as_posix().endswith("assets/link"):
+                raise FileNotFoundError(self)
+            return info
+
+        walk = [(ROOT, ["Assets"], []), (ROOT / "Assets", [], ["link"])]
+        dir_info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0, st_ino=6, st_dev=1)
+        for label, lstat, listed, reason in (
+                ("same link", lstat_same, ["Assets"], None),
+                ("different file", lstat_other, ["Assets"], "untracked or changed symlink"),
+                ("case-sensitive file system", lstat_missing, ["Assets"], "untracked or changed symlink"),
+                ("separate entry, e.g. a hard link", lstat_same, ["Assets", "assets"], "untracked or changed symlink")):
+            def lstat_fixture(self, lstat=lstat):
+                return dir_info if self.name.casefold() == "assets" else lstat(self)
+
+            with (self.subTest(label=label), patch.object(audit, "git", git_fixture),
+                  patch.object(audit.os, "listdir", return_value=listed),
+                  patch.object(audit.os, "walk", return_value=[(d, list(ds), fs) for d, ds, fs in walk]),
+                  patch.object(Path, "lstat", lstat_fixture), patch.object(audit.os, "readlink", return_value=b"../outside")):
+                if reason:
+                    with self.assertRaisesRegex(audit.Unavailable, reason):
+                        audit.check_worktree_paths(ROOT)
+                else:
+                    audit.check_worktree_paths(ROOT)
+
+        links = {b"assets/link": TIP, b"ASSETS/link": TIP, b"bad\xff/link": TIP}
+        folded = {}
+        for name in links:
+            folded.setdefault(audit.fold(audit.index_name(name)), []).append(name)
+        item = ROOT / "Assets" / "link"
+        with patch.object(Path, "lstat", lambda self: info):
+            self.assertIsNone(audit.indexed_link(ROOT, item, info, links, folded), "two case-equal entries are ambiguous")
+            self.assertIsNone(audit.indexed_link(ROOT, item, SimpleNamespace(**{**vars(info), "st_ino": 0}),
+                                                 {b"assets/link": TIP}, {"assets/link": [b"assets/link"]}),
+                              "a file system without file IDs cannot prove the same link")
+
+    def test_case_and_unicode_form_fold_to_one_lookup_key(self):
+        # macOS can store a decomposed (NFD) name where the index records the precomposed (NFC) form.
+        self.assertEqual(audit.fold("Caf\u00e9/Link"), audit.fold("cafe\u0301/link"))
+        self.assertNotEqual(audit.fold("cafe/link"), audit.fold("caf\u00e9/link"))
+
+    def test_a_case_only_difference_on_the_real_file_system(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            (root / "Assets").mkdir()
+            walked = root / "Assets" / "link"
+            walked.write_bytes(b"../outside")  # A regular file stands in for the link; only the names matter here.
+
+            def lookup(indexed):
+                return audit.indexed_link(root, walked, walked.lstat(), {indexed: TIP},
+                                          {audit.fold(audit.index_name(indexed)): [indexed]})
+
+            if (root / "assets").exists():  # Case-insensitive, as on default Windows and macOS volumes.
+                self.assertEqual(lookup(b"assets/link"), TIP)
+                self.assertEqual(lookup(b"Assets/LINK"), TIP)
+                return
+            self.assertIsNone(lookup(b"assets/link"))
+            (root / "assets").mkdir()
+            os.link(walked, root / "assets" / "link")
+            self.assertIsNone(lookup(b"assets/link"), "a hard link in another directory is a different entry")
+            os.link(walked, root / "Assets" / "LINK")
+            self.assertIsNone(lookup(b"Assets/LINK"), "a hard link in the same directory is a different entry")
+            nfd = root / "Assets" / "cafe\u0301"
+            nfd.write_bytes(b"../outside")
+            if not (root / "Assets" / "caf\u00e9").exists():  # Not a normalizing file system.
+                walked = nfd
+                self.assertIsNone(lookup("Assets/caf\u00e9".encode()), "an NFC name with no entry of its own is absent")
+                (root / "Assets" / "caf\u00e9").write_bytes(b"../outside")
+                self.assertIsNone(lookup("Assets/caf\u00e9".encode()), "NFC and NFD names are separate entries here")
+
+    def test_a_parent_directory_is_listed_once_per_scan(self):
+        info = SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0, st_ino=7, st_dev=1)
+        names = [f"Link{n}" for n in range(3)]
+        links = {f"link{n}".encode(): TIP for n in range(3)}
+        folded = {audit.fold(audit.index_name(name)): [name] for name in links}
+        listings = {}
+        with (patch.object(audit.os, "listdir", return_value=names) as listdir,
+              patch.object(Path, "lstat", lambda self: info)):
+            for name in names:
+                self.assertEqual(audit.indexed_link(ROOT, ROOT / name, info, links, folded, listings), TIP)
+        listdir.assert_called_once_with(ROOT)
+        listings = {}
+        upper, lower = ROOT / "D", ROOT / "d"
+        dir_info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0, st_ino=6, st_dev=1)
+        with (patch.object(audit.os, "listdir", return_value=["x"]) as listdir,
+              patch.object(Path, "lstat", lambda self: dir_info if self.name in ("D", "d") else info)):
+            for parent in (upper, lower):
+                key = f"{parent.name}/LINK"
+                audit.indexed_link(ROOT, parent / "Link", info, {key.encode(): TIP},
+                                   {audit.fold(key): [key.encode()]}, listings)
+        self.assertEqual([str(call.args[0]) for call in listdir.call_args_list], [str(upper), str(lower)],
+                         "parents that differ only in case are listed separately")
+
+    def test_a_submodule_name_that_is_not_utf8_blocks_on_windows(self):
+        index = f"160000 {TIP} 0\tbad\udcff".encode("utf-8", "surrogateescape")
+        with (patch.object(audit, "git", return_value=index + b"\0"), patch.object(audit.os, "walk", return_value=[]),
+              patch.object(audit.os, "name", "nt"), patch.object(audit.os, "lstat", side_effect=FileNotFoundError)):
+            with self.assertRaisesRegex(audit.Unavailable, "submodule path"):
+                audit.check_worktree_paths(ROOT)
+        with (patch.object(audit, "git", return_value=f"160000 {TIP} 0\tplain\0".encode("ascii")),
+              patch.object(audit.os, "walk", return_value=[]), patch.object(audit.os, "name", "nt"),
+              patch.object(audit.os, "lstat", side_effect=FileNotFoundError)):
+            audit.check_worktree_paths(ROOT)  # An absent, valid UTF-8 submodule path is not a checkout.
+
+    def test_only_unchanged_indexed_symlinks_pass_the_worktree_path_check(self):
+        def git_fixture(path, *args, raw=False, input=None):
+            self.assertTrue(raw)
+            if args == ("ls-files", "--stage", "-z"):
+                return index
+            self.assertEqual((args, input), (("cat-file", "--batch"), f"{TIP}\n".encode("ascii")))
+            return f"{TIP} blob 10\n".encode("ascii") + b"../outside\n"
+
+        name = "cache.pyc"  # An ignored cache must not let an untracked link through.
+        indexed_link = f"120000 {TIP} 0\t{name}\0".encode("ascii")
+        link_info = SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                                    st_reparse_tag=audit.SYMLINK_TAG)
+        junction = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                                   st_reparse_tag=0xA0000003)
+        with patch.object(audit, "git", git_fixture):
+            for label, index, info, target, reason in (
+                    ("unchanged", indexed_link, link_info, b"../outside", None),
+                    ("retargeted", indexed_link, link_info, b"../another", "changed symlink"),
+                    ("untracked", b"", link_info, b"../outside", "untracked or changed symlink"),
+                    ("regular index entry", indexed_link.replace(b"120000", b"100644"), link_info,
+                     b"../outside", "untracked or changed symlink"),
+                    ("junction", indexed_link, junction, b"../outside", "linked or reparse path"),
+                    ("conflicted index entry", indexed_link.replace(b" 0\t", b" 2\t"), link_info, b"../outside",
+                     "untracked or changed symlink"),
+            ):
+                dirs = [name]
+                with (self.subTest(label=label), patch.object(audit.os, "walk", return_value=[(ROOT, dirs, [])]),
+                      patch.object(Path, "lstat", return_value=info), patch.object(audit.os, "readlink", return_value=target)):
+                    if reason:
+                        with self.assertRaisesRegex(audit.Unavailable, reason):
+                            audit.check_worktree_paths(ROOT)
+                    else:
+                        audit.check_worktree_paths(ROOT)
+                        self.assertEqual(dirs, [], "the audit must not descend through a directory symlink")
+
+            index = indexed_link
+            with self.subTest(label="native filesystem"), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                tree = root / "tree"
+                tree.mkdir()
+                (root / "outside").mkdir()
+                try:
+                    (tree / name).symlink_to("../outside", target_is_directory=True)
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) == 1314:
+                        self.skipTest("Windows symlink creation needs Developer Mode or symlink privilege; simulated cases ran")
+                    raise
+                audit.check_worktree_paths(tree)
+                (tree / name).unlink()
+                (tree / name).symlink_to("../different", target_is_directory=True)
+                with self.assertRaisesRegex(audit.Unavailable, "changed symlink"):
+                    audit.check_worktree_paths(tree)
+
     def test_ignored_evidence_and_untracked_files_are_not_regenerable_caches(self):
         with patch.object(audit, "git", return_value="!! .tmp/report.md\0"):
             self.assertEqual(audit.dirty_status(ROOT), "ignored")
@@ -314,6 +546,46 @@ class AuditRules(unittest.TestCase):
                 self.assertEqual(task["reason"], "not inspectable: not a regular directory")
                 with self.assertRaisesRegex(audit.Unavailable, r"\.tmp not inspectable: not a regular directory"):
                     audit.inventory(root, False, ("feature/topic", TIP, 7))
+
+    def test_linked_task_root_is_reported_without_inspecting_its_children(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            parent = root / ".worktrees"
+            tree = parent / "checkout"
+            notes = root / ".tmp/notes"
+            notes.mkdir(parents=True)
+            trees = [
+                {"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"},
+                {"worktree": str(tree), "HEAD": TIP, "branch": "refs/heads/feature/topic"},
+            ]
+            lstat = Path.lstat
+
+            def git_fixture(path, *args):
+                self.assertEqual(path, root)
+                if args[0] == "for-each-ref":
+                    return f"refs/heads/feature/topic\0{TIP}\nrefs/heads/feature/other\0{NEW}\n"
+                raise audit.Unavailable("not available")
+
+            def path_info(path):
+                if path == parent:
+                    return info
+                self.assertNotIn(parent, path.parents, "the audit must not inspect a path through a linked root")
+                return lstat(path)
+
+            for info in (SimpleNamespace(st_mode=stat.S_IFLNK),
+                         SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                                         st_reparse_tag=0xA0000003)):
+                with (self.subTest(info=info), patch.object(Path, "lstat", path_info),
+                      patch.object(audit, "worktrees", return_value=trees), patch.object(audit, "git", git_fixture)):
+                    main, blocked, child, branch, task = audit.inventory(root, False)["entries"]
+                    self.assertEqual((main["path"], main["class"]), (str(root), "exclude"))
+                    self.assertEqual((blocked["path"], blocked["class"]), (str(parent), "keep"))
+                    self.assertIn("linked or reparse path", blocked["reason"])
+                    self.assertEqual((child["path"], child["class"], child["dirty"]), (str(tree), "keep", "unknown"))
+                    self.assertEqual(branch["branch"], "feature/other")
+                    self.assertEqual((task["path"], task["class"]), (str(notes), "confirm"))
+                    with self.assertRaisesRegex(audit.Unavailable, r"\.worktrees not inspectable: linked or reparse path"):
+                        audit.inventory(root, True, ("feature/topic", TIP, 7), tree)
 
     def test_owned_temp_is_confirm_only_after_merge_and_last_registration_is_gone(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -412,7 +684,8 @@ class AuditRules(unittest.TestCase):
             {**pr_page(node), "pageInfo": {"hasNextPage": True}},
             {**pr_page(node), "totalCount": 2},
             pr_page({k: v for k, v in node.items() if k != "updatedAt"}),
-            pr_page({**node, "headRepository": {"nameWithOwner": "test/fork"}}),
+            pr_page({**node, "headRepository": None}),
+            pr_page(node, {**node, "headRepository": {"nameWithOwner": "test/fork"}}),
             pr_page({**node, "baseRepository": {"nameWithOwner": "test/wrong"}}),
             pr_page(pr_node(good)), None,
         )
@@ -425,6 +698,23 @@ class AuditRules(unittest.TestCase):
                     api.assert_called_once()
                 self.assertEqual(pulls[good][0]["state"], "merged")
                 self.assertIsNone(pulls.get(other))
+
+    def test_batch_discards_fork_prs_before_classifying_a_branch(self):
+        prs = audit.PullRequests(ROOT, "test/project", False)
+        branch = "feature/topic"
+        merged = pr_node(branch)
+        fork = {**pr_node(branch, state="OPEN"), "number": 8, "headRepository": {"nameWithOwner": "test/fork"}}
+        entry = {"branch": branch, "head": TIP, "ahead": 1,
+                 "activity": {"branch_reflog": "2026-11-01T00:00:00Z"}}
+        for nodes, numbers, category in (((fork, merged), [7], "retire-candidate"),
+                                         ((fork,), [], "confirm")):
+            response = {"data": {"repository": {"nameWithOwner": "test/project", "b0": pr_page(*nodes)}}}
+            with self.subTest(nodes=nodes), patch.object(prs, "api", return_value=response):
+                pulls = prs.branch_batch([branch])[branch]
+                self.assertEqual([pr["number"] for pr in pulls], numbers)
+                self.assertEqual(audit.classify(ROOT, entry, pulls, None, "main", "main", NEW, NOW)[0], category)
+                # Neither the open fork nor a merged same-repo PR with a different number proves this release.
+                self.assertEqual(audit.classify(ROOT, entry, pulls, (8, TIP), "main", "main", NEW, NOW)[0], "keep")
 
     def test_batch_only_trusts_partial_data_for_untouched_aliases(self):
         with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):
@@ -489,6 +779,22 @@ class NativeRetirement(unittest.TestCase):
             tree = project / ".worktrees" / "checkout"
             tree.parent.mkdir()
             git("worktree", "add", "-b", "feature/topic", str(tree))
+            outside = root / "outside"
+            outside.mkdir()
+            proof = outside / "keep.txt"
+            proof.write_text("outside the worktree\n")
+            link = tree / "outside-link"
+            linked = False
+            try:
+                link.symlink_to("../../../outside", target_is_directory=True)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) != 1314:
+                    raise  # The focused AuditRules test reports the Windows privilege skip.
+            else:
+                git("config", "core.symlinks", "true")
+                git("-C", str(tree), "add", "outside-link")
+                self.assertTrue(git("-C", str(tree), "ls-files", "--stage", "outside-link").startswith("120000 "))
+                linked = True
             git("-C", str(tree), "commit", "--allow-empty", "-m", "feature tip")
             tip = git("rev-parse", "feature/topic")
             git("commit", "--allow-empty", "-m", "different squash commit")
@@ -517,7 +823,8 @@ class NativeRetirement(unittest.TestCase):
                 return subprocess.run(
                     [PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
                      "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller,
-                    text=True, capture_output=True, encoding="utf-8", timeout=60,
+                    # Replace undecodable bytes: a localized Windows host can print errors in its ANSI code page.
+                    text=True, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
                 )
 
             def expect_refusal(path, reason, caller=project):
@@ -557,8 +864,13 @@ class NativeRetirement(unittest.TestCase):
             deleted = retire(alternate if os.name == "nt" else tree)
             self.assertEqual(deleted.returncode, 0, deleted.stdout + deleted.stderr)
             self.assertFalse(tree.exists())
+            self.assertEqual(proof.read_text(), "outside the worktree\n")
             self.assertEqual(git("branch", "--list", "feature/topic"), "")
             self.assertEqual(git("branch", "--show-current"), "main")
+            with self.subTest("tracked directory symlink"):
+                # Report the gap instead of passing silently: the link part proves Git's removal does not follow it.
+                if not linked:
+                    self.skipTest("Windows symlink creation needs Developer Mode or symlink privilege")
 
 
 if __name__ == "__main__":

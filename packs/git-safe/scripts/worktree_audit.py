@@ -12,11 +12,13 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
 
 TASK_DIR = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
 REFERENCE = re.compile(rf"({REPO})#([1-9][0-9]*)")
-ORIGIN = re.compile(rf"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)({REPO})", re.I)
+ORIGIN = re.compile(rf"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:|"
+                    rf"ssh://git@ssh\.github\.com:443/)({REPO})", re.I)
 OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 PROTECTED = {"main", "master", "develop"}
 GIT_OVERRIDES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
@@ -30,14 +32,14 @@ class Unavailable(Exception):
     """The necessary evidence could not be obtained."""
 
 
-def command(root, args, timeout=8, allowed=(0,)):
+def command(root, args, timeout=8, allowed=(0,), *, raw=False, input=None):
     timeout = min(timeout, COMMAND_DEADLINE - time.monotonic())
     if timeout <= 0:
         raise Unavailable("inventory deadline reached")
     try:
         result = subprocess.run(
-            args, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            encoding="utf-8", errors="surrogateescape", timeout=timeout,
+            args, cwd=root, input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            encoding=None if raw else "utf-8", errors=None if raw else "surrogateescape", timeout=timeout,
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1",
                  "GH_PROMPT_DISABLED": "1", "LC_ALL": "C"},
         )
@@ -48,8 +50,8 @@ def command(root, args, timeout=8, allowed=(0,)):
     return result
 
 
-def git(root, *args):
-    return command(root, ["git", "--no-optional-locks", *args]).stdout
+def git(root, *args, raw=False, input=None):
+    return command(root, ["git", "--no-optional-locks", *args], raw=raw, input=input).stdout
 
 
 def is_ancestor(root, old, new):
@@ -64,10 +66,41 @@ def is_ancestor(root, old, new):
         return False
 
 
+# Windows-only names in the stat module; the values are fixed by the Windows reparse tag definitions.
+SYMLINK_TAG = getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C)
+
+
+def blobs(path, oids):
+    """Read the given blobs with one `git cat-file --batch` call; any missing or non-blob object is unavailable."""
+    oids = sorted(set(oids))
+    if not oids:
+        return {}
+    data = git(path, "cat-file", "--batch", raw=True, input="".join(f"{oid}\n" for oid in oids).encode("ascii"))
+    found, offset = {}, 0
+    for oid in oids:
+        end = data.find(b"\n", offset)
+        header = data[offset:end].split(b" ") if end >= 0 else []
+        if len(header) != 3 or header[0] != oid.encode("ascii") or header[1] != b"blob" or not header[2].isdigit():
+            raise Unavailable("could not read indexed symlink targets")
+        start = end + 1
+        offset = start + int(header[2])
+        if data[offset:offset + 1] != b"\n":
+            raise Unavailable("could not read indexed symlink targets")
+        found[oid] = data[start:offset]
+        offset += 1
+    if offset != len(data):
+        raise Unavailable("could not read indexed symlink targets")
+    return found
+
+
+def reparse(info):
+    return bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def metadata(path):
     """Return lstat without following symlinks, junctions or other reparse points."""
     info = path.lstat()
-    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+    if stat.S_ISLNK(info.st_mode) or reparse(info):
         raise Unavailable("linked or reparse path")
     return info
 
@@ -160,8 +193,129 @@ def dirty_status(root):
     return state
 
 
+def link_target(path):
+    target = os.readlink(os.fsencode(path))
+    if os.name == "nt":
+        # Git for Windows reads the NT substitution path and normalizes prefixes and slashes.
+        if target.startswith((b"\\\\?\\", b"\\??\\")):
+            target = target[4:]
+            if target[:4].upper() == b"UNC\\":
+                target = b"\\\\" + target[4:]
+        target = target.replace(b"\\", b"/")
+        # Git for Windows can treat these symlink-tagged container volumes as directories.
+        if target.startswith(b"/ContainerMappedDirectories/"):
+            raise Unavailable("linked or reparse path")
+    return target
+
+
+def index_name(name):
+    """Decode an index path for lookups; bytes that are not UTF-8 stay distinct instead of raising."""
+    return name.decode("utf-8", "surrogateescape")
+
+
+def fold(name):
+    """Key for names a file system may treat as one: letter case and Unicode canonical form (NFC/NFD)."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
+
+
+def indexed_link(path, item, info, links, folded, listings=None):
+    """Return the index entry for this on-disk link, allowing a case or Unicode-form difference the file system resolves."""
+    key = os.fsencode(item.relative_to(path).as_posix())
+    if key in links:
+        return links[key]
+    # A case-insensitive or normalizing file system can show a different case or Unicode form than the index.
+    # Accept that only for a single fold-equal index entry that names this same directory entry: at each differing component the index
+    # spelling must not be listed as an entry of its own (a hard link would be) and must resolve, without
+    # following the final link, to the same object.
+    candidates = folded.get(fold(index_name(key)), [])
+    if len(candidates) != 1 or not info.st_ino:
+        return None
+    disk_parts = item.relative_to(path).parts
+    index_parts = index_name(candidates[0]).split("/")
+    if len(disk_parts) != len(index_parts):
+        return None
+    listings = {} if listings is None else listings  # One listing per parent directory within a scan.
+    parent = path
+    try:
+        for disk, indexed in zip(disk_parts, index_parts):
+            # Key by the exact string: Windows paths compare case-insensitively, but a directory can be case-sensitive.
+            if disk != indexed and str(parent) not in listings:
+                listings[str(parent)] = frozenset(os.listdir(parent))
+            if disk != indexed and (indexed in listings[str(parent)] or not os.path.samestat(
+                    (parent / disk).lstat(), (parent / indexed).lstat())):
+                return None
+            parent = parent / disk
+        if not os.path.samestat(info, path.joinpath(*index_parts).lstat()):
+            return None
+    except (OSError, ValueError):
+        return None
+    return links[candidates[0]]
+
+
+def check_worktree_paths(path):
+    expires = min(time.monotonic() + 8, COMMAND_DEADLINE)
+    # Use bytes: -z preserves path names as-is, including line breaks. Only a resolved
+    # index entry of mode 120000 tracks a symlink, not a regular file at the same name.
+    index = git(path, "ls-files", "--stage", "-z", raw=True).split(b"\0")
+    links = {}
+    submodules = []
+    for line in index:
+        if line.startswith(b"120000 "):
+            spec, _, name = line.partition(b"\t")
+            _, oid, stage = spec.split()
+            if name and stage == b"0" and OID.fullmatch(oid.decode("ascii")):
+                links[name] = oid.decode("ascii")
+        elif line.startswith(b"160000 "):
+            submodules.append(line.split(b"\t", 1)[1])
+
+    def walk_error(exc):
+        raise Unavailable("could not inspect worktree paths") from exc
+
+    folded = {}
+    for name in links:
+        folded.setdefault(fold(index_name(name)), []).append(name)
+    checks = []
+    listings = {}
+    for directory, dirs, files in os.walk(path, onerror=walk_error):
+        for name in dirs + files:
+            if time.monotonic() >= expires:
+                raise Unavailable("worktree path check timed out")
+            item = Path(directory) / name
+            info = item.lstat()
+            if stat.S_ISLNK(info.st_mode) and (
+                    not reparse(info) or getattr(info, "st_reparse_tag", None) == SYMLINK_TAG):
+                oid = indexed_link(path, item, info, links, folded, listings)
+                if not oid:
+                    raise Unavailable("untracked or changed symlink")
+                checks.append((oid, link_target(item)))
+                if name in dirs:
+                    dirs.remove(name)
+            elif reparse(info):
+                raise Unavailable("linked or reparse path")
+    # Compare each link itself, not its destination or Git's cached stat data, against its indexed blob.
+    targets = blobs(path, (oid for oid, _ in checks))
+    if any(targets[oid] != target for oid, target in checks):
+        raise Unavailable("untracked or changed symlink")
+    for name in submodules:
+        decoded = index_name(name)
+        if os.name == "nt" and decoded != name.decode("utf-8", "replace"):
+            # Windows cannot name the checkout from bytes that are not UTF-8, so absence cannot be shown.
+            raise Unavailable("could not inspect a submodule path")
+        try:
+            os.lstat(path / decoded / ".git")
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except (OSError, ValueError) as exc:
+            raise Unavailable("could not inspect a submodule path") from exc
+        raise Unavailable("checked-out submodule; use the project's verified submodule cleanup")
+
+
 def eligible_tree(root, path, branch, head):
     """Recheck the selected worktree only. Never enter a linked/junction directory."""
+    if not normal_directory(root / ".worktrees") or not normal_directory(path):
+        raise Unavailable("noncanonical task worktree or .worktrees directory")
+    git(root, "check-ignore", "--quiet", "--", path.relative_to(root).as_posix() + "/")
+    metadata(path / ".git")
     if (Path(git(path, "rev-parse", "--show-toplevel").strip()).resolve(strict=True) != path
             or git(path, "symbolic-ref", "--quiet", "HEAD").strip() != f"refs/heads/{branch}"
             or git(path, "rev-parse", "--verify", "HEAD").strip() != head
@@ -169,24 +323,11 @@ def eligible_tree(root, path, branch, head):
             != git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()):
         raise Unavailable("worktree identity changed or differs from Git's registration")
     gitdir = Path(git(path, "rev-parse", "--absolute-git-dir").strip())
-    metadata(path / ".git")
     if any(os.path.lexists(gitdir / name) for name in OPERATIONS):
         raise Unavailable("Git operation in progress")
     if os.path.lexists(gitdir / "modules"):
         raise Unavailable("submodule repository data; use the project's verified submodule cleanup")
-    expires = min(time.monotonic() + 8, COMMAND_DEADLINE)
-
-    def walk_error(exc):
-        raise Unavailable("could not inspect worktree paths") from exc
-
-    for directory, dirs, files in os.walk(path, onerror=walk_error):
-        for name in dirs + files:
-            if time.monotonic() >= expires:
-                raise Unavailable("worktree path check timed out")
-            metadata(Path(directory) / name)
-    for line in git(path, "ls-files", "--stage", "-z").split("\0"):
-        if line.startswith("160000 ") and os.path.lexists(path / line.split("\t", 1)[1] / ".git"):
-            raise Unavailable("checked-out submodule; use the project's verified submodule cleanup")
+    check_worktree_paths(path)
 
 
 class PullRequests:
@@ -269,18 +410,23 @@ class PullRequests:
                     or type(count) is not int or count != len(nodes) or count > self.PAGE_SIZE):
                 return None
             pulls = []
+            seen = set()
             for node in nodes:
                 number, state, base, head, updated = (node[key] for key in
                                                      ("number", "state", "baseRefName", "headRefOid", "updatedAt"))
-                if (type(number) is not int or number < 1 or state not in ("OPEN", "CLOSED", "MERGED")
+                base_repo = node["baseRepository"]["nameWithOwner"]
+                head_repo = node["headRepository"]["nameWithOwner"]
+                if (type(number) is not int or number < 1 or number in seen or state not in ("OPEN", "CLOSED", "MERGED")
                         or not isinstance(base, str) or not base or node["headRefName"] != branch
                         or not isinstance(head, str) or not OID.fullmatch(head) or not timestamp(updated)
-                        or any(node[key]["nameWithOwner"].casefold() != self.repo.casefold()
-                               for key in ("headRepository", "baseRepository"))):
+                        or base_repo.casefold() != self.repo.casefold() or not re.fullmatch(REPO, head_repo)):
                     return None
+                seen.add(number)
+                if head_repo.casefold() != base_repo.casefold():
+                    continue  # This pull request's branch belongs to another repository.
                 pulls.append({"number": number, "state": state.lower(), "base": base, "branch": branch,
                               "head": head, "same_repo": True, "updated": updated})
-            return pulls if len({pr["number"] for pr in pulls}) == count else None
+            return pulls
         except (AttributeError, KeyError, TypeError):
             return None
 
@@ -454,8 +600,16 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
     if released and cwd != root:
         raise Unavailable("retirement must be checked from the main checkout")
     root_trees = root / ".worktrees"
-    if os.path.lexists(root_trees) and not normal_directory(root_trees):
-        raise Unavailable(".worktrees is not a regular directory")
+    blocked_root = None
+    try:
+        if not normal_directory(root_trees):
+            raise Unavailable("not a regular directory")
+    except FileNotFoundError:
+        pass
+    except (OSError, Unavailable) as exc:
+        blocked_root = f".worktrees not inspectable: {exc}"
+        if released:
+            raise Unavailable(blocked_root) from exc
     try:
         origin = ORIGIN.fullmatch(git(root, "remote", "get-url", "origin").strip().removesuffix(".git"))
     except Unavailable:
@@ -496,6 +650,8 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
     rows = [] if released else [{"kind": "worktree", "path": str(root), "class": "exclude",
                                 "branch": trees[0].get("branch", "").removeprefix("refs/heads/") or None,
                                 "head": trees[0].get("HEAD"), "reason": "main checkout"}]
+    if blocked_root:
+        rows.append({"kind": "worktree", "path": str(root_trees), "class": "keep", "reason": blocked_root})
     branches = {}
     for row in git(root, "for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads").splitlines():
         name, head = row.split("\0", 1)
@@ -515,8 +671,12 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
         if released and branch != released[0]:
             continue
         entry = {"kind": "worktree", "path": str(path), "branch": branch, "head": tree.get("HEAD"),
-                 "activity": {"directory_mtime": mtime(path)}, "dirty": "unknown", "flags": []}
+                 "activity": {}, "dirty": "unknown", "flags": []}
         rows.append(entry)
+        if blocked_root and root_trees in path.parents:
+            entry.update({"class": "keep", "reason": blocked_root})
+            continue
+        entry["activity"]["directory_mtime"] = mtime(path)
         if path.parent != root_trees or path.name.casefold() == "lanes":
             entry.update({"class": "exclude", "reason": "outside task roots or long-lived lane checkout"})
             continue
@@ -587,7 +747,6 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
         if category in {"retire", "retire-candidate"} and entry["kind"] == "worktree":
             path = Path(entry["path"])
             try:
-                git(root, "check-ignore", "--quiet", "--", path.relative_to(root).as_posix() + "/")
                 eligible_tree(root, path, branch, entry["head"])
                 entry["dirty"] = dirty_status(path)
                 if entry["dirty"] != "clean":
