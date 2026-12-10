@@ -316,6 +316,13 @@ class AuditRules(unittest.TestCase):
             with self.assertRaisesRegex(audit.Unavailable, "could not read"):
                 audit.blobs(repo, [first, "0" * 40])
             self.assertEqual(audit.blobs(repo, []), {})
+            tree = subprocess.run(["git", "-C", str(repo), "mktree"], input=b"", capture_output=True, check=True,
+                                  timeout=15).stdout.decode().strip()
+            with self.assertRaisesRegex(audit.Unavailable, "could not read"):
+                audit.blobs(repo, [tree])  # Not a blob.
+            with (patch.object(audit, "git", return_value=f"{first} blob 10\n../outside\nextra".encode("ascii")),
+                  self.assertRaisesRegex(audit.Unavailable, "could not read")):
+                audit.blobs(repo, [first])  # Trailing bytes after the last object.
 
     def test_only_unchanged_indexed_symlinks_pass_the_worktree_path_check(self):
         def git_fixture(path, *args, raw=False, input=None):
