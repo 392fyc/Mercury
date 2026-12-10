@@ -314,6 +314,8 @@ class AuditRules(unittest.TestCase):
                     ("regular index entry", indexed_link.replace(b"120000", b"100644"), link_info,
                      b"../outside", "untracked or changed symlink"),
                     ("junction", indexed_link, junction, b"../outside", "linked or reparse path"),
+                    ("conflicted index entry", indexed_link.replace(b" 0\t", b" 2\t"), link_info, b"../outside",
+                     "untracked or changed symlink"),
             ):
                 dirs = [name]
                 with (self.subTest(label=label), patch.object(audit.os, "walk", return_value=[(ROOT, dirs, [])]),
@@ -629,6 +631,7 @@ class NativeRetirement(unittest.TestCase):
             proof = outside / "keep.txt"
             proof.write_text("outside the worktree\n")
             link = tree / "outside-link"
+            linked = False
             try:
                 link.symlink_to("../../../outside", target_is_directory=True)
             except OSError as exc:
@@ -638,6 +641,7 @@ class NativeRetirement(unittest.TestCase):
                 git("config", "core.symlinks", "true")
                 git("-C", str(tree), "add", "outside-link")
                 self.assertTrue(git("-C", str(tree), "ls-files", "--stage", "outside-link").startswith("120000 "))
+                linked = True
             git("-C", str(tree), "commit", "--allow-empty", "-m", "feature tip")
             tip = git("rev-parse", "feature/topic")
             git("commit", "--allow-empty", "-m", "different squash commit")
@@ -710,6 +714,10 @@ class NativeRetirement(unittest.TestCase):
             self.assertEqual(proof.read_text(), "outside the worktree\n")
             self.assertEqual(git("branch", "--list", "feature/topic"), "")
             self.assertEqual(git("branch", "--show-current"), "main")
+            with self.subTest("tracked directory symlink"):
+                # Report the gap instead of passing silently: the link part proves Git's removal does not follow it.
+                if not linked:
+                    self.skipTest("Windows symlink creation needs Developer Mode or symlink privilege")
 
 
 if __name__ == "__main__":
