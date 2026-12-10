@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("add", "commit", "push", "sync", "pull", "merge", "abort-sync", "fast-forward")]
+  [ValidateSet("add", "commit", "push", "sync", "pull", "merge", "abort-sync", "fast-forward", "retire-worktree")]
   [string]$Action,
 
   # The alias keeps the short form -m unambiguous now that -MessageFile also starts with -m.
@@ -10,6 +10,8 @@ param(
   [string]$Message,
 
   [string]$MessageFile,
+
+  [string]$WorktreePath,
 
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Arguments

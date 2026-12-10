@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("add", "commit", "push", "sync", "pull", "merge", "abort-sync", "fast-forward")]
+  [ValidateSet("add", "commit", "push", "sync", "pull", "merge", "abort-sync", "fast-forward", "retire-worktree")]
   [string]$Action,
 
   # The alias keeps the short form -m unambiguous now that -MessageFile also starts with -m.
@@ -9,6 +9,8 @@ param(
   [string]$Message,
 
   [string]$MessageFile,
+
+  [string]$WorktreePath,
 
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Arguments
@@ -525,7 +527,74 @@ if ($PSBoundParameters.ContainsKey("MessageFile") -and $Action -ne "commit") {
   throw "-MessageFile is valid only with the commit action."
 }
 
+if ($PSBoundParameters.ContainsKey("WorktreePath") -and $Action -ne "retire-worktree") {
+  throw "-WorktreePath is valid only with retire-worktree."
+}
+
 switch ($Action) {
+  "retire-worktree" {
+    if (@($Arguments).Count -ne 3 -or $Message) {
+      throw "Use retire-worktree <branch> <full-head> <merged-pr> [-WorktreePath <absolute-path>] after the owner releases it."
+    }
+    $branch, $head, $number = $Arguments
+    if ($branch -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._/-]*$' -or
+        $head -cnotmatch '^([0-9a-f]{40}|[0-9a-f]{64})$' -or $number -notmatch '^[1-9][0-9]*$') {
+      throw "Retirement requires a plain branch, full commit ID, and merged PR number."
+    }
+    $callerPath = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath
+
+    function Confirm-BranchTip {
+      $tip = Invoke-Utf8Native "git" @("-C", $repoRoot, "rev-parse", "--verify", "refs/heads/$branch")
+      if ($LASTEXITCODE -ne 0 -or "$tip".Trim() -cne $head) {
+        throw "The branch no longer has the released tip. Keep the branch."
+      }
+    }
+
+    function Confirm-Retirement([string]$ExpectedPath) {
+      $audit = Join-Path $scriptDir "worktree_audit.py"
+      # Windows keeps "python"; elsewhere prefer python3, as the shell entry does.
+      $python = if ($env:OS -eq "Windows_NT" -or -not (Get-Command python3 -ErrorAction SilentlyContinue)) { "python" } else { "python3" }
+      $auditArgs = @("-B", $audit, "--json", "--released", $branch, $head, $number)
+      if ($ExpectedPath) { $auditArgs += @("--released-path", $ExpectedPath, "--caller-path", $callerPath) }
+      Push-Location -LiteralPath $repoRoot
+      try {
+        $raw = Invoke-Utf8Native $python $auditArgs -WithStderr
+        $auditExit = $LASTEXITCODE
+      } finally {
+        Pop-Location
+      }
+      if ($auditExit -ne 0) {
+        if ($raw) { Write-Host ($raw -join [Environment]::NewLine) }
+        throw "Retirement checks did not establish eligibility; preserve what remains and inspect the report."
+      }
+      $row = ($raw -join [Environment]::NewLine | ConvertFrom-Json).entries
+      if ($row.Count -ne 1 -or $row[0].class -ne "retire") {
+        throw "Retirement audit returned an unexpected result."
+      }
+      if ($ExpectedPath) { return [string]$row[0].path }
+    }
+
+    if ($WorktreePath) {
+      $resolvedTree = Confirm-Retirement $WorktreePath
+      Invoke-Git -GitArgs @("-C", $repoRoot, "worktree", "remove", "--", $resolvedTree)
+      if (Test-Path -LiteralPath $resolvedTree) {
+        throw "The worktree path remains after Git removal. Keep the branch and inspect the remaining path."
+      }
+    }
+
+    Confirm-Retirement
+    Confirm-BranchTip
+    $deleted = Invoke-Utf8Native "git" @("-C", $repoRoot, "branch", "-d", "--", $branch) -WithStderr
+    $deleteExit = $LASTEXITCODE
+    $deleted | Write-Output
+    if ($deleteExit -ne 0) {
+      # Squash/rebase: repeat the PR and tip checks after Git refuses its normal fast-forward check.
+      Confirm-Retirement
+      Confirm-BranchTip
+      Invoke-Git -GitArgs @("-C", $repoRoot, "branch", "-D", "--", $branch)
+    }
+    exit 0
+  }
   "add" {
     Invoke-Guard -GuardAction "pre-stage"
     Assert-ExplicitPaths -Paths $Arguments

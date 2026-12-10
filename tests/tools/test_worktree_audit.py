@@ -1,0 +1,565 @@
+"""Tests for the leftover inventory and its guarded retirement action."""
+from datetime import datetime, timezone
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "ci"))
+from unittest_shard import load_tests  # noqa: E402,F401
+
+SCRIPT = ROOT / "packs/git-safe/scripts/worktree_audit.py"
+spec = importlib.util.spec_from_file_location("worktree_audit", SCRIPT)
+audit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audit)
+
+ISSUE = "test/project#13"
+TIP = "a" * 40
+NEW = "b" * 40
+NOW = datetime(2026, 12, 7, tzinfo=timezone.utc)
+
+
+def pr_node(branch, state="MERGED"):
+    repo = {"nameWithOwner": "test/project"}
+    return {"number": 7, "state": state, "headRefName": branch, "headRefOid": TIP,
+            "baseRefName": "main", "headRepository": repo, "baseRepository": repo,
+            "updatedAt": "2026-12-06T00:00:00Z"}
+
+
+def pr_page(*nodes):
+    return {"totalCount": len(nodes), "pageInfo": {"hasNextPage": False}, "nodes": list(nodes)}
+
+
+class AuditRules(unittest.TestCase):
+    def test_caller_alias_still_identifies_a_subdirectory_of_the_target_worktree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            tree = root / "checkout"
+            (tree / "child").mkdir(parents=True)
+            sibling = root / "checkout-sibling"
+            sibling.mkdir()
+            if os.name == "nt":
+                caller = Path((tree / "child").as_posix().upper())
+            else:
+                alias = root / "alias"
+                alias.symlink_to(tree, target_is_directory=True)
+                caller = alias / "child"
+            self.assertTrue(audit.caller_inside_worktree(caller, tree))
+            self.assertFalse(audit.caller_inside_worktree(sibling, tree))
+            with self.assertRaises(audit.Unavailable):
+                audit.caller_inside_worktree(root / "missing", tree)
+
+    def test_merge_evidence_is_independent_of_ahead_and_requires_exact_current_release(self):
+        entry = {"branch": "feature/topic", "head": TIP, "ahead": 3, "activity": {}}
+        pr = {"number": 7, "state": "merged", "same_repo": True, "base": "main", "head": TIP}
+
+        def result(*, row=entry, pulls=(pr,), release=(7, TIP), default="main"):
+            return audit.classify(ROOT, row, pulls, release, default, "main", None, NOW)[0]
+
+        self.assertEqual(result(), "retire")
+        self.assertEqual(result(release=None), "retire-candidate")
+        self.assertEqual(result(row={**entry, "branch": "master"}), "exclude")
+        for variant in (
+                {"pulls": None}, {"pulls": ()}, {"release": (8, TIP)},
+                {"pulls": ({**pr, "base": "other"},)}, {"pulls": ({**pr, "same_repo": False},)},
+                {"pulls": (pr, {**pr, "number": 8, "state": "open"})},
+                {"row": {**entry, "head": NEW}},
+                {"row": {**entry, "blocked": "worktree still in use"}},
+        ):
+            with self.subTest(variant=variant):
+                self.assertEqual(result(**variant), "keep")
+        with patch.object(audit, "is_ancestor", return_value=False):
+            self.assertEqual(result(row={**entry, "head": NEW}, release=(7, NEW)), "keep")
+
+    def test_merge_accepts_only_integration_and_known_default_as_bases(self):
+        entry = {"branch": "feature/release", "head": TIP, "activity": {}}
+        pr = {"number": 7, "state": "merged", "same_repo": True, "head": TIP}
+
+        def result(base, default, branch=entry["branch"], release=(7, TIP)):
+            return audit.classify(ROOT, {**entry, "branch": branch}, [{**pr, "base": base}], release,
+                                  default, "integration", None, NOW)[0]
+
+        self.assertEqual(result("stable", "stable"), "retire")
+        self.assertEqual(result("stable", "stable", release=None), "retire-candidate")
+        self.assertEqual(result("integration", "stable"), "retire")
+        self.assertEqual(result("integration", None), "keep")
+        self.assertEqual(result("integration", None, release=None), "retire-candidate")
+        self.assertEqual(result("stable", None), "keep")
+        self.assertEqual(result("unrelated", "stable"), "keep")
+        for protected in ("stable", "integration"):
+            with self.subTest(protected=protected):
+                self.assertEqual(result("stable", "stable", branch=protected), "exclude")
+
+    def test_local_origin_head_is_excluded_even_when_github_reports_a_different_default(self):
+        pr = {"number": 7, "state": "merged", "base": "main", "head": TIP, "same_repo": True, "updated": None}
+
+        def git_fixture(root, *args):
+            outputs = {"remote": "https://github.com/test/project.git", "symbolic-ref": "origin/trunk",
+                       "for-each-ref": f"refs/heads/trunk\0{TIP}\n", "rev-parse": TIP}
+            if args[0] not in outputs:
+                raise audit.Unavailable("not available")
+            return outputs[args[0]]
+
+        with (tempfile.TemporaryDirectory() as temp, patch.object(audit, "git", git_fixture),
+              patch.object(audit.PullRequests, "api", return_value={
+                  "full_name": "test/project", "default_branch": "main"}),
+              patch.object(audit.PullRequests, "branch", return_value=[pr])):
+            root = Path(temp).resolve()
+            trees = [{"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"}]
+            with patch.object(audit, "worktrees", return_value=trees):
+                for released in (None, ("trunk", TIP, 7)):
+                    with self.subTest(released=released):
+                        row = audit.inventory(root, True, released)["entries"][-1]
+                        self.assertEqual(row["branch"], "trunk")
+                        self.assertEqual((row["class"], row["reason"]), ("exclude", "protected branch"))
+
+    def test_no_pr_without_own_commits_is_never_retired(self):
+        entry = {"branch": "feature/topic", "head": TIP,
+                 "activity": {"branch_reflog": "2026-11-01T00:00:00+00:00"}}
+        self.assertEqual(audit.classify(ROOT, entry, [], None, "trunk", "trunk", TIP, NOW)[0], "confirm")
+        self.assertEqual(audit.classify(ROOT, entry, [], None, "trunk", "trunk", None, NOW)[0], "keep")
+        entry["ahead"] = 1
+        self.assertEqual(audit.classify(ROOT, entry, [], None, "trunk", "trunk", None, NOW)[0], "confirm")
+        entry["activity"]["branch_reflog"] = "2026-12-06T00:00:00+00:00"
+        self.assertEqual(audit.classify(ROOT, entry, [], None, "trunk", "trunk", TIP, NOW)[0], "keep")
+
+    def test_old_no_pr_branch_in_integration_is_listed_for_targeted_cleanup_only(self):
+        entry = {"branch": "feature/topic", "head": TIP, "ahead": 0,
+                 "activity": {"branch_reflog": "2026-11-01T00:00:00+00:00"}}
+
+        def result(row=entry, pulls=(), release=None, creation=NEW):
+            return audit.classify(ROOT, row, pulls, release, "main", "trunk", creation, NOW)
+
+        category, reason = result()
+        self.assertEqual(category, "confirm")
+        self.assertIn("tip is contained in origin/trunk", reason)
+        self.assertIn("targeted cleanup procedure", reason)
+        self.assertEqual(result(creation=TIP),
+                         ("confirm", "unmerged or never committed; obtain user confirmation before retiring"))
+        for variant in (
+                {"creation": None}, {"release": (7, TIP)}, {"pulls": None},
+                {"row": {**entry, "ahead": None}}, {"row": {**entry, "activity": {}}},
+                {"row": {**entry, "activity": {"branch_reflog": "2026-12-06T00:00:00Z"}}},
+                {"row": {**entry, "blocked": "worktree contains changes or ignored content"}},
+                {"row": {**entry, "blocked": "Git worktree is locked or prunable"}},
+        ):
+            with self.subTest(variant=variant):
+                self.assertEqual(result(**variant)[0], "keep")
+
+    def test_audit_keeps_dirty_detached_and_unverified_named_checkouts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            a, b = root / ".worktrees/draft-a", root / ".worktrees/draft-b"
+            for path in (a, b):
+                path.mkdir(parents=True)
+            marker = root / ".tmp/topic/owner.json"
+            marker.parent.mkdir(parents=True)
+            marker.write_text(json.dumps({"schema_version": 1, "issue": ISSUE, "worktrees": [a.name, b.name]}))
+            trees = [
+                {"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"},
+                {"worktree": str(a), "HEAD": TIP, "detached": ""},
+                {"worktree": str(b), "HEAD": TIP, "branch": "refs/heads/feature/topic"},
+            ]
+
+            def git_fixture(path, *args):
+                if args[0] == "remote":
+                    return "https://github.com/test/project.git"
+                if args[0] == "for-each-ref":
+                    return "refs/heads/main\0" + TIP + "\nrefs/heads/feature/topic\0" + TIP + "\n"
+                if args[0] == "ls-files":
+                    return ""
+                if args[0] == "status":
+                    return " M notes.md\0" if path == a else ""
+                raise audit.Unavailable("not available")
+
+            with patch.object(audit, "worktrees", return_value=trees), patch.object(audit, "git", git_fixture):
+                items = audit.inventory(root, False)["entries"]
+                with patch.object(audit, "dirty_status", return_value="clean"):
+                    clean_detached = audit.inventory(root, False)["entries"][1]
+            self.assertEqual(clean_detached["class"], "keep")
+            self.assertIn("detached HEAD", clean_detached["reason"])
+            excluded, detached, named = items[:3]
+            self.assertEqual(excluded["class"], "exclude")
+            self.assertEqual(excluded["path"], str(root))
+            self.assertEqual(detached["class"], "keep")
+            self.assertIn("detached with uncommitted changes", detached["flags"])
+            for entry in (detached, named):
+                self.assertEqual(entry["class"], "keep")
+                self.assertEqual(entry["owner"], ISSUE)
+                self.assertIn("multiple worktrees for the same Issue", entry["flags"])
+
+    def test_parallel_deliveries_can_each_retire_only_on_their_own_release(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            deliveries = [("feature/a", TIP, 7, root / ".worktrees/a"),
+                          ("feature/b", NEW, 8, root / ".worktrees/b")]
+            for _, _, _, path in deliveries:
+                path.mkdir(parents=True)
+            marker = root / ".tmp/topic/owner.json"
+            marker.parent.mkdir(parents=True)
+            marker.write_text(json.dumps({"schema_version": 1, "issue": ISSUE,
+                                          "worktrees": [d[3].name for d in deliveries]}))
+            trees = [{"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"}]
+            trees += [{"worktree": str(path), "HEAD": tip, "branch": f"refs/heads/{branch}"}
+                      for branch, tip, _, path in deliveries]
+            heads = {branch: tip for branch, tip, _, _ in deliveries}
+            pulls = {branch: [{"number": number, "state": "merged", "base": "main", "head": tip,
+                               "same_repo": True, "updated": None}] for branch, tip, number, _ in deliveries}
+
+            def git_fixture(path, *args):
+                if args[0] == "remote":
+                    return "https://github.com/test/project.git"
+                if args[0] == "symbolic-ref":
+                    return "origin/main"
+                if args[0] == "for-each-ref":
+                    return "".join(f"refs/heads/{name}\0{tip}\n" for name, tip in heads.items())
+                if args[0] == "rev-parse":
+                    return heads[args[-1].removeprefix("refs/heads/")]
+                if args[0] in {"status", "check-ignore", "ls-files"}:
+                    return ""
+                raise audit.Unavailable("not available")
+
+            def released(branch, tip, number, path):
+                [entry] = audit.inventory(root, True, (branch, tip, number), path)["entries"]
+                return entry
+
+            with (patch.object(audit, "worktrees", return_value=trees),
+                  patch.object(audit, "git", git_fixture),
+                  patch.object(audit.PullRequests, "api", return_value={
+                      "full_name": "test/project", "default_branch": "main"}),
+                  patch.object(audit.PullRequests, "branch", side_effect=pulls.__getitem__),
+                  patch.object(audit, "eligible_tree") as verify_tree):
+                for branch, tip, number, path in deliveries:
+                    with self.subTest(branch=branch):
+                        row = released(branch, tip, number, path)
+                        self.assertEqual(row["class"], "retire")
+                        self.assertIn("multiple worktrees for the same Issue", row["flags"])
+                        verify_tree.assert_called_with(root, path, branch, tip)
+                branch, tip, number, path = deliveries[0]
+                _, other_tip, other_pr, other_path = deliveries[1]
+                with self.assertRaisesRegex(audit.Unavailable, "local branch changed"):
+                    released(branch, other_tip, number, path)
+                self.assertEqual(released(branch, tip, other_pr, path)["class"], "keep")
+                self.assertEqual(released(branch, tip, number, other_path)["class"], "keep")
+                other = root / ".tmp/other/owner.json"
+                other.parent.mkdir()
+                other.write_text(json.dumps({"schema_version": 1, "issue": "test/project#14",
+                                             "worktrees": [path.name]}))
+                conflict = released(branch, tip, number, path)
+                self.assertEqual((conflict["class"], conflict["reason"]), ("keep", "conflicting owner markers"))
+
+    def test_index_flags_block_worktrees_even_when_status_would_be_clean(self):
+        for tag, reason in (("h", "assume-unchanged"), ("S", "skip-worktree"),
+                            ("s", "assume-unchanged and skip-worktree")):
+            with self.subTest(tag=tag), patch.object(audit, "git", side_effect=[f"H ordinary\0{tag} file\0", ""]) as git:
+                with self.assertRaisesRegex(audit.Unavailable, f"index has {reason} entries"):
+                    audit.dirty_status(ROOT)
+                git.assert_called_once_with(ROOT, "ls-files", "-v", "-z")
+        with patch.object(audit, "git", side_effect=["H ordinary\0", ""]):
+            self.assertEqual(audit.dirty_status(ROOT), "clean")
+
+    def test_ignored_evidence_and_untracked_files_are_not_regenerable_caches(self):
+        with patch.object(audit, "git", return_value="!! .tmp/report.md\0"):
+            self.assertEqual(audit.dirty_status(ROOT), "ignored")
+        with patch.object(audit, "git", return_value="!! test/__pycache__/\0?? test/untracked.pyc\0"):
+            self.assertEqual(audit.dirty_status(ROOT), "dirty")
+        with patch.object(audit, "git", return_value="!! test/__pycache__/\0!! builtin.pyc\0"):
+            self.assertEqual(audit.dirty_status(ROOT), "clean")
+
+    def test_marker_exclusions_unknowns_and_invalid_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for name in ("msg", "tool-cache", "old", "task", "bad"):
+                (root / ".tmp" / name).mkdir(parents=True)
+            (root / ".tmp/task/owner.json").write_text(json.dumps(
+                {"schema_version": 1, "issue": ISSUE, "pr": 37, "worktrees": ["active"]}))
+            (root / ".tmp/bad/owner.json").write_text(json.dumps(
+                {"schema_version": 1, "issue": ISSUE, "worktrees": ["../external"]}))
+            rows, owners, _ = audit.temp_inventory(root, "test/project", audit.retained_names(["tool-cache"]), set())
+            items = {Path(row["path"]).name: row for row in rows}
+            self.assertEqual(set(items), {"old", "task", "bad", "msg", "tool-cache"})
+            self.assertEqual(items["msg"]["class"], "exclude")
+            self.assertEqual(items["tool-cache"]["class"], "exclude")
+            self.assertEqual(items["old"]["class"], "confirm")
+            self.assertEqual(items["bad"]["class"], "keep")
+            self.assertEqual(items["task"]["pr"], {"number": 37, "state": "unknown"})
+            self.assertEqual(owners["active"], {ISSUE})
+        for bad in ("../other", "foo/bar", "foo\\bar", "name.", ".", "C:"):
+            with self.subTest(name=bad), self.assertRaises(audit.Unavailable):
+                audit.retained_names([bad])
+
+    def test_uninspectable_temp_is_reported_without_losing_git_inventory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            (root / ".tmp").touch()
+            trees = [{"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"}]
+
+            def git_fixture(path, *args):
+                if args[0] == "for-each-ref":
+                    return f"refs/heads/feature/topic\0{TIP}\n"
+                raise audit.Unavailable("not available")
+
+            with patch.object(audit, "worktrees", return_value=trees), patch.object(audit, "git", git_fixture):
+                main, branch, task = audit.inventory(root, False)["entries"]
+                self.assertEqual((main["class"], branch["branch"]), ("exclude", "feature/topic"))
+                self.assertEqual((task["kind"], task["path"], task["class"]), ("tmp", str(root / ".tmp"), "keep"))
+                self.assertEqual(task["reason"], "not inspectable: not a regular directory")
+                with self.assertRaisesRegex(audit.Unavailable, r"\.tmp not inspectable: not a regular directory"):
+                    audit.inventory(root, False, ("feature/topic", TIP, 7))
+
+    def test_owned_temp_is_confirm_only_after_merge_and_last_registration_is_gone(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            marker = root / ".tmp/topic/owner.json"
+            marker.parent.mkdir(parents=True)
+            metadata = {"schema_version": 1, "issue": ISSUE, "pr": 37, "worktrees": ["first", "last"]}
+            marker.write_text(json.dumps(metadata))
+            prs = audit.PullRequests(root, "test/project", False)
+            merged = {"number": 37, "state": "merged"}
+            for label, online, reply, registered, expected in (
+                    ("finished", True, merged, {root / ".worktrees/unrelated"}, "confirm"),
+                    ("one still registered", True, merged, {root / ".worktrees/last"}, "keep"),
+                    ("offline", False, merged, set(), "keep"),
+                    ("unknown", True, None, set(), "keep"),
+                    ("open", True, {**merged, "state": "open"}, set(), "keep"),
+                    ("different PR", True, {**merged, "number": 38}, set(), "keep"),
+            ):
+                with self.subTest(label=label), patch.object(prs, "number", return_value=reply) as lookup:
+                    [row], owners, pending = audit.temp_inventory(root, "test/project", {"msg"}, registered)
+                    if online:
+                        audit.lookup_temp_prs(pending, prs)
+                    self.assertEqual(row["class"], expected)
+                    self.assertEqual(owners, {"first": {ISSUE}, "last": {ISSUE}})
+                    if online and label != "one still registered":
+                        lookup.assert_called_once_with(37)
+                    else:
+                        lookup.assert_not_called()
+                        self.assertEqual(row["pr"], {"number": 37, "state": "unknown"})
+                    if expected == "confirm":
+                        self.assertEqual(row["reason"], "linked PR merged; owner may clean up")
+                    self.assertEqual(json.loads(marker.read_text()), metadata)
+
+    def test_branch_pr_lookup_precedes_markers_that_consume_remaining_budget(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for number in range(37, 41):
+                marker = root / ".tmp" / f"task-{number}" / "owner.json"
+                marker.parent.mkdir(parents=True)
+                marker.write_text(json.dumps({"schema_version": 1, "issue": ISSUE, "pr": number}))
+            trees = [{"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"}]
+            clock = 0.0
+            endpoints = []
+
+            def git_fixture(path, *args):
+                if args[0] == "remote":
+                    return "https://github.com/test/project.git"
+                if args[0] == "for-each-ref":
+                    return f"refs/heads/feature/topic\0{TIP}\nrefs/heads/feature/second\0{TIP}\n"
+                raise audit.Unavailable("not available")
+
+            def response(path, args, timeout, allowed):
+                nonlocal clock
+                endpoint = args[6]
+                endpoints.append(endpoint)
+                repo = {"full_name": "test/project"}
+                merged = {"number": 7, "state": "closed", "merged_at": "2026-12-06T00:00:00Z",
+                          "head": {"repo": repo, "ref": "feature/topic", "sha": TIP},
+                          "base": {"repo": repo, "ref": "main"}}
+                if endpoint == "repos/test/project":
+                    clock += 2
+                    value = {**repo, "default_branch": "main"}
+                elif endpoint == "graphql":
+                    clock += 4
+                    self.assertEqual(args[5], "POST")
+                    self.assertIn('b0:pullRequests(headRefName:"feature/topic"', args[-1])
+                    self.assertIn('b1:pullRequests(headRefName:"feature/second"', args[-1])
+                    value = {"data": {"repository": {"nameWithOwner": "test/project",
+                                                    "b0": pr_page(pr_node("feature/topic")),
+                                                    "b1": pr_page(pr_node("feature/second", state="OPEN"))}}}
+                else:
+                    clock += timeout  # Slow marker lookups together exhaust the 20-second budget.
+                    value = {**merged, "number": int(endpoint.rsplit("/", 1)[-1])}
+                return SimpleNamespace(stdout=json.dumps(value), returncode=0)
+
+            with (patch.object(audit, "worktrees", return_value=trees),
+                  patch.object(audit, "git", git_fixture),
+                  patch.object(audit, "command", response),
+                  patch.object(audit.time, "monotonic", side_effect=lambda: clock)):
+                _, branch, second, *tasks = audit.inventory(root, True)["entries"]
+            self.assertEqual((second["class"], second["reason"]), ("keep", "open PR"))
+            self.assertEqual(endpoints, ["repos/test/project", "graphql",
+                                         "repos/test/project/pulls/37", "repos/test/project/pulls/38",
+                                         "repos/test/project/pulls/39"])
+            self.assertEqual(clock, 20)
+            self.assertEqual(branch["class"], "retire-candidate")
+            self.assertEqual([row["class"] for row in tasks], ["confirm", "confirm", "confirm", "keep"])
+            self.assertEqual(tasks[-1]["pr"], {"number": 40, "state": "unknown"})
+
+    def test_batch_rejects_incomplete_or_mismatched_alias_without_losing_the_other(self):
+        with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):
+            prs = audit.PullRequests(ROOT, "test/project", True)
+        good, other = "feature/good", "feature/other"
+        node = pr_node(other)
+        bad_pages = (
+            {**pr_page(node), "pageInfo": {"hasNextPage": True}},
+            {**pr_page(node), "totalCount": 2},
+            pr_page({k: v for k, v in node.items() if k != "updatedAt"}),
+            pr_page({**node, "headRepository": {"nameWithOwner": "test/fork"}}),
+            pr_page({**node, "baseRepository": {"nameWithOwner": "test/wrong"}}),
+            pr_page(pr_node(good)), None,
+        )
+        for page in bad_pages:
+            with self.subTest(page=page):
+                response = {"data": {"repository": {"nameWithOwner": "test/project",
+                                                    "b0": pr_page(pr_node(good)), "b1": page}}}
+                with patch.object(prs, "api", return_value=response) as api:
+                    pulls = prs.branches([good, other])
+                    api.assert_called_once()
+                self.assertEqual(pulls[good][0]["state"], "merged")
+                self.assertIsNone(pulls.get(other))
+
+    def test_batch_only_trusts_partial_data_for_untouched_aliases(self):
+        with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):
+            prs = audit.PullRequests(ROOT, "test/project", True)
+        names = ["feature/empty", "feature/failed"]
+        data = {"repository": {"nameWithOwner": "test/project", "b0": pr_page(), "b1": pr_page()}}
+        for errors, expected in (([{"path": ["repository", "b1", "nodes"], "message": "timed out"}], []),
+                                 ([{"message": "unscoped failure"}], None)):
+            with self.subTest(errors=errors), patch.object(audit, "command", return_value=SimpleNamespace(
+                    stdout=json.dumps({"data": data, "errors": errors}), returncode=1)):
+                pulls = prs.branches(names)
+                self.assertEqual(pulls.get(names[0]), expected)
+                self.assertIsNone(pulls.get(names[1]))
+        with (patch.object(prs, "BATCH_SIZE", 1), patch.object(prs, "api", side_effect=[
+                audit.Unavailable("timed out"), {"data": data}])):
+            pulls = prs.branches(names)
+            self.assertIsNone(pulls.get(names[0]))
+            self.assertEqual(pulls.get(names[1]), [])
+
+    def test_pr_lookup_requires_complete_pages_and_github_repository_identity(self):
+        with patch.object(audit.PullRequests, "api", return_value={"full_name": "test/project", "default_branch": "main"}):
+            prs = audit.PullRequests(ROOT, "test/project", True)
+        head = {"repo": {"full_name": "test/project"}, "ref": "feature/x", "sha": TIP}
+        base = {"repo": {"full_name": "test/project"}, "ref": "main"}
+        opened = {"number": 1, "state": "open", "merged_at": None, "head": head, "base": base}
+        merged = {**opened, "number": 2, "state": "closed", "merged_at": "2026-12-06T12:00:00Z"}
+        with patch.object(prs, "api", return_value=[[merged], [opened]]):
+            self.assertEqual([pr["state"] for pr in prs.branch("feature/x")], ["merged", "open"])
+        with patch.object(prs, "api", return_value=[[merged], {"partial": True}]):
+            self.assertIsNone(prs.branch("feature/x"))
+        foreign_base = {**base, "repo": {"full_name": "test/other"}}
+        with patch.object(prs, "api", return_value=[[{**merged, "base": foreign_base}]]):
+            self.assertIsNone(prs.branch("feature/x"))
+        with patch.object(prs, "api", side_effect=audit.Unavailable("timed out")):
+            self.assertIsNone(prs.branch("feature/x"))
+
+
+PWSH = shutil.which("pwsh") or shutil.which("powershell")
+
+
+@unittest.skipUnless(PWSH, "PowerShell is not available")
+class NativeRetirement(unittest.TestCase):
+    """Runs only on an isolated fixture. The caller can select AuditRules for read-only local checks."""
+
+    def test_real_git_remove_preserves_dirty_then_retires_exact_squashed_tip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            project = root / "repo"
+            project.mkdir()
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(project), "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                     *args], capture_output=True, text=True, encoding="utf-8", check=True, timeout=15,
+                ).stdout.strip()
+
+            git("init", "-b", "main")
+            git("remote", "add", "origin", "https://github.com/test/project.git")
+            (project / ".gitignore").write_text("/.worktrees/\n/.private-result/\n")
+            git("add", ".gitignore")
+            git("commit", "-m", "base")
+            tree = project / ".worktrees" / "checkout"
+            tree.parent.mkdir()
+            git("worktree", "add", "-b", "feature/topic", str(tree))
+            git("-C", str(tree), "commit", "--allow-empty", "-m", "feature tip")
+            tip = git("rev-parse", "feature/topic")
+            git("commit", "--allow-empty", "-m", "different squash commit")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+            scripts = project / "scripts"
+            scripts.mkdir()
+            driver = scripts / "git-safe.ps1"
+            shutil.copyfile(SCRIPT.with_name("git-safe.ps1"), driver)
+            # Exercise the actual audit and PowerShell action. Only the GitHub REST reply is supplied by the fixture.
+            (scripts / SCRIPT.name).write_text(
+                "import runpy\n"
+                f"ns = runpy.run_path({str(SCRIPT)!r})\n"
+                "def response(self, endpoint, *args):\n"
+                "    if endpoint == 'repos/test/project':\n"
+                "        return {'full_name': 'test/project', 'default_branch': 'main'}\n"
+                "    assert endpoint == 'repos/test/project/pulls' and 'head=test:feature/topic' in args\n"
+                f"    head = dict(repo=dict(full_name='test/project'), ref='feature/topic', sha={tip!r})\n"
+                "    base = dict(repo=dict(full_name='test/project'), ref='main')\n"
+                "    return [[dict(number=7, state='closed', merged_at='2026-12-06T00:00:00Z', head=head, base=base)]]\n"
+                "ns['PullRequests'].api = response\n"
+                "raise SystemExit(ns['main']())\n", encoding="utf-8",
+            )
+
+            def retire(path, caller=project):
+                return subprocess.run(
+                    [PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
+                     "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller,
+                    text=True, capture_output=True, encoding="utf-8", timeout=60,
+                )
+
+            def expect_refusal(path, reason, caller=project):
+                result = retire(path, caller)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(reason, result.stdout + result.stderr)
+                self.assertTrue(tree.is_dir())
+                self.assertEqual(git("rev-parse", "feature/topic"), tip)
+
+            git("worktree", "lock", str(tree))
+            expect_refusal(tree, "locked or prunable")
+            git("worktree", "unlock", str(tree))
+            expect_refusal(tree.parent / "different", "path differs")
+            expect_refusal(tree, "Leave the released worktree", caller=tree)
+            if os.name == "nt":
+                alias = tree.with_name(tree.name.upper()).as_posix()
+            else:
+                alias = root / "alias"
+                alias.symlink_to(tree, target_is_directory=True)
+            expect_refusal(tree, "Leave the released worktree", caller=alias)
+
+            staged_proof = tree / "draft.md"
+            staged_proof.write_text("still working\n")
+            expect_refusal(tree, "contains changes or ignored content")
+            self.assertTrue(staged_proof.is_file())
+            staged_proof.unlink()
+            ignored = tree / ".private-result"
+            ignored.mkdir()
+            (ignored / "receipt.md").write_text("retain this\n")
+            expect_refusal(tree, "contains changes or ignored content")
+            (ignored / "receipt.md").unlink()
+            ignored.rmdir()
+
+            alternate = tree.with_name(tree.name.upper()).as_posix()
+            if os.name != "nt":
+                expect_refusal(alternate, "path differs")
+            deleted = retire(alternate if os.name == "nt" else tree)
+            self.assertEqual(deleted.returncode, 0, deleted.stdout + deleted.stderr)
+            self.assertFalse(tree.exists())
+            self.assertEqual(git("branch", "--list", "feature/topic"), "")
+            self.assertEqual(git("branch", "--show-current"), "main")
+
+
+if __name__ == "__main__":
+    unittest.main()

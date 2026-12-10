@@ -54,8 +54,12 @@ See the [Codex command rules](https://learn.chatgpt.com/docs/agent-configuration
 
 ## Workflow
 
-1. The integrating agent selects an isolated task branch from master and
-   identifies the implementation owner; Git delivery (staging, commit, push,
+1. The integrating agent selects one task worktree and named branch from master
+   for the Issue's delivery and assigns the code and KB paths in that checkout.
+   Check for an existing task tree before creating one. A separate named branch
+   is reserved for a genuine parallel delivery. Use detached trees only for
+   read-only checks. See [Worktree Workflow](worktree-workflow.md).
+   Git delivery (staging, commit, push,
    PR) stays with the integrating agent. Routine work may be
    completed directly; bounded delegation is optional. Invoke a multi-stage
    pipeline only when the user explicitly calls for it or an established task
@@ -298,7 +302,7 @@ entries in [Workflow](#workflow), and the branch protection rules still apply.
 
 | Allowed | Forbidden |
 |---------|-----------|
-| `git diff` / `git status` / `git log` and other read-only inspection | Any Git write, guarded ones included: `git-safe.ps1 add`, `commit`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward` |
+| `git diff` / `git status` / `git log` and other read-only inspection | Any Git write, guarded ones included: `git-safe.ps1 add`, `commit`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward`, `retire-worktree` |
 | | `git switch` / `git checkout <branch>` / `git branch -d` / `git reset` / `git stash` |
 | | `git rebase` / `git merge` / `git pull` / `git add` / `git push` (including `--force`) |
 | | A substitute index or repository: `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`, `update-index`, `read-tree` |

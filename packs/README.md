@@ -409,12 +409,16 @@ update branch, incomplete pagination, unreadable data). Credentials are redacted
 ## The git-safe pack
 
 Optional. It installs Mercury's controlled Git entry into a project: `.mercury/packs/git-safe/scripts/git-safe.ps1`
-(`add` explicit files, `commit` with `-Message <text>` or `-MessageFile <path>`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward`) and the guard it calls, `scripts/guard.ps1`
+(`add` explicit files, `commit` with `-Message <text>` or `-MessageFile <path>`, `push`, `sync`, `pull`, `merge`, `abort-sync`, `fast-forward`, `retire-worktree`) and the guard it calls, `scripts/guard.ps1`
 (`mark-review`, `pre-stage`, `pre-commit`, `pre-push`, `pre-merge`), and adds a managed-section paragraph that routes
 Git writes through it. These are the same scripts Mercury uses; Mercury's `scripts/codex/git-safe.ps1` and `guard.ps1`
 only forward to `packs/git-safe/scripts/` (Issue #723).
 
-- **Which repository.** The scripts act on the Git work tree that holds them (`git -C <script dir> rev-parse
+- **Leftover inventory.** [Worktree and task directory inventory](git-safe/docs/worktree-audit.md) explains the
+  read-only audit, owner markers, and the controlled `retire-worktree` action. Set `params.retained_task_dirs`
+  to the exact names of persistent tool directories directly under `.tmp/`.
+
+- **Which repository.** The controlled Git and guard scripts act on the Git work tree that holds them (`git -C <script dir> rev-parse
   --show-toplevel`), never on the caller's current directory. For authorized Git writes in another repository, start
   a session in the target project's task worktree and use its controlled entry. A project's authorized `linked_repos`
   Rules may name an equivalent entry. Its workflow must keep protected branches, explicit file staging, and
