@@ -374,6 +374,17 @@ class AuditRules(unittest.TestCase):
                                                  {b"assets/link": TIP}, {"assets/link": [b"assets/link"]}),
                               "a file system without file IDs cannot prove the same link")
 
+    def test_a_submodule_name_that_is_not_utf8_blocks_on_windows(self):
+        index = f"160000 {TIP} 0\tbad\udcff".encode("utf-8", "surrogateescape")
+        with (patch.object(audit, "git", return_value=index + b"\0"), patch.object(audit.os, "walk", return_value=[]),
+              patch.object(audit.os, "name", "nt"), patch.object(audit.os, "lstat", side_effect=FileNotFoundError)):
+            with self.assertRaisesRegex(audit.Unavailable, "submodule path"):
+                audit.check_worktree_paths(ROOT)
+        with (patch.object(audit, "git", return_value=f"160000 {TIP} 0\tplain\0".encode("ascii")),
+              patch.object(audit.os, "walk", return_value=[]), patch.object(audit.os, "name", "nt"),
+              patch.object(audit.os, "lstat", side_effect=FileNotFoundError)):
+            audit.check_worktree_paths(ROOT)  # An absent, valid UTF-8 submodule path is not a checkout.
+
     def test_only_unchanged_indexed_symlinks_pass_the_worktree_path_check(self):
         def git_fixture(path, *args, raw=False, input=None):
             self.assertTrue(raw)

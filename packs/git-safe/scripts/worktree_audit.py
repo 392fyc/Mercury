@@ -273,8 +273,12 @@ def check_worktree_paths(path):
     if any(targets[oid] != target for oid, target in checks):
         raise Unavailable("untracked or changed symlink")
     for name in submodules:
+        decoded = index_name(name)
+        if os.name == "nt" and decoded != name.decode("utf-8", "replace"):
+            # Windows cannot name the checkout from bytes that are not UTF-8, so absence cannot be shown.
+            raise Unavailable("could not inspect a submodule path")
         try:
-            os.lstat(path / index_name(name) / ".git")
+            os.lstat(path / decoded / ".git")
         except (FileNotFoundError, NotADirectoryError):
             continue
         except (OSError, ValueError) as exc:
