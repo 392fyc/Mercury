@@ -403,6 +403,13 @@ class AuditRules(unittest.TestCase):
             self.assertIsNone(lookup(b"assets/link"), "a hard link in another directory is a different entry")
             os.link(walked, root / "Assets" / "LINK")
             self.assertIsNone(lookup(b"Assets/LINK"), "a hard link in the same directory is a different entry")
+            nfd = root / "Assets" / "cafe\u0301"
+            nfd.write_bytes(b"../outside")
+            if not (root / "Assets" / "caf\u00e9").exists():  # Not a normalizing file system.
+                walked = nfd
+                self.assertIsNone(lookup("Assets/caf\u00e9".encode()), "an NFC name with no entry of its own is absent")
+                (root / "Assets" / "caf\u00e9").write_bytes(b"../outside")
+                self.assertIsNone(lookup("Assets/caf\u00e9".encode()), "NFC and NFD names are separate entries here")
 
     def test_a_submodule_name_that_is_not_utf8_blocks_on_windows(self):
         index = f"160000 {TIP} 0\tbad\udcff".encode("utf-8", "surrogateescape")

@@ -219,12 +219,12 @@ def fold(name):
 
 
 def indexed_link(path, item, info, links, folded):
-    """Return the index entry for this on-disk link, allowing a case-only difference that the file system resolves."""
+    """Return the index entry for this on-disk link, allowing a case or Unicode-form difference the file system resolves."""
     key = os.fsencode(item.relative_to(path).as_posix())
     if key in links:
         return links[key]
-    # A case-insensitive file system can show a different case than the index. Accept that only for a single
-    # case-equal index entry that names this same directory entry: at each differing component the index
+    # A case-insensitive or normalizing file system can show a different case or Unicode form than the index.
+    # Accept that only for a single fold-equal index entry that names this same directory entry: at each differing component the index
     # spelling must not be listed as an entry of its own (a hard link would be) and must resolve, without
     # following the final link, to the same object.
     candidates = folded.get(fold(index_name(key)), [])
