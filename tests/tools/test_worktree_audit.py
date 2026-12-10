@@ -292,20 +292,45 @@ class AuditRules(unittest.TestCase):
         with patch.object(audit, "git", side_effect=["H ordinary\0", ""]):
             self.assertEqual(audit.dirty_status(ROOT), "clean")
 
+    def test_indexed_symlink_targets_are_read_in_one_batch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=15)
+
+            def store(data):
+                return subprocess.run(["git", "-C", str(repo), "hash-object", "-w", "--stdin"], input=data,
+                                      capture_output=True, check=True, timeout=15).stdout.decode().strip()
+
+            first, second = store(b"../outside"), store(b"dir/with space\nand line")
+            calls = []
+            real = audit.git
+
+            def counted(*args, **kwargs):
+                calls.append(args[1:3])
+                return real(*args, **kwargs)
+
+            with patch.object(audit, "git", counted):
+                self.assertEqual(audit.blobs(repo, [first, second, first]),
+                                 {first: b"../outside", second: b"dir/with space\nand line"})
+            self.assertEqual(calls, [("cat-file", "--batch")])
+            with self.assertRaisesRegex(audit.Unavailable, "could not read"):
+                audit.blobs(repo, [first, "0" * 40])
+            self.assertEqual(audit.blobs(repo, []), {})
+
     def test_only_unchanged_indexed_symlinks_pass_the_worktree_path_check(self):
-        def git_fixture(path, *args, raw=False):
+        def git_fixture(path, *args, raw=False, input=None):
             self.assertTrue(raw)
             if args == ("ls-files", "--stage", "-z"):
                 return index
-            self.assertEqual(args, ("cat-file", "blob", TIP))
-            return b"../outside"
+            self.assertEqual((args, input), (("cat-file", "--batch"), f"{TIP}\n".encode("ascii")))
+            return f"{TIP} blob 10\n".encode("ascii") + b"../outside\n"
 
         name = "cache.pyc"  # An ignored cache must not let an untracked link through.
         indexed_link = f"120000 {TIP} 0\t{name}\0".encode("ascii")
         link_info = SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
-                                    st_reparse_tag=stat.IO_REPARSE_TAG_SYMLINK)
+                                    st_reparse_tag=audit.SYMLINK_TAG)
         junction = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
-                                   st_reparse_tag=stat.IO_REPARSE_TAG_MOUNT_POINT)
+                                   st_reparse_tag=0xA0000003)
         with patch.object(audit, "git", git_fixture):
             for label, index, info, target, reason in (
                     ("unchanged", indexed_link, link_info, b"../outside", None),
@@ -421,7 +446,7 @@ class AuditRules(unittest.TestCase):
 
             for info in (SimpleNamespace(st_mode=stat.S_IFLNK),
                          SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
-                                         st_reparse_tag=stat.IO_REPARSE_TAG_MOUNT_POINT)):
+                                         st_reparse_tag=0xA0000003)):
                 with (self.subTest(info=info), patch.object(Path, "lstat", path_info),
                       patch.object(audit, "worktrees", return_value=trees), patch.object(audit, "git", git_fixture)):
                     main, blocked, child, branch, task = audit.inventory(root, False)["entries"]

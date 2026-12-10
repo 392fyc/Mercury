@@ -31,13 +31,13 @@ class Unavailable(Exception):
     """The necessary evidence could not be obtained."""
 
 
-def command(root, args, timeout=8, allowed=(0,), *, raw=False):
+def command(root, args, timeout=8, allowed=(0,), *, raw=False, input=None):
     timeout = min(timeout, COMMAND_DEADLINE - time.monotonic())
     if timeout <= 0:
         raise Unavailable("inventory deadline reached")
     try:
         result = subprocess.run(
-            args, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            args, cwd=root, input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             encoding=None if raw else "utf-8", errors=None if raw else "surrogateescape", timeout=timeout,
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1",
                  "GH_PROMPT_DISABLED": "1", "LC_ALL": "C"},
@@ -49,8 +49,8 @@ def command(root, args, timeout=8, allowed=(0,), *, raw=False):
     return result
 
 
-def git(root, *args, raw=False):
-    return command(root, ["git", "--no-optional-locks", *args], raw=raw).stdout
+def git(root, *args, raw=False, input=None):
+    return command(root, ["git", "--no-optional-locks", *args], raw=raw, input=input).stdout
 
 
 def is_ancestor(root, old, new):
@@ -63,6 +63,33 @@ def is_ancestor(root, old, new):
         ).returncode == 0
     except Unavailable:
         return False
+
+
+# Windows-only names in the stat module; the values are fixed by the Windows reparse tag definitions.
+SYMLINK_TAG = getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C)
+
+
+def blobs(path, oids):
+    """Read the given blobs with one `git cat-file --batch` call; any missing or non-blob object is unavailable."""
+    oids = sorted(set(oids))
+    if not oids:
+        return {}
+    data = git(path, "cat-file", "--batch", raw=True, input="".join(f"{oid}\n" for oid in oids).encode("ascii"))
+    found, offset = {}, 0
+    for oid in oids:
+        end = data.find(b"\n", offset)
+        header = data[offset:end].split(b" ") if end >= 0 else []
+        if len(header) != 3 or header[0] != oid.encode("ascii") or header[1] != b"blob" or not header[2].isdigit():
+            raise Unavailable("could not read indexed symlink targets")
+        start = end + 1
+        offset = start + int(header[2])
+        if data[offset:offset + 1] != b"\n":
+            raise Unavailable("could not read indexed symlink targets")
+        found[oid] = data[start:offset]
+        offset += 1
+    if offset != len(data):
+        raise Unavailable("could not read indexed symlink targets")
+    return found
 
 
 def reparse(info):
@@ -199,6 +226,7 @@ def check_worktree_paths(path):
     def walk_error(exc):
         raise Unavailable("could not inspect worktree paths") from exc
 
+    checks = []
     for directory, dirs, files in os.walk(path, onerror=walk_error):
         for name in dirs + files:
             if time.monotonic() >= expires:
@@ -206,15 +234,19 @@ def check_worktree_paths(path):
             item = Path(directory) / name
             info = item.lstat()
             if stat.S_ISLNK(info.st_mode) and (
-                    not reparse(info) or getattr(info, "st_reparse_tag", None) == stat.IO_REPARSE_TAG_SYMLINK):
+                    not reparse(info) or getattr(info, "st_reparse_tag", None) == SYMLINK_TAG):
                 oid = links.get(os.fsencode(item.relative_to(path).as_posix()))
-                # Compare the link itself, not its destination or Git's cached stat data.
-                if not oid or link_target(item) != git(path, "cat-file", "blob", oid, raw=True):
+                if not oid:
                     raise Unavailable("untracked or changed symlink")
+                checks.append((oid, link_target(item)))
                 if name in dirs:
                     dirs.remove(name)
             elif reparse(info):
                 raise Unavailable("linked or reparse path")
+    # Compare each link itself, not its destination or Git's cached stat data, against its indexed blob.
+    targets = blobs(path, (oid for oid, _ in checks))
+    if any(targets[oid] != target for oid, target in checks):
+        raise Unavailable("untracked or changed symlink")
     for name in submodules:
         if os.path.lexists(path / os.fsdecode(name) / ".git"):
             raise Unavailable("checked-out submodule; use the project's verified submodule cleanup")
