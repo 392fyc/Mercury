@@ -1,8 +1,8 @@
 # Paseo control-plane commands (Mercury #831, #833). Permission answers, agent mode changes and daemon control
 # belong to the user in the Paseo app; an agent that ran them could approve its own requests, loosen its own mode or
 # restart the layer that supervises it. The current CLI reference documents root aliases for daemon `start`, `status`,
-# `restart`, `reload` and `pair`; root `run` and `stop` are agent operations. The installed CLI help (0.18.2,
-# observed 2026-12-01) describes `onboard` as "Run first-time setup, start daemon". The CLI reference documents
+# `restart`, `reload` and `pair`; root `run` and `stop` are agent operations. The installed CLI help (0.20.3,
+# observed 2026-12-10) describes `onboard` as "Run first-time setup, start daemon". The CLI reference documents
 # relay enablement as `paseo daemon pair --relay`, and that help no longer lists root `--relay`/`--no-relay`; they
 # stay forbidden defensively, since what an older CLI does with them is unverified.
 #

@@ -71,7 +71,7 @@ An out-of-role request is returned once with the reason. The project's docs prov
 
 The requester leaves Paseo's MCP finish notifications enabled for ordinary peer requests. It disables them
 at send time for a request that must keep a stopped requester asleep, because Paseo can admit a finish
-notice into a Stop-held queue. Existing subscriptions and queued notices may still run. In 0.19.1 peer sends and
+notice into a Stop-held queue. Existing subscriptions and queued notices may still run. In 0.20.3 peer sends and
 finish notifications use `steer` by default, with a queue fallback when steering is unavailable. A notice from a verified
 peer prompts reconciliation of that peer's outstanding requests. Only a matched business reply closes a
 request. A notice can repeat, be suppressed after the peer sends a message, or fail to arrive before the
@@ -80,7 +80,7 @@ the user has paused the peer or its queue is held after Stop, use read-only chec
 and known delivery state until the user resumes it. This applies to every send, including pointers and
 status queries prompted by a notice, deadline, or handoff. Hold an exchange that requires the recipient
 to remain asleep if readiness cannot be verified. Record confirmed Stop-held messages as undelivered.
-See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.19.1/docs/agent-lifecycle.md#L157-L259).
+See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.20.3/docs/agent-lifecycle.md#L157-L261).
 
 Before ending any turn with open outbound requests, the requester arranges deadline checks, including for
 parallel requests. If there is no authorized reminder or peer follow-up with a verified trigger for a
