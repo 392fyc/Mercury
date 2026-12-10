@@ -238,9 +238,10 @@ def indexed_link(path, item, info, links, folded, listings=None):
     parent = path
     try:
         for disk, indexed in zip(disk_parts, index_parts):
-            if disk != indexed and parent not in listings:
-                listings[parent] = frozenset(os.listdir(parent))
-            if disk != indexed and (indexed in listings[parent] or not os.path.samestat(
+            # Key by the exact string: Windows paths compare case-insensitively, but a directory can be case-sensitive.
+            if disk != indexed and str(parent) not in listings:
+                listings[str(parent)] = frozenset(os.listdir(parent))
+            if disk != indexed and (indexed in listings[str(parent)] or not os.path.samestat(
                     (parent / disk).lstat(), (parent / indexed).lstat())):
                 return None
             parent = parent / disk
