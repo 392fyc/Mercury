@@ -426,12 +426,12 @@ class AuditRules(unittest.TestCase):
         upper, lower = ROOT / "D", ROOT / "d"
         dir_info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0, st_ino=6, st_dev=1)
         with (patch.object(audit.os, "listdir", return_value=["x"]) as listdir,
-              patch.object(Path, "lstat", lambda self: dir_info if self.name in "Dd" else info)):
+              patch.object(Path, "lstat", lambda self: dir_info if self.name in ("D", "d") else info)):
             for parent in (upper, lower):
                 key = f"{parent.name}/LINK"
                 audit.indexed_link(ROOT, parent / "Link", info, {key.encode(): TIP},
                                    {audit.fold(key): [key.encode()]}, listings)
-        self.assertEqual([call.args[0] for call in listdir.call_args_list], [upper, lower],
+        self.assertEqual([str(call.args[0]) for call in listdir.call_args_list], [str(upper), str(lower)],
                          "parents that differ only in case are listed separately")
 
     def test_a_submodule_name_that_is_not_utf8_blocks_on_windows(self):
