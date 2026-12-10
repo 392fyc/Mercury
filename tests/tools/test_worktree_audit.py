@@ -363,6 +363,17 @@ class AuditRules(unittest.TestCase):
                 else:
                     audit.check_worktree_paths(ROOT)
 
+        links = {b"assets/link": TIP, b"ASSETS/link": TIP, b"bad\xff/link": TIP}
+        folded = {}
+        for name in links:
+            folded.setdefault(audit.index_name(name).casefold(), []).append(name)
+        item = ROOT / "Assets" / "link"
+        with patch.object(Path, "lstat", lambda self: info):
+            self.assertIsNone(audit.indexed_link(ROOT, item, info, links, folded), "two case-equal entries are ambiguous")
+            self.assertIsNone(audit.indexed_link(ROOT, item, SimpleNamespace(**{**vars(info), "st_ino": 0}),
+                                                 {b"assets/link": TIP}, {"assets/link": [b"assets/link"]}),
+                              "a file system without file IDs cannot prove the same link")
+
     def test_only_unchanged_indexed_symlinks_pass_the_worktree_path_check(self):
         def git_fixture(path, *args, raw=False, input=None):
             self.assertTrue(raw)

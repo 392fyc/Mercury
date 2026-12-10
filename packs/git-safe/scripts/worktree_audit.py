@@ -207,6 +207,11 @@ def link_target(path):
     return target
 
 
+def index_name(name):
+    """Decode an index path for lookups; bytes that are not UTF-8 stay distinct instead of raising."""
+    return name.decode("utf-8", "surrogateescape")
+
+
 def indexed_link(path, item, info, links, folded):
     """Return the index entry for this on-disk link, allowing a case-only difference that the file system resolves."""
     key = os.fsencode(item.relative_to(path).as_posix())
@@ -214,12 +219,12 @@ def indexed_link(path, item, info, links, folded):
         return links[key]
     # A case-insensitive file system can show a different case than the index. Accept that only for a single
     # case-equal index entry whose path, read without following links, is this same link.
-    candidates = folded.get(os.fsdecode(key).casefold(), [])
+    candidates = folded.get(index_name(key).casefold(), [])
     if len(candidates) != 1 or not info.st_ino:
         return None
     try:
-        same = os.path.samestat(info, (path / os.fsdecode(candidates[0])).lstat())
-    except OSError:
+        same = os.path.samestat(info, (path / index_name(candidates[0])).lstat())
+    except (OSError, ValueError):
         return None
     return links[candidates[0]] if same else None
 
@@ -245,7 +250,7 @@ def check_worktree_paths(path):
 
     folded = {}
     for name in links:
-        folded.setdefault(os.fsdecode(name).casefold(), []).append(name)
+        folded.setdefault(index_name(name).casefold(), []).append(name)
     checks = []
     for directory, dirs, files in os.walk(path, onerror=walk_error):
         for name in dirs + files:
@@ -268,8 +273,13 @@ def check_worktree_paths(path):
     if any(targets[oid] != target for oid, target in checks):
         raise Unavailable("untracked or changed symlink")
     for name in submodules:
-        if os.path.lexists(path / os.fsdecode(name) / ".git"):
-            raise Unavailable("checked-out submodule; use the project's verified submodule cleanup")
+        try:
+            os.lstat(path / index_name(name) / ".git")
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except (OSError, ValueError) as exc:
+            raise Unavailable("could not inspect a submodule path") from exc
+        raise Unavailable("checked-out submodule; use the project's verified submodule cleanup")
 
 
 def eligible_tree(root, path, branch, head):
