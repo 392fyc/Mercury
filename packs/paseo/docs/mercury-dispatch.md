@@ -657,11 +657,16 @@ Codex CLI 0.175.0 in a full-access Codex session (Mercury #875):
   `codex exec resume --cloud --json <thread UUID> "<prompt>"`. The user creates that thread and gives its UUID.
 - The cloud copy sees only pushed commits. The integrating agent pushes the candidate through the project's
   controlled Git entry once the push conditions hold, including the review before push; an executor that needs a
-  cloud run hands the request back (rule 2). Start a run only within the task's authorization. Have the prompt run
-  `git fetch origin <branch> && git checkout --detach FETCH_HEAD`, and require the report to state the `HEAD` it
-  tested. Compare that `HEAD` with the candidate before counting the result.
-- A run can leave files changed in the cloud copy (a Godot import rewrites `project.godot`); the next prompt
-  restores them before testing.
+  cloud run hands the request back (rule 2). Start a run only within the task's authorization.
+- The cloud copy is the environment's own clone, not a project checkout or branch, and serves only to test; checking
+  out the candidate there writes no project branch (unlike rule 9's local checkouts, this clone persists and is
+  reset before each run). A thread reuses its copy, so earlier runs can
+  leave changed or untracked files (a Godot import rewrites `project.godot`). Have the prompt run
+  `git fetch origin <branch> && git checkout --detach --force FETCH_HEAD && git clean -ffd` in that copy (with submodules, also
+  `git submodule update --init --recursive --force`), then
+  report the tested `HEAD` and `git status --porcelain` (empty before the tests start). Ignored build caches stay;
+  clear them as well when the project's tests do not rebuild them. Compare that `HEAD` with the candidate before
+  counting the result.
 - A run uses the ChatGPT plan allowance shared with local Codex use. Wait for it with a deadline as the task
   contract describes, and report a run that did not finish with its last output.
 
