@@ -51,6 +51,11 @@ hold that step and continue independent work.
    Paseo no longer limits that mode to the creator's, so the creator chooses it: an explicit or inherited mode must
    fit the new agent's role and stay within what the user has authorized for the task. When that cannot be confirmed,
    do not create the agent and ask the user.
+   On Windows, `paseo run "<prompt>"` passes the prompt through the `paseo.cmd` wrapper, and a multi-line prompt
+   arrived cut to its first line (observed 2026-12-11 with 0.20.3; Mercury #875). Send a multi-line starting prompt
+   through MCP `create_agent`, or create the agent with a one-line prompt that tells it to wait and then send the
+   full text with `send_agent_prompt` or `paseo send --prompt-file`. Check the new agent's first turn against the
+   text you sent.
 2. **Only the integrating agent makes authorized Git writes.** An executor without that role changes ordinary
    files in the task worktree. When a check needs staging or any other Git write, that executor stops and
    hands the check back with the reason. It never constructs a substitute index or repository (`GIT_INDEX_FILE`,
@@ -640,6 +645,25 @@ with its project values filled in. At every new task the agent rereads `AGENTS.m
 before acting on the task. Local observation, Paseo 0.18.2, 2026-12-01 (T6): the Codex agent had no tool to
 trigger compaction in its current session. AGENTS.md retention after compaction in that session remains
 unverified. [Codex commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli#keep-transcripts-lean-with-compact).
+
+**Running tests in Codex cloud.** A project whose local test runs disturb the user's machine (for example a Godot
+suite that opens windows) can run them in a Codex cloud environment from an agent's shell. Observed 2026-12-11 with
+Codex CLI 0.175.0 in a full-access Codex session (Mercury #875):
+
+- `codex exec --cloud --env <runtime environment ID>` failed with `INVALID_ARGUMENT`, and a run without `--env`
+  started in an environment without the repository
+  ([openai/codex#50182](https://github.com/openai/codex/issues/50182) tracks environment discovery). What worked was
+  resuming a cloud thread already bound to the target environment:
+  `codex exec resume --cloud --json <thread UUID> "<prompt>"`. The user creates that thread and gives its UUID.
+- The cloud copy sees only pushed commits. The integrating agent pushes the candidate through the project's
+  controlled Git entry once the push conditions hold, including the review before push; an executor that needs a
+  cloud run hands the request back (rule 2). Start a run only within the task's authorization. Have the prompt run
+  `git fetch origin <branch> && git checkout --detach FETCH_HEAD`, and require the report to state the `HEAD` it
+  tested. Compare that `HEAD` with the candidate before counting the result.
+- A run can leave files changed in the cloud copy (a Godot import rewrites `project.godot`); the next prompt
+  restores them before testing.
+- A run uses the ChatGPT plan allowance shared with local Codex use. Wait for it with a deadline as the task
+  contract describes, and report a run that did not finish with its last output.
 
 ## Executor template
 

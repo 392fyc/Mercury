@@ -3,7 +3,7 @@ description: "Use for an explicitly assigned, bounded implementation task when t
 claude:
   model: sonnet
 codex:
-  model: gpt-6.2-sol
+  model: gpt-6.3-astra
   model_reasoning_effort: medium
   web_search: live
 ---
