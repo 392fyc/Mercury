@@ -654,19 +654,24 @@ Codex CLI 0.175.0 in a full-access Codex session (Mercury #875):
   started in an environment without the repository
   ([openai/codex#50182](https://github.com/openai/codex/issues/50182) tracks environment discovery). What worked was
   resuming a cloud thread already bound to the target environment:
-  `codex exec resume --cloud --json <thread UUID> "<prompt>"`. The user creates that thread and gives its UUID.
+  `codex exec resume --cloud --json <thread UUID> "<prompt>"`. The user creates that thread for test runs only and
+  gives its UUID; its cloud copy is then disposable. Never reset a copy that may hold someone's unsaved work.
 - The cloud copy sees only pushed commits. The integrating agent pushes the candidate through the project's
   controlled Git entry once the push conditions hold, including the review before push; an executor that needs a
   cloud run hands the request back (rule 2). Start a run only within the task's authorization.
 - The cloud copy is the environment's own clone, not a project checkout or branch, and serves only to test; checking
   out the candidate there writes no project branch (unlike rule 9's local checkouts, this clone persists and is
-  reset before each run). A thread reuses its copy, so earlier runs can
-  leave changed or untracked files (a Godot import rewrites `project.godot`). Have the prompt run
-  `git fetch origin <branch> && git checkout --detach --force FETCH_HEAD && git clean -ffd` in that copy (with submodules, also
-  `git submodule update --init --recursive --force`), then
-  report the tested `HEAD` and `git status --porcelain` (empty before the tests start). Ignored build caches stay;
-  clear them as well when the project's tests do not rebuild them. Compare that `HEAD` with the candidate before
-  counting the result.
+  reset before each run). A thread reuses its copy, so earlier runs can leave changed or untracked files (a Godot
+  import rewrites `project.godot`). Put the candidate's full commit SHA in the prompt and have it, in that copy:
+  1. run `git fetch origin <branch>` and stop without testing unless `FETCH_HEAD` equals that SHA (the branch may
+     have moved since the request);
+  2. run `git checkout --detach --force <sha> && git clean -ffd`; with submodules, also
+     `git submodule sync --recursive && git submodule update --init --recursive --force &&
+     git submodule foreach --recursive git clean -ffd`;
+  3. report `HEAD` and `git status --porcelain --ignore-submodules=none --untracked-files=all`, which must be empty before the tests start.
+
+  Ignored build caches stay; clear them as well when the project's tests do not rebuild them. Count the result only
+  when the reported `HEAD` equals the candidate.
 - A run uses the ChatGPT plan allowance shared with local Codex use. Wait for it with a deadline as the task
   contract describes, and report a run that did not finish with its last output.
 
