@@ -41,6 +41,8 @@ For routing, use the Paseo list after the identity and provider check. A prompt 
 `idle`, and `closed` peers subject to known holds. An unreported Stop may be reopened by a new
 message. A pause or Stop reported in the lane or visible in the queue holds delivery until the user
 resumes the peer. Hold sends to `initializing` or `error` and recheck at the recorded follow-up.
+A settled, resumable error runtime without pending work may be collected into `closed`.
+Recheck identity, availability and pause status after that transition.
 The provider-switch and handoff checks apply to every send. A receiver may read an already delivered
 message from a listed non-live sender when the transport identifies its unique registration.
 An unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can
@@ -71,16 +73,22 @@ An out-of-role request is returned once with the reason. The project's docs prov
 
 The requester leaves Paseo's MCP finish notifications enabled for ordinary peer requests. It disables them
 at send time for a request that must keep a stopped requester asleep, because Paseo can admit a finish
-notice into a Stop-held queue. Existing subscriptions and queued notices may still run. In 0.20.3 peer sends and
-finish notifications use `steer` by default, with a queue fallback when steering is unavailable. A notice from a verified
+notice into a Stop-held queue. Existing subscriptions and queued notices may still run. In Paseo 0.21.5 peer sends and
+finish notifications use `steer` by default, with a queue fallback when steering is unavailable. Explicit
+`queue` avoids steering the peer on this send. A later agent steer or interrupt can still carry queued agent
+messages into the active turn. Verify any required turn completion before sending. If that turn stops
+before the recipient reads them, the deadline check covers that possible loss. A notice from a verified
 peer prompts reconciliation of that peer's outstanding requests. Only a matched business reply closes a
 request. A notice can repeat, be suppressed after the peer sends a message, or fail to arrive before the
-deadline while the peer is still working. The existing deadline checks apply to every open request. While
+deadline while the peer is still working. Record each available Paseo message ID alongside the Mercury request ID
+and preserve the mapping through handoff. For a local subscribed send, a verified notice naming an
+archived or deleted recipient and the queued message it missed identifies only that undelivered attempt.
+A generic `closed` notice is insufficient. The existing deadline checks apply to every open request. While
 the user has paused the peer or its queue is held after Stop, use read-only checks and keep the original ID
 and known delivery state until the user resumes it. This applies to every send, including pointers and
 status queries prompted by a notice, deadline, or handoff. Hold an exchange that requires the recipient
 to remain asleep if readiness cannot be verified. Record confirmed Stop-held messages as undelivered.
-See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/v0.20.3/docs/agent-lifecycle.md#L157-L262).
+See [Paseo's finish subscription lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L154-L263).
 
 Before ending any turn with open outbound requests, the requester arranges deadline checks, including for
 parallel requests. If there is no authorized reminder or peer follow-up with a verified trigger for a
@@ -88,6 +96,9 @@ request, it tells the user before ending the turn. When the next step depends on
 requester finishes independent work, saves the continuation and ends the receiving turn so the reply can
 start the next one. The dispatch guide specifies the follow-up steps.
 
+Paseo authenticates injected agent MCP calls with a per-agent capability. The sender marker still needs
+the lane identity checks. Provider tool policies can answer permission requests but do not replace the
+`paseoTools.disabledTools` catalog exclusions.
 Paseo MCP can send the full YAML. The Windows CLI test with a multiline argument lost later lines. The CLI
 fallback uses the sender's verified own Paseo ID as `PASEO_AGENT_ID` for the CLI process, writes a UTF-8
 envelope in the ignored `.tmp/msg/`, and sends its contents with Paseo's `--prompt-file`. A stepped-down

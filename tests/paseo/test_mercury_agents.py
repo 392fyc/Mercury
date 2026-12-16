@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,84 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packs" / "paseo" /
 import mercury_agents as ma  # noqa: E402
 
 PASEO_DOC = "mercury-dispatch.md"
+
+
+@unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "Paseo baseline is checked in CI only")
+class PaseoBaselineTests(unittest.TestCase):
+    ref = r"""([^/)\s?#<>"'`\]]+)"""
+    source = re.compile(
+        r"(?:github\.com/getpaseo/paseo/(?:blob|tree|raw)/|raw\.githubusercontent\.com/getpaseo/paseo/)"
+        + ref, re.IGNORECASE,
+    )
+    release = re.compile(r"github\.com/getpaseo/paseo/releases/tag/" + ref, re.IGNORECASE)
+
+    @staticmethod
+    def versions(paragraph):
+        # Fold Markdown soft breaks before exempting only the dated observation.
+        line = " ".join(paragraph.split())
+        line = re.sub(r"\(observed \d{4}-\d{2}-\d{2}, Paseo \d+\.\d+\.\d+(?:, Mercury #\d+)?\)", "", line)
+        # Include the guide's historical "In 0.x.y" and "From 0.x.y" forms and coordinated versions.
+        start = r"\bPaseo(?: (?:CLI|daemon|version|release|baseline))?\s+"
+        version = r"`?v?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)(?!\w|\.\d)`?"
+        following = re.compile(r"(?:,\s*|\s+(?:and|or|to|through)\s+)" + version, re.IGNORECASE)
+        legacy = (r"\b(?:in|from|since|installed)\s+" + version
+                  + r"(?=\s+(?:the daemon|an agent|finish notifications|peer sends|help)\b)")
+        for match in re.finditer(legacy, line, re.IGNORECASE):
+            yield match[1]
+        for match in re.finditer(start + version, line, re.IGNORECASE):
+            while match:
+                yield match[1]
+                match = following.match(line, match.end())
+
+    def test_paseo_version_contexts(self):
+        for text, expected in [
+            ("From 0.20.2 the daemon", ["0.20.2"]),
+            ("In 0.20.3 an agent steer", ["0.20.3"]),
+            ("In Paseo\n  0.20.3 an agent steer", ["0.20.3"]),
+            ("(observed 2026-12-10, Paseo\n0.20.3) and Paseo\n0.21.5", ["0.21.5"]),
+            ("In 0.20.3 finish notifications", ["0.20.3"]),
+            ("Paseo 0.21.5 and 0.20.3", ["0.21.5", "0.20.3"]),
+            ("Paseo daemon on 127.0.0.1 and Codex CLI 0.175.0", []),
+            ("Paseo 127.0.0.1 and Python changes in 3.14.2", []),
+            ("(observed 2026-12-10, Paseo 0.20.3) and Paseo v0.21.5", ["0.21.5"]),
+        ]:
+            self.assertEqual(list(self.versions(text)), expected, text)
+
+    def test_link_delimiters(self):
+        url = "https://github.com/getpaseo/paseo/releases/tag/v0.21.5"
+        for text in (f"<{url}>", f"[release]({url})", f"{url}#notes", f"{url}?query"):
+            self.assertEqual(self.release.findall(text), ["v0.21.5"], text)
+        self.assertEqual(self.source.findall("<https://github.com/getpaseo/paseo/tree/main>"), ["main"])
+
+    def test_source_links_and_version_mentions_match_baseline(self):
+        root = Path(__file__).resolve().parents[2]
+        pack = root / "packs" / "paseo"
+        guide = pack / "docs" / PASEO_DOC
+        decision = root / "docs" / "03-decisions" / "DEC-2026-12-01-peer-agents.md"
+        marker = "Paseo baseline "
+        baseline = [line for line in guide.read_text(encoding="utf-8").splitlines() if line.startswith(marker)]
+        self.assertEqual(len(baseline), 1)
+        match = re.fullmatch(
+            r"Paseo baseline `v(\d+\.\d+\.\d+)` at `([0-9a-f]{40})`, verified \d{4}-\d{2}-\d{2} \(Mercury #[1-9]\d*\)\.",
+            baseline[0],
+        )
+        self.assertIsNotNone(match, baseline[0])
+        version, commit = match.groups()
+        tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "packs/paseo/"], cwd=root)
+        files = [root / name.decode("utf-8") for name in tracked.split(b"\0") if name]
+        self.assertIn(guide, files)
+        self.assertIn(pack / "rules" / "mercury-paseo.rules", files)
+        for path in [*files, decision]:
+            text = path.read_text(encoding="utf-8")
+            location = path.relative_to(root)
+            for ref in self.source.findall(text):
+                self.assertEqual(ref, commit, location)
+            for tag in self.release.findall(text):
+                self.assertEqual(tag, "v" + version, location)
+            blocks = re.split(r"\n[ \t]*\n+", text) if path.suffix == ".md" else text.splitlines()
+            for block in blocks:
+                for found in self.versions(block):
+                    self.assertEqual(found, version, f"{location}: {block[:100]}")
 
 
 class Base(unittest.TestCase):
