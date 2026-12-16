@@ -78,7 +78,8 @@ The guarded entry resolves `python` on Windows. Elsewhere it prefers `python3` a
 `python3` is absent. A failed check stops retirement without retrying another interpreter. The diagnostic
 identifies the pending operation, command name and native exit code when available. On Windows, exit
 9009 can indicate a Store alias in place of a working Python interpreter. For exit 2, the audit distinguishes
-invalid arguments, unavailable inventory and a mismatched release target. The diagnostic omits raw output
+invalid arguments, a mismatched release target, and known inventory failures such as a branch or worktree
+changing during the PR lookup. Unknown failures use a generic diagnostic. The diagnostic omits raw output
 and local paths. For a refusal, use the read-only preview below to inspect the details locally. If the
 worktree was already removed, check the remaining branch without `--released-path` or `--caller-path`.
 

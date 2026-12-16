@@ -772,6 +772,35 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
     return {"root": str(root), "repo": repo, "integration": integration, "entries": rows if released else rows + tmp}
 
 
+def guard_error_code(exc):
+    """Expose known audit failures without forwarding an exception or any dynamic detail."""
+    if not isinstance(exc, Unavailable):
+        return "unavailable"
+    reason = str(exc)
+    if reason.startswith(".worktrees not inspectable:"):
+        return "worktree-root"
+    if reason.startswith(".tmp not inspectable:"):
+        return "ownership"
+    if reason.startswith("git exited ") or reason == "git unavailable or timed out":
+        return "git"
+    return {
+        "worktree registration or tip changed during the PR lookup": "registration-changed",
+        "local branch changed during the PR lookup": "branch-changed",
+        "retirement must be checked from the main checkout": "wrong-checkout",
+        "no main checkout": "no-checkout",
+        "unset inherited Git repository overrides": "git-overrides",
+        "inventory deadline reached": "deadline",
+        "invalid Mercury params": "configuration",
+        "invalid integration branch": "configuration",
+        "expected a regular JSON file": "configuration",
+        "unreadable JSON file": "configuration",
+        "expected a JSON object": "configuration",
+        "linked or reparse path": "linked",
+        "params.retained_task_dirs must contain direct .tmp directory names": "configuration",
+        "params.retained_task_dirs contains duplicate names": "configuration",
+    }.get(reason, "unavailable")
+
+
 class AuditParser(argparse.ArgumentParser):
     def error(self, message):
         # parse_args can fail before returning a namespace. Never echo guard arguments.
@@ -813,7 +842,7 @@ def main():
                            released, args.released_path, args.caller_path)
     except (OSError, Unavailable) as exc:
         if args.guard:
-            print('{"error":"unavailable"}')
+            print(json.dumps({"error": guard_error_code(exc)}, separators=(",", ":")))
             return 2
         parser.exit(2, f"worktree audit: {exc}\n")
     entries = report["entries"]

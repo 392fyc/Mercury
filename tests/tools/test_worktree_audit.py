@@ -72,6 +72,18 @@ class AuditRules(unittest.TestCase):
                 self.assertEqual(run(branch, "--guard"), 2)
                 output.assert_called_once_with('{"error":"unavailable"}')
 
+            for reason, code in (
+                ("local branch changed during the PR lookup", "branch-changed"),
+                ("worktree registration or tip changed during the PR lookup", "registration-changed"),
+                (".tmp not inspectable: private-sentinel", "ownership"),
+                (".worktrees not inspectable: private-sentinel", "worktree-root"),
+                ("git exited private-sentinel", "git"),
+                ("local branch changed during the PR lookup: private-sentinel", "unavailable"),
+            ):
+                inventory.side_effect = audit.Unavailable(reason)
+                self.assertEqual(run(branch, "--guard"), 2)
+                output.assert_called_once_with(json.dumps({"error": code}, separators=(",", ":")))
+
     def test_caller_alias_still_identifies_a_subdirectory_of_the_target_worktree(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
@@ -847,6 +859,8 @@ class RetirementDiagnostics(unittest.TestCase):
                     check(f"print({refusal!r})\nraise SystemExit(1)", "1): " + reason)
                     for code, reason in (("arguments", "invalid audit arguments"),
                                          ("unavailable", "audit inventory unavailable"),
+                                         ("branch-changed", "local branch changed during the PR lookup"),
+                                         ("registration-changed", "worktree registration or tip changed during the PR lookup"),
                                          ("mismatch", "release target mismatch")):
                         record = json.dumps({"error": code}, separators=(",", ":"))
                         check(f"print({record!r})\nraise SystemExit(2)", "2): " + reason)

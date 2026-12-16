@@ -603,6 +603,17 @@ switch ($Action) {
         switch -CaseSensitive ($json) {
           '{"error":"arguments"}'   { $reason = "invalid audit arguments" }
           '{"error":"unavailable"}' { $reason = "audit inventory unavailable" }
+          '{"error":"branch-changed"}'       { $reason = "local branch changed during the PR lookup" }
+          '{"error":"registration-changed"}' { $reason = "worktree registration or tip changed during the PR lookup" }
+          '{"error":"wrong-checkout"}'       { $reason = "retirement requires the main checkout" }
+          '{"error":"no-checkout"}'          { $reason = "main checkout unavailable" }
+          '{"error":"git-overrides"}'        { $reason = "inherited Git overrides" }
+          '{"error":"deadline"}'             { $reason = "inventory deadline reached" }
+          '{"error":"configuration"}'        { $reason = "invalid or unreadable configuration" }
+          '{"error":"linked"}'               { $reason = "linked or reparse path" }
+          '{"error":"worktree-root"}'        { $reason = "worktree root not inspectable" }
+          '{"error":"ownership"}'            { $reason = "task ownership not inspectable" }
+          '{"error":"git"}'                  { $reason = "Git command failed or timed out" }
           '{"error":"mismatch"}'    { $reason = "release target mismatch" }
         }
       }
@@ -616,7 +627,15 @@ switch ($Action) {
             "worktree contains changes or ignored content", "worktree changes appeared during revalidation",
             "conflicting owner markers", "released worktree registration disappeared", "Git operation in progress",
             "branch/checkout association changed or is ambiguous", "worktree identity changed or differs from Git's registration",
-            "PR state unknown", "open PR",
+            "PR state unknown", "open PR", "noncanonical worktree", "linked or reparse path",
+            "cannot verify the caller's working directory", "noncanonical task worktree or .worktrees directory",
+            "could not inspect worktree paths", "worktree path check timed out", "untracked or changed symlink",
+            "could not inspect a submodule path", "could not read indexed symlink targets",
+            "checked-out submodule; use the project's verified submodule cleanup",
+            "submodule repository data; use the project's verified submodule cleanup",
+            "worktree index has skip-worktree entries; cleanliness cannot be verified",
+            "worktree index has assume-unchanged entries; cleanliness cannot be verified",
+            "worktree index has assume-unchanged and skip-worktree entries; cleanliness cannot be verified",
             "release tip does not match the local branch", "default branch could not be verified on GitHub",
             "no matching merged PR for the released tip and an allowed base branch", "protected branch"
           )) {
