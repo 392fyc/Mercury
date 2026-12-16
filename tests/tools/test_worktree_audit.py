@@ -40,6 +40,50 @@ def pr_page(*nodes):
 
 
 class AuditRules(unittest.TestCase):
+    def test_guard_success_is_specific_to_the_requested_operation(self):
+        target = ROOT / ".worktrees" / "topic"
+        argv = ["audit", "--json", "--released", "feature/topic", TIP, "7"]
+        worktree = {"class": "retire", "kind": "worktree", "path": str(target)}
+        branch = {"class": "retire", "kind": "branch"}
+        with patch.object(audit, "inventory") as inventory, patch("sys.stdout"), patch("sys.stderr"), \
+                patch("builtins.print") as output, patch.object(audit, "COMMAND_DEADLINE"):
+            def run(row, *extra):
+                inventory.return_value = {"entries": [row]}
+                output.reset_mock()
+                with patch.object(sys, "argv", argv + list(extra)):
+                    return audit.main()
+
+            path = ("--released-path", str(target))
+            self.assertEqual(run(worktree, *path), 0)
+            self.assertEqual(json.loads(output.call_args.args[0]), {"entries": [worktree]})
+            self.assertEqual(run(worktree, "--guard", *path), 0)
+            output.assert_called_once_with('{"retire":"worktree"}')
+            self.assertEqual(run(branch, "--guard"), 0)
+            output.assert_called_once_with('{"retire":"branch"}')
+            for row, args in ((worktree, ()), (branch, path), (dict(worktree, path=str(ROOT)), path)):
+                self.assertEqual(run(row, "--guard", *args), 2)
+                output.assert_called_once_with('{"error":"mismatch"}')
+            with self.assertRaises(SystemExit) as refused:
+                run(branch, "--guard", "--private-sentinel")
+            self.assertEqual(refused.exception.code, 2)
+            output.assert_called_once_with('{"error":"arguments"}')
+            for error in (OSError("private-sentinel"), audit.Unavailable("private-sentinel")):
+                inventory.side_effect = error
+                self.assertEqual(run(branch, "--guard"), 2)
+                output.assert_called_once_with('{"error":"unavailable"}')
+
+            for reason, code in (
+                ("local branch changed during the PR lookup", "branch-changed"),
+                ("worktree registration or tip changed during the PR lookup", "registration-changed"),
+                (".tmp not inspectable: private-sentinel", "ownership"),
+                (".worktrees not inspectable: private-sentinel", "worktree-root"),
+                ("git exited private-sentinel", "git"),
+                ("local branch changed during the PR lookup: private-sentinel", "unavailable"),
+            ):
+                inventory.side_effect = audit.Unavailable(reason)
+                self.assertEqual(run(branch, "--guard"), 2)
+                output.assert_called_once_with(json.dumps({"error": code}, separators=(",", ":")))
+
     def test_caller_alias_still_identifies_a_subdirectory_of_the_target_worktree(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
@@ -275,6 +319,11 @@ class AuditRules(unittest.TestCase):
                     released(branch, other_tip, number, path)
                 self.assertEqual(released(branch, tip, other_pr, path)["class"], "keep")
                 self.assertEqual(released(branch, tip, number, other_path)["class"], "keep")
+                # Simulate a case-folded Path match that names a distinct on-disk directory.
+                with patch.object(os.path, "samestat", return_value=False):
+                    mismatched = released(branch, tip, number, path)
+                    self.assertEqual((mismatched["class"], mismatched["reason"]),
+                                     ("keep", "worktree path differs from the recorded release"))
                 other = root / ".tmp/other/owner.json"
                 other.parent.mkdir()
                 other.write_text(json.dumps({"schema_version": 1, "issue": "test/project#14",
@@ -755,6 +804,80 @@ class AuditRules(unittest.TestCase):
 PWSH = shutil.which("pwsh") or shutil.which("powershell")
 
 
+def retirement_env(directory):
+    env = os.environ.copy()
+    env.pop("OS", None)
+    # A discoverable POSIX-style name is not evidence that Python runs under it on Windows.
+    if os.name == "nt":
+        (directory / "python3.cmd").write_text("@exit /b 99\n", encoding="ascii")
+        env["PATH"] = str(directory) + os.pathsep + env["PATH"]
+    return env
+
+
+@unittest.skipUnless(PWSH, "PowerShell is not available")
+class RetirementDiagnostics(unittest.TestCase):
+    def test_only_safe_diagnostics_escape_the_audit(self):
+        # Locate the driver inside a checkout for its read-only rev-parse. No case authorizes removal.
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            root = Path(temp)
+            driver = root / "git-safe.ps1"
+            shutil.copyfile(SCRIPT.with_name(driver.name), driver)
+            audit_file = root / SCRIPT.name
+            env = retirement_env(root)
+            env["AUDIT_PRIVATE"] = "private-sentinel"
+            command = "python" if os.name == "nt" or not shutil.which("python3") else "python3"
+            shells = {PWSH, shutil.which("powershell.exe") if os.name == "nt" else None} - {None}
+
+            def check(script, expected, environment=env):
+                audit_file.write_text(script, encoding="utf-8")
+                result = subprocess.run(
+                    [shell, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
+                     "feature/absent", TIP, "7", "-WorktreePath", str(root / "absent")],
+                    cwd=root, env=environment, capture_output=True, text=True, encoding="utf-8",
+                    errors="replace", timeout=30,
+                )
+                output = result.stdout + result.stderr
+                self.assertNotEqual(result.returncode, 0, output)
+                self.assertIn("before worktree removal", output)
+                self.assertIn(f"({command}, exit {expected}", output)
+                self.assertNotIn("private-sentinel", output)
+                self.assertNotIn(str(root), output)
+
+            for shell in sorted(shells):
+                with self.subTest(shell=shell):
+                    check("raise SystemExit(23)", "23): nonzero exit without audit output")
+                    check("import os, sys\nprint(os.environ['AUDIT_PRIVATE'], __file__, file=sys.stderr)\n"
+                          "raise SystemExit(2)", "2): nonzero exit")
+                    check("print('private-sentinel invalid data')", "0): invalid JSON")
+                    check("print('null')", "0): invalid JSON")
+                    check("print('{\"entries\":[{\"class\":\"keep\",\"reason\":\"private-sentinel\"}]}')\n"
+                          "raise SystemExit(1)", "1): nonzero exit")
+                    check("print('{\"entries\":[{\"class\":\"keep\",\"reason\":\"open PR\"}]}')\n"
+                          "raise SystemExit(1)", "1): open PR")
+                    reason = "worktree changes appeared during revalidation"
+                    refusal = json.dumps({"entries": [{"class": "keep", "reason": reason}]})
+                    check(f"print({refusal!r})\nraise SystemExit(1)", "1): " + reason)
+                    for code, reason in (("arguments", "invalid audit arguments"),
+                                         ("unavailable", "audit inventory unavailable"),
+                                         ("branch-changed", "local branch changed during the PR lookup"),
+                                         ("registration-changed", "worktree registration or tip changed during the PR lookup"),
+                                         ("mismatch", "release target mismatch")):
+                        record = json.dumps({"error": code}, separators=(",", ":"))
+                        check(f"print({record!r})\nraise SystemExit(2)", "2): " + reason)
+                    for malformed in (
+                        '{"retire":"worktree",}',
+                        '{"retire":"branch","retire":"worktree"}',
+                        '{"retire":"branch"}',
+                        '{"entries":[{"class":"retire","path":"/private-sentinel"}]}',
+                    ):
+                        check(f"print({malformed!r})", "0): invalid JSON")
+                    if os.name == "nt":
+                        # Limit lookup to Git's directory, with neither Python command available.
+                        git_dir = str(Path(shutil.which("git")).parent)
+                        if not shutil.which("python", path=git_dir):
+                            check("", "unavailable): launch failed", dict(env, PATH=git_dir))
+
+
 @unittest.skipUnless(PWSH, "PowerShell is not available")
 class NativeRetirement(unittest.TestCase):
     """Runs only on an isolated fixture. The caller can select AuditRules for read-only local checks."""
@@ -819,10 +942,12 @@ class NativeRetirement(unittest.TestCase):
                 "raise SystemExit(ns['main']())\n", encoding="utf-8",
             )
 
+            env = retirement_env(scripts)
+
             def retire(path, caller=project):
                 return subprocess.run(
                     [PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
-                     "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller,
+                     "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller, env=env,
                     # Replace undecodable bytes: a localized Windows host can print errors in its ANSI code page.
                     text=True, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
                 )
@@ -861,6 +986,21 @@ class NativeRetirement(unittest.TestCase):
             alternate = tree.with_name(tree.name.upper()).as_posix()
             if os.name != "nt":
                 expect_refusal(alternate, "path differs")
+            # A fresh check after worktree removal must still be able to prevent branch deletion.
+            audit_file = scripts / SCRIPT.name
+            original = audit_file.read_text(encoding="utf-8")
+            audit_file.write_text(
+                "import sys\nif '--released-path' not in sys.argv: raise SystemExit(29)\n" + original,
+                encoding="utf-8",
+            )
+            stopped = retire(alternate if os.name == "nt" else tree)
+            self.assertNotEqual(stopped.returncode, 0)
+            self.assertIn("before branch deletion", stopped.stderr)
+            self.assertIn("exit 29", stopped.stderr)
+            self.assertFalse(tree.exists())
+            self.assertEqual(git("rev-parse", "feature/topic"), tip)
+            audit_file.write_text(original, encoding="utf-8")
+            git("worktree", "add", str(tree), "feature/topic")
             deleted = retire(alternate if os.name == "nt" else tree)
             self.assertEqual(deleted.returncode, 0, deleted.stdout + deleted.stderr)
             self.assertFalse(tree.exists())

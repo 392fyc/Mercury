@@ -74,6 +74,15 @@ project's verified, separately scoped submodule procedure. The retirement comman
 or task temporary directories. The audit only lists `.tmp/` directories; their owners follow the project's
 cleanup rules.
 
+The guarded entry resolves `python` on Windows. Elsewhere it prefers `python3` and uses `python` only if
+`python3` is absent. A failed check stops retirement without retrying another interpreter. The diagnostic
+identifies the pending operation, command name and native exit code when available. On Windows, exit
+9009 can indicate a Store alias in place of a working Python interpreter. For exit 2, the audit distinguishes
+invalid arguments, a mismatched release target, and known inventory failures such as a branch or worktree
+changing during the PR lookup. Unknown failures use a generic diagnostic. The diagnostic omits raw output
+and local paths. For a refusal, use the read-only preview below to inspect the details locally. If the
+worktree was already removed, check the remaining branch without `--released-path` or `--caller-path`.
+
 Leave the target worktree before invoking retirement. Its released checkout and branch must stay released
 until the command ends. Git's final commands follow the checks in separate operations, so a concurrent writer
 could still add ignored content or move the tip between the last check and removal. An agent with new work

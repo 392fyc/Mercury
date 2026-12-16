@@ -109,6 +109,19 @@ def normal_directory(path):
     return stat.S_ISDIR(metadata(path).st_mode) and path.resolve(strict=True) == path
 
 
+def same_release_directory(registered, requested):
+    """Windows path comparison folds case even in a case-sensitive directory."""
+    if registered != requested:
+        return False
+    try:
+        actual = metadata(registered)
+        target = metadata(requested)
+        return (stat.S_ISDIR(target.st_mode) and requested.resolve(strict=True) == requested
+                and bool(actual.st_ino) and os.path.samestat(actual, target))
+    except (OSError, RuntimeError, Unavailable):
+        return False
+
+
 def caller_inside_worktree(caller, worktree):
     try:
         current = caller.resolve(strict=True)
@@ -701,8 +714,7 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
                 raise Unavailable("detached HEAD; branch ownership cannot be verified")
             if branches.get(branch) != entry["head"] or sum(r.get("branch") == tree.get("branch") for r in trees) != 1:
                 raise Unavailable("branch/checkout association changed or is ambiguous")
-            if released and (released_path is None or path != released_path
-                             or released_path != released_path.resolve(strict=True)):
+            if released and not same_release_directory(path, released_path):
                 raise Unavailable("worktree path differs from the recorded release")
             if released and caller_inside_worktree(caller_path or cwd, path):
                 raise Unavailable("Leave the released worktree and its subdirectories before retiring it.")
@@ -760,18 +772,59 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
     return {"root": str(root), "repo": repo, "integration": integration, "entries": rows if released else rows + tmp}
 
 
+def guard_error_code(exc):
+    """Expose known audit failures without forwarding an exception or any dynamic detail."""
+    if not isinstance(exc, Unavailable):
+        return "unavailable"
+    reason = str(exc)
+    if reason.startswith(".worktrees not inspectable:"):
+        return "worktree-root"
+    if reason.startswith(".tmp not inspectable:"):
+        return "ownership"
+    if reason.startswith("git exited ") or reason == "git unavailable or timed out":
+        return "git"
+    return {
+        "worktree registration or tip changed during the PR lookup": "registration-changed",
+        "local branch changed during the PR lookup": "branch-changed",
+        "retirement must be checked from the main checkout": "wrong-checkout",
+        "no main checkout": "no-checkout",
+        "unset inherited Git repository overrides": "git-overrides",
+        "inventory deadline reached": "deadline",
+        "invalid Mercury params": "configuration",
+        "invalid integration branch": "configuration",
+        "expected a regular JSON file": "configuration",
+        "unreadable JSON file": "configuration",
+        "expected a JSON object": "configuration",
+        "linked or reparse path": "linked",
+        "params.retained_task_dirs must contain direct .tmp directory names": "configuration",
+        "params.retained_task_dirs contains duplicate names": "configuration",
+    }.get(reason, "unavailable")
+
+
+class AuditParser(argparse.ArgumentParser):
+    def error(self, message):
+        # parse_args can fail before returning a namespace. Never echo guard arguments.
+        if "--guard" in sys.argv[1:]:
+            print('{"error":"arguments"}')
+            self.exit(2)
+        super().error(message)
+
+
 def main():
     global COMMAND_DEADLINE
     COMMAND_DEADLINE = time.monotonic() + 30
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = AuditParser(description=__doc__)
     parser.add_argument("--with-prs", action="store_true", help="look up PRs with the GitHub CLI")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument("--guard", action="store_true", help="emit a fixed success record for the guarded release check")
     parser.add_argument("--released", nargs=3, metavar=("BRANCH", "HEAD", "PR"),
                         help="check a single exact release, read-only")
     parser.add_argument("--released-path", type=Path, help="registered path, omitted only for a branch without a worktree")
     parser.add_argument("--caller-path", type=Path, help="original shell directory when the guarded action changes cwd")
     args = parser.parse_args()
+    if args.guard and not (args.json and args.released):
+        parser.error("--guard requires --json and --released")
     released = None
     if args.released:
         branch, head, pr = args.released
@@ -788,8 +841,23 @@ def main():
         report = inventory(Path.cwd().resolve(), args.with_prs or released is not None,
                            released, args.released_path, args.caller_path)
     except (OSError, Unavailable) as exc:
+        if args.guard:
+            print(json.dumps({"error": guard_error_code(exc)}, separators=(",", ":")))
+            return 2
         parser.exit(2, f"worktree audit: {exc}\n")
-    if args.json:
+    entries = report["entries"]
+    eligible = len(entries) == 1 and entries[0]["class"] == "retire"
+    if args.guard and eligible:
+        # inventory verified the caller's exact path. Never send a replacement target to the guard.
+        entry = entries[0]
+        if args.released_path is not None and entry["kind"] == "worktree" and Path(entry["path"]) == args.released_path:
+            print('{"retire":"worktree"}')
+        elif args.released_path is None and entry["kind"] == "branch":
+            print('{"retire":"branch"}')
+        else:
+            print('{"error":"mismatch"}')
+            return 2
+    elif args.json:
         print(json.dumps(report))
     else:
         for entry in report["entries"]:
@@ -800,7 +868,7 @@ def main():
             if entry["kind"] == "tmp":
                 evidence["pr"] = entry["pr"]
             print(f"        {json.dumps(evidence)}")
-    if released and (len(report["entries"]) != 1 or report["entries"][0]["class"] != "retire"):
+    if released and not eligible:
         return 1
     return 0
 

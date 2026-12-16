@@ -550,34 +550,106 @@ switch ($Action) {
       }
     }
 
+    function Stop-RetirementAudit([string]$Reason) {
+      # Avoid PowerShell's exception dump and never print the raw report, paths or stderr.
+      [Console]::Error.WriteLine("Retirement audit before $stage ($python, exit $auditExit): $Reason. Preserve remaining work.")
+      exit 1
+    }
+
+    # Resolve once for all checks. On Windows OS may be missing and python3 may be a Store alias.
+    $stage = if ($WorktreePath) { "worktree removal" } else { "branch deletion" }
+    $auditExit = "unavailable"
+    $candidates = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { "python" } else { "python3", "python" }
+    foreach ($python in $candidates) {
+      $exe = Get-Command $python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($exe) { break }
+    }
+    if (!$exe) { Stop-RetirementAudit "launch failed (command not found)" }
+
     function Confirm-Retirement([string]$ExpectedPath) {
+      $stage = if ($ExpectedPath) { "worktree removal" } else { "branch deletion" }
+      $auditExit = "unavailable"
       $audit = Join-Path $scriptDir "worktree_audit.py"
-      # Windows keeps "python"; elsewhere prefer python3, as the shell entry does.
-      $python = if ($env:OS -eq "Windows_NT" -or -not (Get-Command python3 -ErrorAction SilentlyContinue)) { "python" } else { "python3" }
-      $auditArgs = @("-B", $audit, "--json", "--released", $branch, $head, $number)
+      $auditArgs = @("-B", $audit, "--json", "--guard", "--released", $branch, $head, $number)
       if ($ExpectedPath) { $auditArgs += @("--released-path", $ExpectedPath, "--caller-path", $callerPath) }
       Push-Location -LiteralPath $repoRoot
       try {
-        $raw = Invoke-Utf8Native $python $auditArgs -WithStderr
+        # Only stdout carries the audit protocol. Never retry a failed check with a different interpreter.
+        $PSNativeCommandUseErrorActionPreference = $false
+        # Windows PowerShell 5.1 treats redirected native stderr as a terminating error under Stop.
+        $ErrorActionPreference = "SilentlyContinue"
+        $raw = Invoke-Utf8Native $exe.Path $auditArgs
         $auditExit = $LASTEXITCODE
+      } catch {
+        Stop-RetirementAudit "launch failed"
       } finally {
+        $ErrorActionPreference = "Stop"
         Pop-Location
       }
-      if ($auditExit -ne 0) {
-        if ($raw) { Write-Host ($raw -join [Environment]::NewLine) }
-        throw "Retirement checks did not establish eligibility; preserve what remains and inspect the report."
+
+      $json = $raw -join [Environment]::NewLine
+      if ($auditExit -eq 0) {
+        # ConvertFrom-Json accepts duplicate keys and, on some hosts, trailing commas.
+        # Require a single exact success record for the operation we requested.
+        $expected = if ($ExpectedPath) { '{"retire":"worktree"}' } else { '{"retire":"branch"}' }
+        if (![string]::Equals($json, $expected, [StringComparison]::Ordinal)) {
+          Stop-RetirementAudit "invalid JSON success record"
+        }
+        return
       }
-      $row = ($raw -join [Environment]::NewLine | ConvertFrom-Json).entries
-      if ($row.Count -ne 1 -or $row[0].class -ne "retire") {
-        throw "Retirement audit returned an unexpected result."
+
+      $reason = if (!$json) { "nonzero exit without audit output" } else { "nonzero exit" }
+      if ($auditExit -eq 2) {
+        switch -CaseSensitive ($json) {
+          '{"error":"arguments"}'   { $reason = "invalid audit arguments" }
+          '{"error":"unavailable"}' { $reason = "audit inventory unavailable" }
+          '{"error":"branch-changed"}'       { $reason = "local branch changed during the PR lookup" }
+          '{"error":"registration-changed"}' { $reason = "worktree registration or tip changed during the PR lookup" }
+          '{"error":"wrong-checkout"}'       { $reason = "retirement requires the main checkout" }
+          '{"error":"no-checkout"}'          { $reason = "main checkout unavailable" }
+          '{"error":"git-overrides"}'        { $reason = "inherited Git overrides" }
+          '{"error":"deadline"}'             { $reason = "inventory deadline reached" }
+          '{"error":"configuration"}'        { $reason = "invalid or unreadable configuration" }
+          '{"error":"linked"}'               { $reason = "linked or reparse path" }
+          '{"error":"worktree-root"}'        { $reason = "worktree root not inspectable" }
+          '{"error":"ownership"}'            { $reason = "task ownership not inspectable" }
+          '{"error":"git"}'                  { $reason = "Git command failed or timed out" }
+          '{"error":"mismatch"}'    { $reason = "release target mismatch" }
+        }
       }
-      if ($ExpectedPath) { return [string]$row[0].path }
+      # Parsing a refusal can only select a fixed diagnostic. Never expose the raw parser exception.
+      if ($auditExit -eq 1 -and $json) {
+        try {
+          $reported = ($json | ConvertFrom-Json -ErrorAction Stop).entries[0].reason
+          foreach ($safe in @(
+            "Git worktree is locked or prunable", "worktree path differs from the recorded release",
+            "Leave the released worktree and its subdirectories before retiring it.",
+            "worktree contains changes or ignored content", "worktree changes appeared during revalidation",
+            "conflicting owner markers", "released worktree registration disappeared", "Git operation in progress",
+            "branch/checkout association changed or is ambiguous", "worktree identity changed or differs from Git's registration",
+            "PR state unknown", "open PR", "noncanonical worktree", "linked or reparse path",
+            "cannot verify the caller's working directory", "noncanonical task worktree or .worktrees directory",
+            "could not inspect worktree paths", "worktree path check timed out", "untracked or changed symlink",
+            "could not inspect a submodule path", "could not read indexed symlink targets",
+            "checked-out submodule; use the project's verified submodule cleanup",
+            "submodule repository data; use the project's verified submodule cleanup",
+            "worktree index has skip-worktree entries; cleanliness cannot be verified",
+            "worktree index has assume-unchanged entries; cleanliness cannot be verified",
+            "worktree index has assume-unchanged and skip-worktree entries; cleanliness cannot be verified",
+            "release tip does not match the local branch", "default branch could not be verified on GitHub",
+            "no matching merged PR for the released tip and an allowed base branch", "protected branch"
+          )) {
+            if ($reported -is [string] -and $safe -ceq $reported) { $reason = $safe.TrimEnd("."); break }
+          }
+        } catch { $reason = "nonzero exit without a valid refusal report" }
+      }
+      Stop-RetirementAudit $reason
     }
 
     if ($WorktreePath) {
-      $resolvedTree = Confirm-Retirement $WorktreePath
-      Invoke-Git -GitArgs @("-C", $repoRoot, "worktree", "remove", "--", $resolvedTree)
-      if (Test-Path -LiteralPath $resolvedTree) {
+      Confirm-Retirement $WorktreePath
+      Invoke-Git -GitArgs @("-C", $repoRoot, "worktree", "remove", "--", $WorktreePath)
+      if (Test-Path -LiteralPath $WorktreePath) {
         throw "The worktree path remains after Git removal. Keep the branch and inspect the remaining path."
       }
     }
