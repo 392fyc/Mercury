@@ -40,6 +40,32 @@ def pr_page(*nodes):
 
 
 class AuditRules(unittest.TestCase):
+    def test_guard_success_is_specific_to_the_requested_operation(self):
+        target = ROOT / ".worktrees" / "topic"
+        argv = ["audit", "--json", "--released", "feature/topic", TIP, "7"]
+        worktree = {"class": "retire", "kind": "worktree", "path": str(target)}
+        branch = {"class": "retire", "kind": "branch"}
+        with patch.object(audit, "inventory") as inventory, patch("sys.stdout"), patch("sys.stderr"), \
+                patch("builtins.print") as output, patch.object(audit, "COMMAND_DEADLINE"):
+            def run(row, *extra):
+                inventory.return_value = {"entries": [row]}
+                output.reset_mock()
+                with patch.object(sys, "argv", argv + list(extra)):
+                    return audit.main()
+
+            path = ("--released-path", str(target))
+            self.assertEqual(run(worktree, *path), 0)
+            self.assertEqual(json.loads(output.call_args.args[0]), {"entries": [worktree]})
+            self.assertEqual(run(worktree, "--guard", *path), 0)
+            output.assert_called_once_with('{"retire":"worktree"}')
+            self.assertEqual(run(branch, "--guard"), 0)
+            output.assert_called_once_with('{"retire":"branch"}')
+            for row, args in ((worktree, ()), (branch, path), (dict(worktree, path=str(ROOT)), path)):
+                with self.assertRaises(SystemExit) as refused:
+                    run(row, "--guard", *args)
+                self.assertEqual(refused.exception.code, 2)
+                output.assert_not_called()
+
     def test_caller_alias_still_identifies_a_subdirectory_of_the_target_worktree(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
@@ -805,6 +831,13 @@ class RetirementDiagnostics(unittest.TestCase):
                           "raise SystemExit(1)", "1): nonzero exit")
                     check("print('{\"entries\":[{\"class\":\"keep\",\"reason\":\"open PR\"}]}')\n"
                           "raise SystemExit(1)", "1): open PR")
+                    for malformed in (
+                        '{"retire":"worktree",}',
+                        '{"retire":"branch","retire":"worktree"}',
+                        '{"retire":"branch"}',
+                        '{"entries":[{"class":"retire","path":"/private-sentinel"}]}',
+                    ):
+                        check(f"print({malformed!r})", "0): invalid JSON")
                     if os.name == "nt":
                         # Limit lookup to Git's directory, with neither Python command available.
                         git_dir = str(Path(shutil.which("git")).parent)

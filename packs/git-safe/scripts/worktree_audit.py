@@ -767,11 +767,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--with-prs", action="store_true", help="look up PRs with the GitHub CLI")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument("--guard", action="store_true", help="emit a fixed success record for the guarded release check")
     parser.add_argument("--released", nargs=3, metavar=("BRANCH", "HEAD", "PR"),
                         help="check a single exact release, read-only")
     parser.add_argument("--released-path", type=Path, help="registered path, omitted only for a branch without a worktree")
     parser.add_argument("--caller-path", type=Path, help="original shell directory when the guarded action changes cwd")
     args = parser.parse_args()
+    if args.guard and not (args.json and args.released):
+        parser.error("--guard requires --json and --released")
     released = None
     if args.released:
         branch, head, pr = args.released
@@ -789,7 +792,20 @@ def main():
                            released, args.released_path, args.caller_path)
     except (OSError, Unavailable) as exc:
         parser.exit(2, f"worktree audit: {exc}\n")
-    if args.json:
+    entries = report["entries"]
+    eligible = len(entries) == 1 and entries[0]["class"] == "retire"
+    if args.guard and eligible:
+        # inventory verified the caller's exact path. Never send a replacement target to the guard.
+        entry = entries[0]
+        if args.released_path is not None:
+            if entry["kind"] != "worktree" or Path(entry["path"]) != args.released_path:
+                parser.error("unexpected worktree in release report")
+            print('{"retire":"worktree"}')
+        elif entry["kind"] == "branch":
+            print('{"retire":"branch"}')
+        else:
+            parser.error("unexpected worktree in branch release report")
+    elif args.json:
         print(json.dumps(report))
     else:
         for entry in report["entries"]:
@@ -800,7 +816,7 @@ def main():
             if entry["kind"] == "tmp":
                 evidence["pr"] = entry["pr"]
             print(f"        {json.dumps(evidence)}")
-    if released and (len(report["entries"]) != 1 or report["entries"][0]["class"] != "retire"):
+    if released and not eligible:
         return 1
     return 0
 

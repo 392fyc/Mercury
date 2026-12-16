@@ -570,7 +570,7 @@ switch ($Action) {
       $stage = if ($ExpectedPath) { "worktree removal" } else { "branch deletion" }
       $auditExit = "unavailable"
       $audit = Join-Path $scriptDir "worktree_audit.py"
-      $auditArgs = @("-B", $audit, "--json", "--released", $branch, $head, $number)
+      $auditArgs = @("-B", $audit, "--json", "--guard", "--released", $branch, $head, $number)
       if ($ExpectedPath) { $auditArgs += @("--released-path", $ExpectedPath, "--caller-path", $callerPath) }
       Push-Location -LiteralPath $repoRoot
       try {
@@ -587,20 +587,22 @@ switch ($Action) {
         Pop-Location
       }
 
-      $json = ($raw -join [Environment]::NewLine).Trim()
-      $row = $null
-      try {
-        $report = $json | ConvertFrom-Json -ErrorAction Stop
-        if ($json.StartsWith("{") -and $report.entries -is [array] -and $report.entries.Count -eq 1) {
-          $row = $report.entries[0]
+      $json = $raw -join [Environment]::NewLine
+      if ($auditExit -eq 0) {
+        # ConvertFrom-Json accepts duplicate keys and, on some hosts, trailing commas.
+        # Require a single exact success record for the operation we requested.
+        $expected = if ($ExpectedPath) { '{"retire":"worktree"}' } else { '{"retire":"branch"}' }
+        if (![string]::Equals($json, $expected, [StringComparison]::Ordinal)) {
+          Stop-RetirementAudit "invalid JSON success record"
         }
-      } catch {
-        # The parser's exception can contain arbitrary output from the process.
+        return
       }
-      if ($auditExit -ne 0) {
-        $reason = if (!$json) { "nonzero exit without audit output" } else { "nonzero exit" }
-        # Relay only constant refusal reasons. Other reasons may include local details.
-        if ($auditExit -eq 1 -and $null -ne $row -and $row.PSObject.Properties["reason"]) {
+
+      $reason = if (!$json) { "nonzero exit without audit output" } else { "nonzero exit" }
+      # Parsing a refusal can only select a fixed diagnostic. Never expose the raw parser exception.
+      if ($auditExit -eq 1 -and $json) {
+        try {
+          $reported = ($json | ConvertFrom-Json -ErrorAction Stop).entries[0].reason
           foreach ($safe in @(
             "Git worktree is locked or prunable", "worktree path differs from the recorded release",
             "Leave the released worktree and its subdirectories before retiring it.",
@@ -608,28 +610,17 @@ switch ($Action) {
             "release tip does not match the local branch", "default branch could not be verified on GitHub",
             "no matching merged PR for the released tip and an allowed base branch", "protected branch"
           )) {
-            if ($row.reason -is [string] -and $safe -ceq $row.reason) { $reason = $safe.TrimEnd("."); break }
+            if ($reported -is [string] -and $safe -ceq $reported) { $reason = $safe.TrimEnd("."); break }
           }
-        }
-        Stop-RetirementAudit $reason
+        } catch { $reason = "nonzero exit without a valid refusal report" }
       }
-      if ($null -eq $row -or !$row.PSObject.Properties["class"] -or $row.class -isnot [string] -or
-          $row.class -cne "retire") {
-        Stop-RetirementAudit "invalid JSON report or ineligible release"
-      }
-      if ($ExpectedPath) {
-        try {
-          $validPath = $row.path -is [string] -and [IO.Path]::IsPathRooted($row.path)
-        } catch { $validPath = $false }
-        if (!$validPath) { Stop-RetirementAudit "invalid audit path" }
-        return $row.path
-      }
+      Stop-RetirementAudit $reason
     }
 
     if ($WorktreePath) {
-      $resolvedTree = Confirm-Retirement $WorktreePath
-      Invoke-Git -GitArgs @("-C", $repoRoot, "worktree", "remove", "--", $resolvedTree)
-      if (Test-Path -LiteralPath $resolvedTree) {
+      Confirm-Retirement $WorktreePath
+      Invoke-Git -GitArgs @("-C", $repoRoot, "worktree", "remove", "--", $WorktreePath)
+      if (Test-Path -LiteralPath $WorktreePath) {
         throw "The worktree path remains after Git removal. Keep the branch and inspect the remaining path."
       }
     }
