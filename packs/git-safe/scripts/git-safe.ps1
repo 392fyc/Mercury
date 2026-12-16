@@ -599,6 +599,13 @@ switch ($Action) {
       }
 
       $reason = if (!$json) { "nonzero exit without audit output" } else { "nonzero exit" }
+      if ($auditExit -eq 2) {
+        switch -CaseSensitive ($json) {
+          '{"error":"arguments"}'   { $reason = "invalid audit arguments" }
+          '{"error":"unavailable"}' { $reason = "audit inventory unavailable" }
+          '{"error":"mismatch"}'    { $reason = "release target mismatch" }
+        }
+      }
       # Parsing a refusal can only select a fixed diagnostic. Never expose the raw parser exception.
       if ($auditExit -eq 1 -and $json) {
         try {

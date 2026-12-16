@@ -61,10 +61,16 @@ class AuditRules(unittest.TestCase):
             self.assertEqual(run(branch, "--guard"), 0)
             output.assert_called_once_with('{"retire":"branch"}')
             for row, args in ((worktree, ()), (branch, path), (dict(worktree, path=str(ROOT)), path)):
-                with self.assertRaises(SystemExit) as refused:
-                    run(row, "--guard", *args)
-                self.assertEqual(refused.exception.code, 2)
-                output.assert_not_called()
+                self.assertEqual(run(row, "--guard", *args), 2)
+                output.assert_called_once_with('{"error":"mismatch"}')
+            with self.assertRaises(SystemExit) as refused:
+                run(branch, "--guard", "--private-sentinel")
+            self.assertEqual(refused.exception.code, 2)
+            output.assert_called_once_with('{"error":"arguments"}')
+            for error in (OSError("private-sentinel"), audit.Unavailable("private-sentinel")):
+                inventory.side_effect = error
+                self.assertEqual(run(branch, "--guard"), 2)
+                output.assert_called_once_with('{"error":"unavailable"}')
 
     def test_caller_alias_still_identifies_a_subdirectory_of_the_target_worktree(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -831,6 +837,11 @@ class RetirementDiagnostics(unittest.TestCase):
                           "raise SystemExit(1)", "1): nonzero exit")
                     check("print('{\"entries\":[{\"class\":\"keep\",\"reason\":\"open PR\"}]}')\n"
                           "raise SystemExit(1)", "1): open PR")
+                    for code, reason in (("arguments", "invalid audit arguments"),
+                                         ("unavailable", "audit inventory unavailable"),
+                                         ("mismatch", "release target mismatch")):
+                        record = json.dumps({"error": code}, separators=(",", ":"))
+                        check(f"print({record!r})\nraise SystemExit(2)", "2): " + reason)
                     for malformed in (
                         '{"retire":"worktree",}',
                         '{"retire":"branch","retire":"worktree"}',

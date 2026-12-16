@@ -760,11 +760,20 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
     return {"root": str(root), "repo": repo, "integration": integration, "entries": rows if released else rows + tmp}
 
 
+class AuditParser(argparse.ArgumentParser):
+    def error(self, message):
+        # parse_args can fail before returning a namespace. Never echo guard arguments.
+        if "--guard" in sys.argv[1:]:
+            print('{"error":"arguments"}')
+            self.exit(2)
+        super().error(message)
+
+
 def main():
     global COMMAND_DEADLINE
     COMMAND_DEADLINE = time.monotonic() + 30
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = AuditParser(description=__doc__)
     parser.add_argument("--with-prs", action="store_true", help="look up PRs with the GitHub CLI")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--guard", action="store_true", help="emit a fixed success record for the guarded release check")
@@ -791,20 +800,22 @@ def main():
         report = inventory(Path.cwd().resolve(), args.with_prs or released is not None,
                            released, args.released_path, args.caller_path)
     except (OSError, Unavailable) as exc:
+        if args.guard:
+            print('{"error":"unavailable"}')
+            return 2
         parser.exit(2, f"worktree audit: {exc}\n")
     entries = report["entries"]
     eligible = len(entries) == 1 and entries[0]["class"] == "retire"
     if args.guard and eligible:
         # inventory verified the caller's exact path. Never send a replacement target to the guard.
         entry = entries[0]
-        if args.released_path is not None:
-            if entry["kind"] != "worktree" or Path(entry["path"]) != args.released_path:
-                parser.error("unexpected worktree in release report")
+        if args.released_path is not None and entry["kind"] == "worktree" and Path(entry["path"]) == args.released_path:
             print('{"retire":"worktree"}')
-        elif entry["kind"] == "branch":
+        elif args.released_path is None and entry["kind"] == "branch":
             print('{"retire":"branch"}')
         else:
-            parser.error("unexpected worktree in branch release report")
+            print('{"error":"mismatch"}')
+            return 2
     elif args.json:
         print(json.dumps(report))
     else:
