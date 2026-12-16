@@ -28,18 +28,22 @@ class PaseoBaselineTests(unittest.TestCase):
         baseline = [line for line in guide.read_text(encoding="utf-8").splitlines() if line.startswith(marker)]
         self.assertEqual(len(baseline), 1)
         match = re.fullmatch(
-            r"Paseo baseline `v(\d+\.\d+\.\d+)` at `[0-9a-f]{40}`, verified \d{4}-\d{2}-\d{2} \(Mercury #[1-9]\d*\)\.",
+            r"Paseo baseline `v(\d+\.\d+\.\d+)` at `([0-9a-f]{40})`, verified \d{4}-\d{2}-\d{2} \(Mercury #[1-9]\d*\)\.",
             baseline[0],
         )
         self.assertIsNotNone(match, baseline[0])
-        version = match[1]
-        # Exempt just the observed version, never the rest of a line or its links.
-        observed = re.compile(r"\(observed \d{4}-\d{2}-\d{2}, (?:Paseo|Codex CLI) \d+\.\d+\.\d+(?:, Mercury #\d+)?\)")
+        version, commit = match.groups()
+        # Dated observations exempt only the named historical version, never links on that line.
+        observed = re.compile(r"\(observed \d{4}-\d{2}-\d{2}, Paseo \d+\.\d+\.\d+(?:, Mercury #\d+)?\)")
         source = re.compile(
-            r"(?:github\.com/getpaseo/paseo/(?:blob|tree|raw|releases/tag)/|raw\.githubusercontent\.com/getpaseo/paseo/)"
+            r"(?:github\.com/getpaseo/paseo/(?:blob|tree|raw)/|raw\.githubusercontent\.com/getpaseo/paseo/)"
             r"([^/)\s?#]+)", re.IGNORECASE,
         )
-        mention = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)")
+        release = re.compile(r"github\.com/getpaseo/paseo/releases/tag/([^/)\s?#]+)", re.IGNORECASE)
+        mention = re.compile(
+            r"\bPaseo(?: (?:CLI|daemon|version|release|baseline))?\s+`?v?"
+            r"(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)(?![\w]|\.\d)", re.IGNORECASE,
+        )
         tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "packs/paseo/"], cwd=root)
         files = [root / name.decode("utf-8") for name in tracked.split(b"\0") if name]
         self.assertIn(guide, files)
@@ -48,7 +52,9 @@ class PaseoBaselineTests(unittest.TestCase):
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 location = f"{path.relative_to(root)}:{number}"
                 for ref in source.findall(line):
-                    self.assertEqual(ref, "v" + version, location)
+                    self.assertEqual(ref, commit, location)
+                for tag in release.findall(line):
+                    self.assertEqual(tag, "v" + version, location)
                 for found in mention.findall(observed.sub("", line)):
                     self.assertEqual(found, version, location)
 

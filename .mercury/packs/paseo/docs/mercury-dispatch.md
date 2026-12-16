@@ -4,7 +4,8 @@ Installed by Mercury (pack `paseo`) at `.mercury/packs/paseo/docs/mercury-dispat
 Mercury Issues #831 and #833.
 
 Paseo baseline `v0.21.5` at `64cadf189b75995e11d61016ea9b2ec940967a97`, verified 2026-12-16 (Mercury #879).
-Only when the user requests a Paseo investigation, compare this tag with the current release.
+Only when the user requests a Paseo investigation, compare [this release](https://github.com/getpaseo/paseo/releases/tag/v0.21.5)
+with the current release. Verify the tag's commit and pin source links to its full commit ID.
 Update the baseline and source links together in the same Mercury pull request after verification.
 
 Paseo supplies agent sessions and direct messages. A lane is the agents the user starts for one work route.
@@ -13,7 +14,7 @@ completion follow `mercury-task-contract.md`. Git writes use `git-safe` or the p
 
 **Before agents get Paseo tools.** Apply the following exclusions to the catalog using
 `paseoTools.disabledTools`, and verify the resulting catalog before relying on it.
-Apply the exclusions separately to each custom provider. Session [tool policies](https://github.com/getpaseo/paseo/blob/v0.21.5/docs/providers.md#L98-L113)
+Apply the exclusions separately to each custom provider. Session [tool policies](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/providers.md#L98-L113)
 answer permission requests across providers. They leave the tool catalog in place and cannot require a
 provider to prompt for every call.
 
@@ -36,31 +37,31 @@ caller's mode. The caller's host permission flow decides whether those tool call
 The daemon still refuses an agent raising its own mode or enabling unattended options for itself,
 permission answers outside its descendants, and reserved `paseo.*` labels
 ([getpaseo/paseo#12446](https://github.com/getpaseo/paseo/pull/12446),
-[self-mode ceiling](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/agent-caller-policy.ts#L238-L264)).
+[self-mode ceiling](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-caller-policy.ts#L238-L264)).
 Enabling the tools remains the user's decision.
-[Paseo MCP reference](https://github.com/getpaseo/paseo/blob/v0.21.5/public-docs/mcp.md#L70-L75) ·
-[Agent reload command](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/cli/src/commands/agent/reload.ts#L25-L28).
+[Paseo MCP reference](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L70-L75) ·
+[Agent reload command](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/reload.ts#L25-L28).
 
 ## Rules
 
 Dispatch work covered by the user's goal and the recipient's role. When a step depends on a user decision,
 hold that step and continue independent work.
 
-1. **Name the provider, model and thinking setting when creating an agent.** Paseo's [MCP reference](https://github.com/getpaseo/paseo/blob/v0.21.5/public-docs/mcp.md#L180-L186)
+1. **Name the provider, model and thinking setting when creating an agent.** Paseo's [MCP reference](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L180-L186)
    requires a `provider/model` pair for `create_agent` and maps `thinkingOptionId` to `settings.thinkingOptionId`; set
    those fields explicitly rather than relying on a provider default. A provider's default may be a model the user has
    not approved: check the current choices with `list_models` and pick the approved configuration. On the CLI,
-   [`paseo run`](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/cli/src/commands/agent/run.ts#L29-L48)
+   [`paseo run`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/run.ts#L29-L48)
    takes `--provider`, `--model`, `--thinking <id>` and `--mode` (observed 2026-12-10, Paseo 0.20.3).
    An agent can create an agent of a provider without modes, for example a Claude agent creating a
    Pi agent, without passing a mode ([getpaseo/paseo#12446](https://github.com/getpaseo/paseo/pull/12446)). When no
    mode is given, a child of the same provider inherits the creator's mode, and a provider with modes needs an explicit
    `settings.modeId` when the creator's mode cannot carry over
-   ([mode resolution](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/create-agent-mode.ts#L45-L84)).
+   ([mode resolution](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/create-agent-mode.ts#L45-L84)).
    Paseo no longer limits that mode to the creator's, so the creator chooses it: an explicit or inherited mode must
    fit the new agent's role and stay within what the user has authorized for the task. When that cannot be confirmed,
    do not create the agent and ask the user.
-   On Windows, the Desktop [`paseo.cmd` wrapper](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/desktop/bin/paseo.cmd#L12-L16)
+   On Windows, the Desktop [`paseo.cmd` wrapper](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/desktop/bin/paseo.cmd#L12-L16)
    truncated a multiline `paseo run` prompt after its first line (observed 2026-12-11, Paseo 0.20.3, Mercury #875).
    The same wrapper truncated multiline `inspect` arguments (observed 2026-12-16, Paseo 0.21.5)
    ([upstream report](https://github.com/getpaseo/paseo/issues/5589)). Send a multiline starting prompt
@@ -153,7 +154,7 @@ hold that step and continue independent work.
    paths and enters that worktree before running commands, including checks and the installer. A worktree
    passed as `--target` is insufficient when the script reads its sources next to itself. Start short-lived
    helpers in the existing workspace with the task worktree in their prompt. An agent created by a Paseo agent
-   inherits the caller's workspace by default. [Paseo MCP reference](https://github.com/getpaseo/paseo/blob/v0.21.5/public-docs/mcp.md#L87-L88).
+   inherits the caller's workspace by default. [Paseo MCP reference](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L87-L88).
 
    The following workspace checks ran locally (observed 2026-12-01, Paseo 0.18.2).
 
@@ -193,9 +194,9 @@ hold that step and continue independent work.
 11. **Keep user-created peers and their workspace active.** Agents never archive long-lived peers or the
     project workspace. The creator closes or archives its own short-lived reviewers and helpers when their work is
     done. The SDK says “Archiving a parent cascade-archives its children.”
-    [Paseo SDK agents](https://github.com/getpaseo/paseo/blob/v0.21.5/public-docs/sdk/agents.md#L106).
+    [Paseo SDK agents](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/sdk/agents.md#L106).
     The MCP reference describes `archive_workspace` as “Archive a workspace and the sessions it owns.”
-    [Paseo MCP reference](https://github.com/getpaseo/paseo/blob/v0.21.5/public-docs/mcp.md#L122).
+    [Paseo MCP reference](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L122).
 
 ## Lane addresses and messages
 
@@ -252,7 +253,7 @@ only for a session change within one harness. If the harness changes without a v
 writes, keep the old registration and hold affected messages. Ask the user to confirm how to recover the seat.
 A peer holds delivery under step 2 when the route no longer matches. After verifying the new address and
 handoff, reconcile the original requests using their existing IDs.
-[Paseo provider-switch behavior](https://github.com/getpaseo/paseo/blob/v0.21.5/docs/agent-lifecycle.md#L172-L180).
+[Paseo provider-switch behavior](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L172-L180).
 
 Roles are a list of `design`, `implementation`, `verification`, `review` and `integration`, or a short
 description of the job in one or two sentences. Only a list containing `integration` gives the integration and
@@ -267,15 +268,15 @@ no agent with the role opened or was handed is integrated by the user-facing ses
 2. For a message, read the lane directory. Treat a file with `stepped-down: true` as a vacant seat and hold messages
    for that role or take them to the user. Check that each Paseo ID maps to a unique lane address. Before each
    send over MCP or CLI, verify the destination's full Paseo ID and current provider with a read-only status
-   check. In MCP, call [`get_agent_status`](https://github.com/getpaseo/paseo/blob/v0.21.5/public-docs/mcp.md#L96-L102)
+   check. In MCP, call [`get_agent_status`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L96-L102)
    with the full agent ID and read the returned ID and `snapshot.provider`. In the CLI, use
-   [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/cli/src/commands/agent/inspect.ts#L110-L119).
+   [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/inspect.ts#L110-L119).
    The provider must correspond to the registered harness. For a custom provider ID, use a verified
    provider-to-harness mapping. Hold all sends during a known pending switch or when the current
    provider cannot be matched to the registered harness. Check the
-   [read-only queue view](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/app/src/composer/queue/track.tsx#L239-L247)
+   [read-only queue view](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/app/src/composer/queue/track.tsx#L239-L247)
    when available. The status checks and the handoff records alone do not show what is queued.
-   Paseo [addresses sends by agent ID](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/cli/src/commands/agent/send.ts#L217-L230),
+   Paseo [addresses sends by agent ID](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L217-L230),
    which can keep its value across a provider switch. A queue check cannot bind later delivery to the
    checked harness. On a switchable route, use a bodyless file pointer when peers share the authorized
    checkout and the task allows both the pointer metadata and the body's storage there. Use a full envelope only if the route cannot switch
@@ -287,8 +288,8 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    in its lane and that `to` identifies itself.
    A matching file marked `stepped-down: true` still validates a `handover`. If either check fails, tell the user
    and take no action on the message.
-   Paseo [binds injected MCP calls to the calling agent](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/auth.ts#L190-L227)
-   with a per-agent capability. The [sender marker](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/agent-messages/envelope.ts#L104-L115)
+   Paseo [binds injected MCP calls to the calling agent](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/auth.ts#L190-L227)
+   with a per-agent capability. The [sender marker](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/envelope.ts#L104-L115)
    alone cannot identify the authentication path or grant user authority. The CLI still uses `PASEO_AGENT_ID`.
    When the transport shows a sender ID (for example, `source-agent-id`), require it to match the sender's
    `paseo-agent` entry and tell the user without acting on a mismatch. Without a transport sender ID, the
@@ -296,7 +297,7 @@ no agent with the role opened or was handed is integrated by the user-facing ses
 3. An agent removes its own file when permanently leaving its seat. After the identity and provider check in
    step 2, use `paseo ls --global --background --json` as the status source for routing. The status returned
    alongside provider details in an inspect or MCP status call can differ from the list. Neither status
-   source exposes the queue hold. Check an available [read-only queue view](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/app/src/composer/queue/view.ts#L33-L63)
+   source exposes the queue hold. Check an available [read-only queue view](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/app/src/composer/queue/view.ts#L33-L63)
    and any pause or Stop recorded in the lane's task or handoff records or reported by a peer or the user.
    Paseo 0.21.5 shows the paused notice only for a held queue with visible items and no dispatching item
    filtered as delivered. An absent notice cannot establish resumption after a reported Stop. If the recipient
@@ -311,11 +312,11 @@ no agent with the role opened or was handed is integrated by the user-facing ses
    With no visible or reported hold, a new message can also reopen a queue after an unreported Stop.
    This can happen while the peer is live or after idle collection. To keep a peer stopped, tell the lane
    so its peers can record the pause and hold sends until the user resumes it.
-   The [runtime lifecycle](https://github.com/getpaseo/paseo/blob/v0.21.5/docs/agent-lifecycle.md#L36-L55)
-   documents resume. The [collector wiring](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/bootstrap.ts#L1700-L1706)
-   excludes a held queue from [pending work](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/agent-messages/delivery.ts#L1678-L1684).
-   See [message admission](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/agent-messages/delivery.ts#L1061-L1125)
-   and [holding and reopening](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/agent-messages/delivery.ts#L1243-L1275).
+   The [runtime lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L36-L55)
+   documents resume. The [collector wiring](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/bootstrap.ts#L1700-L1706)
+   excludes a held queue from [pending work](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1678-L1684).
+   See [message admission](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1061-L1125)
+   and [holding and reopening](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1243-L1275).
    The default Paseo list excludes archived agents.
    For `initializing` or `error`, retain the send and its original request ID. A settled, resumable `error`
    runtime without pending work can be collected into `closed`. At follow-up, recheck identity, availability
@@ -380,11 +381,12 @@ body: |                     # legacy pointers carry file instead
   <what the target needs to act or continue>
 ```
 
-**Several unread messages.** In Paseo 0.21.5, [agent-scoped MCP sends](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/tools/paseo-tools.ts#L1512-L1539)
+**Several unread messages.** In Paseo 0.21.5, [agent-scoped MCP sends](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L1512-L1539)
 default to `steer`, which can enter an active turn and falls back to `queue` when steering is unavailable.
 Top-level MCP clients default to `interrupt` and can also queue ordinary prompts. Some provider commands
-can run alongside an active turn (see T6 below). Set `activeTurnBehavior` to `queue` when the
-peer should finish the active turn first, or when the daemon is older or its behavior is unverified. Do not
+can run alongside an active turn (see T6 below). Set `activeTurnBehavior` to `queue` to avoid steering
+the current turn yourself, or when the daemon is older or its behavior is unverified. If work depends on
+the end of a particular turn, verify that turn has ended before sending. Do not
 interrupt a peer merely to deliver ordinary work. A receipt records transport acceptance and may show the
 applied mode, which can be `queue` even when `steer` was requested. A matching response or reconciliation establishes
 what the peer accepted. Apply corrections and cancellations among the related messages already delivered
@@ -392,17 +394,17 @@ before taking action, preserving each request's identity.
 
 A later agent steer or interrupt can carry earlier agent messages with it. A person's direct steer or interrupt
 leaves queued items for later dispatch. A transient failure before the provider admits the batch returns it
-to the queue. Once a steer enters the active turn, [stopping or interrupting that turn](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/tools/paseo-tools.ts#L2415-L2418)
+to the queue. Once a steer enters the active turn, [stopping or interrupting that turn](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L2415-L2418)
 can lose the unread steer and the messages it carried. Keep the deadline check for each unanswered request
 and reconcile before retrying. After Stop, treat items still held in the queue as undelivered at follow-up.
 They remain held until a direct non-command prompt, a newly admitted message or Send now reopens the queue.
 Respect a user pause and keep the original IDs for reconciliation. Unanswered requests stay open.
-[Paseo 0.21.5 delivery modes](https://github.com/getpaseo/paseo/blob/v0.21.5/docs/agent-lifecycle.md#L154-L199).
+[Paseo 0.21.5 delivery modes](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L154-L199).
 
 **Requests and replies.** The sender generates a UUID for each new version 2 request. The ID is unique across
 seats because a successor may inherit requests from more than one seat. The sender records the task, ID,
 intended peer and requested work in its task record before sending. For each attempt, record the
-[Paseo receipt's `messageId`](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/tools/paseo-tools.ts#L2469-L2481)
+[Paseo receipt's `messageId`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L2469-L2481)
 when available alongside the Mercury request ID. Preserve these pairs through handoff. The receiver records acceptance
 and the original request content before starting work. Before sending an operation that can change state,
 durably record that the attempt is starting. Include the target and any operation ID or idempotency key
@@ -421,8 +423,8 @@ When a request must leave a stopped requester asleep, set `notifyOnFinish: false
 explicit business reply when the requester can receive it and keep the normal deadline plan. This setting
 prevents a subscription for that send. Existing subscriptions and queued notices may still run. The
 read-only pause rule governs the peers' sends. Paseo controls delivery of its own notices.
-[Notice enqueue](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/finish-subscriptions/index.ts#L382-L412) ·
-[Queue admission](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/agent-messages/delivery.ts#L1090-L1125).
+[Notice enqueue](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/finish-subscriptions/index.ts#L382-L412) ·
+[Queue admission](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1090-L1125).
 
 In Paseo 0.21.5 finish notifications batch parallel completions across a two-second quiet window, then use `steer`
 with the same queue fallback as agent messages. When Paseo delivers a finish,
@@ -436,7 +438,7 @@ unavailable, retain the request and the next check under step 3 of that section.
 ask it to return that result. Check the records before considering redelivery. Repeated notices that add no
 information do not warrant another status query.
 
-A [local subscribed sender](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/agent-mcp.e2e.test.ts#L1826-L1856)
+A [local subscribed sender](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-mcp.e2e.test.ts#L1826-L1856)
 can receive a `closed` notice naming a queued message whose recipient was archived or deleted before
 delivery. Verify the sender and match the message ID named in the notice body against the saved receipt.
 The notice's own ID identifies the notification. Mark only the matching attempt undelivered, keep the
@@ -446,8 +448,8 @@ A notice is a reason to reconcile. Only a verified business reply matched under 
 Compatibility for version 1) closes the request. Paseo may repeat a notice after recovery or skip a redundant
 finish notice when the peer already messaged the requester and did no further tool work. A peer that keeps
 running may send no notice by the deadline. Keep the deadline check below, including when a route such as
-the CLI fallback cannot confirm a finish subscription. See the [MCP reference](https://github.com/getpaseo/paseo/blob/v0.21.5/public-docs/mcp.md#L100-L111)
-and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.21.5/docs/agent-lifecycle.md#L208-L263).
+the CLI fallback cannot confirm a finish subscription. See the [MCP reference](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L100-L111)
+and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L208-L263).
 
 Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
 the requester checks the peer's current address even if neither seat changed. Use the status report
@@ -476,9 +478,9 @@ turn so Paseo can deliver the queued report in another turn. For example, once t
 its local checks are ready, keep that commit fixed and end the turn so the review can arrive. A bounded wait
 in the same turn requires a return route that can deliver during that turn, such as a native subagent result.
 Keep using the original request ID on resumption. A reply delivered by steer can be processed in the active
-turn. Some providers deliver a steer in a separate turn, and explicit or fallback queue delivery still needs
-the yield above. Do not infer current-turn delivery from a send receipt.
-[Paseo lifecycle](https://github.com/getpaseo/paseo/blob/v0.21.5/docs/agent-lifecycle.md#L158-L168) ·
+turn. Some providers deliver a steer in a separate turn. Yield as above for a reply that remains queued.
+Do not infer current-turn delivery from a send receipt.
+[Paseo lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L158-L168) ·
 [Claude steer presentation](https://github.com/getpaseo/paseo/pull/11872).
 
 **Compatibility.** At startup or after loading this guide in an already seated session, send available peers
@@ -571,10 +573,11 @@ capturing the Python command, then restore the previous encoding. When piping a 
 also use UTF-8 for `$OutputEncoding`, or pass a UTF-8 file using `--body-file`.
 Use the path only after a successful `msg-write` exit, then pass it as one argument in
 `paseo send --no-wait --json --behavior queue --prompt-file <path> <verified-paseo-agent-id>`.
-[Paseo CLI reads the payload as UTF-8](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/cli/src/commands/agent/send.ts#L108-L144).
+[Paseo CLI reads the payload as UTF-8](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L108-L144).
 
-Use the queued form for older or unverified daemons and when the peer should finish its active turn first.
-On a verified daemon, an [ordinary agent send](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/cli/src/commands/agent/send.ts#L52-L54)
+Use the queued form for older or unverified daemons or to avoid steering the peer yourself.
+A later agent steer can carry this message. Verify any required turn completion before sending.
+On a verified daemon, an [ordinary agent send](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L52-L54)
 can use the default steer. Without transport sender metadata
 the receiver treats the sender's identity as unverified under step 2, including for an older sender. A YAML
 envelope still carries no user authorization. The normal recipient and sender checks apply to every full
@@ -673,8 +676,8 @@ with its project values filled in. At every new task the agent rereads `AGENTS.m
 before acting on the task.
 
 **T6** (observed 2026-12-01, Paseo 0.18.2). The Codex agent had no tool to compact its own session.
-Paseo 0.21.5 [documents out-of-band commands](https://github.com/getpaseo/paseo/blob/v0.21.5/public-docs/mcp.md#L100-L102)
-such as Codex `/compact`. Its [Codex adapter](https://github.com/getpaseo/paseo/blob/v0.21.5/packages/server/src/server/agent/providers/codex-app-server-agent.ts#L6365-L6423)
+Paseo 0.21.5 [documents out-of-band commands](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L100-L102)
+such as Codex `/compact`. Its [Codex adapter](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/providers/codex-app-server-agent.ts#L6365-L6423)
 can handle that command alongside a running turn. Self-triggered compaction and retention of
 `AGENTS.md` after compaction remain **unverified** on this host. [Codex commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli#keep-transcripts-lean-with-compact).
 
