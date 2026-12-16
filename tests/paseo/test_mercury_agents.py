@@ -19,9 +19,17 @@ PASEO_DOC = "mercury-dispatch.md"
 
 @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "Paseo baseline is checked in CI only")
 class PaseoBaselineTests(unittest.TestCase):
+    ref = r"""([^/)\s?#<>"'`\]]+)"""
+    source = re.compile(
+        r"(?:github\.com/getpaseo/paseo/(?:blob|tree|raw)/|raw\.githubusercontent\.com/getpaseo/paseo/)"
+        + ref, re.IGNORECASE,
+    )
+    release = re.compile(r"github\.com/getpaseo/paseo/releases/tag/" + ref, re.IGNORECASE)
+
     @staticmethod
-    def versions(line):
-        # Dated observations exempt only the named historical version, never links on that line.
+    def versions(paragraph):
+        # Fold Markdown soft breaks before exempting only the dated observation.
+        line = " ".join(paragraph.split())
         line = re.sub(r"\(observed \d{4}-\d{2}-\d{2}, Paseo \d+\.\d+\.\d+(?:, Mercury #\d+)?\)", "", line)
         # Include the guide's historical "In 0.x.y" and "From 0.x.y" forms and coordinated versions.
         start = r"\bPaseo(?: (?:CLI|daemon|version|release|baseline))?\s+"
@@ -40,6 +48,8 @@ class PaseoBaselineTests(unittest.TestCase):
         for text, expected in [
             ("From 0.20.2 the daemon", ["0.20.2"]),
             ("In 0.20.3 an agent steer", ["0.20.3"]),
+            ("In Paseo\n  0.20.3 an agent steer", ["0.20.3"]),
+            ("(observed 2026-12-10, Paseo\n0.20.3) and Paseo\n0.21.5", ["0.21.5"]),
             ("In 0.20.3 finish notifications", ["0.20.3"]),
             ("Paseo 0.21.5 and 0.20.3", ["0.21.5", "0.20.3"]),
             ("Paseo daemon on 127.0.0.1 and Codex CLI 0.175.0", []),
@@ -47,6 +57,12 @@ class PaseoBaselineTests(unittest.TestCase):
             ("(observed 2026-12-10, Paseo 0.20.3) and Paseo v0.21.5", ["0.21.5"]),
         ]:
             self.assertEqual(list(self.versions(text)), expected, text)
+
+    def test_link_delimiters(self):
+        url = "https://github.com/getpaseo/paseo/releases/tag/v0.21.5"
+        for text in (f"<{url}>", f"[release]({url})", f"{url}#notes", f"{url}?query"):
+            self.assertEqual(self.release.findall(text), ["v0.21.5"], text)
+        self.assertEqual(self.source.findall("<https://github.com/getpaseo/paseo/tree/main>"), ["main"])
 
     def test_source_links_and_version_mentions_match_baseline(self):
         root = Path(__file__).resolve().parents[2]
@@ -62,24 +78,21 @@ class PaseoBaselineTests(unittest.TestCase):
         )
         self.assertIsNotNone(match, baseline[0])
         version, commit = match.groups()
-        source = re.compile(
-            r"(?:github\.com/getpaseo/paseo/(?:blob|tree|raw)/|raw\.githubusercontent\.com/getpaseo/paseo/)"
-            r"([^/)\s?#]+)", re.IGNORECASE,
-        )
-        release = re.compile(r"github\.com/getpaseo/paseo/releases/tag/([^/)\s?#]+)", re.IGNORECASE)
         tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "packs/paseo/"], cwd=root)
         files = [root / name.decode("utf-8") for name in tracked.split(b"\0") if name]
         self.assertIn(guide, files)
         self.assertIn(pack / "rules" / "mercury-paseo.rules", files)
         for path in [*files, decision]:
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                location = f"{path.relative_to(root)}:{number}"
-                for ref in source.findall(line):
-                    self.assertEqual(ref, commit, location)
-                for tag in release.findall(line):
-                    self.assertEqual(tag, "v" + version, location)
-                for found in self.versions(line):
-                    self.assertEqual(found, version, location)
+            text = path.read_text(encoding="utf-8")
+            location = path.relative_to(root)
+            for ref in self.source.findall(text):
+                self.assertEqual(ref, commit, location)
+            for tag in self.release.findall(text):
+                self.assertEqual(tag, "v" + version, location)
+            blocks = re.split(r"\n[ \t]*\n+", text) if path.suffix == ".md" else text.splitlines()
+            for block in blocks:
+                for found in self.versions(block):
+                    self.assertEqual(found, version, f"{location}: {block[:100]}")
 
 
 class Base(unittest.TestCase):
