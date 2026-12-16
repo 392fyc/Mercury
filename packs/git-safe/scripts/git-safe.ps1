@@ -613,7 +613,10 @@ switch ($Action) {
           foreach ($safe in @(
             "Git worktree is locked or prunable", "worktree path differs from the recorded release",
             "Leave the released worktree and its subdirectories before retiring it.",
-            "worktree contains changes or ignored content", "PR state unknown", "open PR",
+            "worktree contains changes or ignored content", "worktree changes appeared during revalidation",
+            "conflicting owner markers", "released worktree registration disappeared", "Git operation in progress",
+            "branch/checkout association changed or is ambiguous", "worktree identity changed or differs from Git's registration",
+            "PR state unknown", "open PR",
             "release tip does not match the local branch", "default branch could not be verified on GitHub",
             "no matching merged PR for the released tip and an allowed base branch", "protected branch"
           )) {

@@ -307,6 +307,11 @@ class AuditRules(unittest.TestCase):
                     released(branch, other_tip, number, path)
                 self.assertEqual(released(branch, tip, other_pr, path)["class"], "keep")
                 self.assertEqual(released(branch, tip, number, other_path)["class"], "keep")
+                # Simulate a case-folded Path match that names a distinct on-disk directory.
+                with patch.object(os.path, "samestat", return_value=False):
+                    mismatched = released(branch, tip, number, path)
+                    self.assertEqual((mismatched["class"], mismatched["reason"]),
+                                     ("keep", "worktree path differs from the recorded release"))
                 other = root / ".tmp/other/owner.json"
                 other.parent.mkdir()
                 other.write_text(json.dumps({"schema_version": 1, "issue": "test/project#14",
@@ -837,6 +842,9 @@ class RetirementDiagnostics(unittest.TestCase):
                           "raise SystemExit(1)", "1): nonzero exit")
                     check("print('{\"entries\":[{\"class\":\"keep\",\"reason\":\"open PR\"}]}')\n"
                           "raise SystemExit(1)", "1): open PR")
+                    reason = "worktree changes appeared during revalidation"
+                    refusal = json.dumps({"entries": [{"class": "keep", "reason": reason}]})
+                    check(f"print({refusal!r})\nraise SystemExit(1)", "1): " + reason)
                     for code, reason in (("arguments", "invalid audit arguments"),
                                          ("unavailable", "audit inventory unavailable"),
                                          ("mismatch", "release target mismatch")):

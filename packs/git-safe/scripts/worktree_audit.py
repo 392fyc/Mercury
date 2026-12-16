@@ -109,6 +109,19 @@ def normal_directory(path):
     return stat.S_ISDIR(metadata(path).st_mode) and path.resolve(strict=True) == path
 
 
+def same_release_directory(registered, requested):
+    """Windows path comparison folds case even in a case-sensitive directory."""
+    if registered != requested:
+        return False
+    try:
+        actual = metadata(registered)
+        target = metadata(requested)
+        return (stat.S_ISDIR(target.st_mode) and requested.resolve(strict=True) == requested
+                and bool(actual.st_ino) and os.path.samestat(actual, target))
+    except (OSError, RuntimeError, Unavailable):
+        return False
+
+
 def caller_inside_worktree(caller, worktree):
     try:
         current = caller.resolve(strict=True)
@@ -701,8 +714,7 @@ def inventory(cwd, online, released=None, released_path=None, caller_path=None):
                 raise Unavailable("detached HEAD; branch ownership cannot be verified")
             if branches.get(branch) != entry["head"] or sum(r.get("branch") == tree.get("branch") for r in trees) != 1:
                 raise Unavailable("branch/checkout association changed or is ambiguous")
-            if released and (released_path is None or path != released_path
-                             or released_path != released_path.resolve(strict=True)):
+            if released and not same_release_directory(path, released_path):
                 raise Unavailable("worktree path differs from the recorded release")
             if released and caller_inside_worktree(caller_path or cwd, path):
                 raise Unavailable("Leave the released worktree and its subdirectories before retiring it.")
