@@ -19,6 +19,35 @@ PASEO_DOC = "mercury-dispatch.md"
 
 @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "Paseo baseline is checked in CI only")
 class PaseoBaselineTests(unittest.TestCase):
+    @staticmethod
+    def versions(line):
+        # Dated observations exempt only the named historical version, never links on that line.
+        line = re.sub(r"\(observed \d{4}-\d{2}-\d{2}, Paseo \d+\.\d+\.\d+(?:, Mercury #\d+)?\)", "", line)
+        # Include the guide's historical "In 0.x.y" and "From 0.x.y" forms and coordinated versions.
+        start = r"\bPaseo(?: (?:CLI|daemon|version|release|baseline))?\s+"
+        version = r"`?v?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)(?!\w|\.\d)`?"
+        following = re.compile(r"(?:,\s*|\s+(?:and|or|to|through)\s+)" + version, re.IGNORECASE)
+        legacy = (r"\b(?:in|from|since|installed)\s+" + version
+                  + r"(?=\s+(?:the daemon|an agent|finish notifications|peer sends|help)\b)")
+        for match in re.finditer(legacy, line, re.IGNORECASE):
+            yield match[1]
+        for match in re.finditer(start + version, line, re.IGNORECASE):
+            while match:
+                yield match[1]
+                match = following.match(line, match.end())
+
+    def test_paseo_version_contexts(self):
+        for text, expected in [
+            ("From 0.20.2 the daemon", ["0.20.2"]),
+            ("In 0.20.3 an agent steer", ["0.20.3"]),
+            ("In 0.20.3 finish notifications", ["0.20.3"]),
+            ("Paseo 0.21.5 and 0.20.3", ["0.21.5", "0.20.3"]),
+            ("Paseo daemon on 127.0.0.1 and Codex CLI 0.175.0", []),
+            ("Paseo 127.0.0.1 and Python changes in 3.14.2", []),
+            ("(observed 2026-12-10, Paseo 0.20.3) and Paseo v0.21.5", ["0.21.5"]),
+        ]:
+            self.assertEqual(list(self.versions(text)), expected, text)
+
     def test_source_links_and_version_mentions_match_baseline(self):
         root = Path(__file__).resolve().parents[2]
         pack = root / "packs" / "paseo"
@@ -33,17 +62,11 @@ class PaseoBaselineTests(unittest.TestCase):
         )
         self.assertIsNotNone(match, baseline[0])
         version, commit = match.groups()
-        # Dated observations exempt only the named historical version, never links on that line.
-        observed = re.compile(r"\(observed \d{4}-\d{2}-\d{2}, Paseo \d+\.\d+\.\d+(?:, Mercury #\d+)?\)")
         source = re.compile(
             r"(?:github\.com/getpaseo/paseo/(?:blob|tree|raw)/|raw\.githubusercontent\.com/getpaseo/paseo/)"
             r"([^/)\s?#]+)", re.IGNORECASE,
         )
         release = re.compile(r"github\.com/getpaseo/paseo/releases/tag/([^/)\s?#]+)", re.IGNORECASE)
-        mention = re.compile(
-            r"\bPaseo(?: (?:CLI|daemon|version|release|baseline))?\s+`?v?"
-            r"(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)(?![\w]|\.\d)", re.IGNORECASE,
-        )
         tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "packs/paseo/"], cwd=root)
         files = [root / name.decode("utf-8") for name in tracked.split(b"\0") if name]
         self.assertIn(guide, files)
@@ -55,7 +78,7 @@ class PaseoBaselineTests(unittest.TestCase):
                     self.assertEqual(ref, commit, location)
                 for tag in release.findall(line):
                     self.assertEqual(tag, "v" + version, location)
-                for found in mention.findall(observed.sub("", line)):
+                for found in self.versions(line):
                     self.assertEqual(found, version, location)
 
 
