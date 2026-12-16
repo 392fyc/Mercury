@@ -755,6 +755,63 @@ class AuditRules(unittest.TestCase):
 PWSH = shutil.which("pwsh") or shutil.which("powershell")
 
 
+def retirement_env(directory):
+    env = os.environ.copy()
+    env.pop("OS", None)
+    # A discoverable POSIX-style name is not evidence that Python runs under it on Windows.
+    if os.name == "nt":
+        (directory / "python3.cmd").write_text("@exit /b 99\n", encoding="ascii")
+        env["PATH"] = str(directory) + os.pathsep + env["PATH"]
+    return env
+
+
+@unittest.skipUnless(PWSH, "PowerShell is not available")
+class RetirementDiagnostics(unittest.TestCase):
+    def test_only_safe_diagnostics_escape_the_audit(self):
+        # Locate the driver inside a checkout for its read-only rev-parse. No case authorizes removal.
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            root = Path(temp)
+            driver = root / "git-safe.ps1"
+            shutil.copyfile(SCRIPT.with_name(driver.name), driver)
+            audit_file = root / SCRIPT.name
+            env = retirement_env(root)
+            env["AUDIT_PRIVATE"] = "private-sentinel"
+            command = "python" if os.name == "nt" or not shutil.which("python3") else "python3"
+            shells = {PWSH, shutil.which("powershell.exe") if os.name == "nt" else None} - {None}
+
+            def check(script, expected, environment=env):
+                audit_file.write_text(script, encoding="utf-8")
+                result = subprocess.run(
+                    [shell, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
+                     "feature/absent", TIP, "7", "-WorktreePath", str(root / "absent")],
+                    cwd=root, env=environment, capture_output=True, text=True, encoding="utf-8",
+                    errors="replace", timeout=30,
+                )
+                output = result.stdout + result.stderr
+                self.assertNotEqual(result.returncode, 0, output)
+                self.assertIn("before worktree removal", output)
+                self.assertIn(f"({command}, exit {expected}", output)
+                self.assertNotIn("private-sentinel", output)
+                self.assertNotIn(str(root), output)
+
+            for shell in sorted(shells):
+                with self.subTest(shell=shell):
+                    check("raise SystemExit(23)", "23): nonzero exit without audit output")
+                    check("import os, sys\nprint(os.environ['AUDIT_PRIVATE'], __file__, file=sys.stderr)\n"
+                          "raise SystemExit(2)", "2): nonzero exit")
+                    check("print('private-sentinel invalid data')", "0): invalid JSON")
+                    check("print('null')", "0): invalid JSON")
+                    check("print('{\"entries\":[{\"class\":\"keep\",\"reason\":\"private-sentinel\"}]}')\n"
+                          "raise SystemExit(1)", "1): nonzero exit")
+                    check("print('{\"entries\":[{\"class\":\"keep\",\"reason\":\"open PR\"}]}')\n"
+                          "raise SystemExit(1)", "1): open PR")
+                    if os.name == "nt":
+                        # Limit lookup to Git's directory, with neither Python command available.
+                        git_dir = str(Path(shutil.which("git")).parent)
+                        if not shutil.which("python", path=git_dir):
+                            check("", "unavailable): launch failed", dict(env, PATH=git_dir))
+
+
 @unittest.skipUnless(PWSH, "PowerShell is not available")
 class NativeRetirement(unittest.TestCase):
     """Runs only on an isolated fixture. The caller can select AuditRules for read-only local checks."""
@@ -819,10 +876,12 @@ class NativeRetirement(unittest.TestCase):
                 "raise SystemExit(ns['main']())\n", encoding="utf-8",
             )
 
+            env = retirement_env(scripts)
+
             def retire(path, caller=project):
                 return subprocess.run(
                     [PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
-                     "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller,
+                     "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller, env=env,
                     # Replace undecodable bytes: a localized Windows host can print errors in its ANSI code page.
                     text=True, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
                 )
@@ -861,6 +920,21 @@ class NativeRetirement(unittest.TestCase):
             alternate = tree.with_name(tree.name.upper()).as_posix()
             if os.name != "nt":
                 expect_refusal(alternate, "path differs")
+            # A fresh check after worktree removal must still be able to prevent branch deletion.
+            audit_file = scripts / SCRIPT.name
+            original = audit_file.read_text(encoding="utf-8")
+            audit_file.write_text(
+                "import sys\nif '--released-path' not in sys.argv: raise SystemExit(29)\n" + original,
+                encoding="utf-8",
+            )
+            stopped = retire(alternate if os.name == "nt" else tree)
+            self.assertNotEqual(stopped.returncode, 0)
+            self.assertIn("before branch deletion", stopped.stderr)
+            self.assertIn("exit 29", stopped.stderr)
+            self.assertFalse(tree.exists())
+            self.assertEqual(git("rev-parse", "feature/topic"), tip)
+            audit_file.write_text(original, encoding="utf-8")
+            git("worktree", "add", str(tree), "feature/topic")
             deleted = retire(alternate if os.name == "nt" else tree)
             self.assertEqual(deleted.returncode, 0, deleted.stdout + deleted.stderr)
             self.assertFalse(tree.exists())

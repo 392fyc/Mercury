@@ -550,28 +550,80 @@ switch ($Action) {
       }
     }
 
+    function Stop-RetirementAudit([string]$Reason) {
+      # Avoid PowerShell's exception dump and never print the raw report, paths or stderr.
+      [Console]::Error.WriteLine("Retirement audit before $stage ($python, exit $auditExit): $Reason. Preserve remaining work.")
+      exit 1
+    }
+
+    # Resolve once for all checks. On Windows OS may be missing and python3 may be a Store alias.
+    $stage = if ($WorktreePath) { "worktree removal" } else { "branch deletion" }
+    $auditExit = "unavailable"
+    $candidates = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { "python" } else { "python3", "python" }
+    foreach ($python in $candidates) {
+      $exe = Get-Command $python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($exe) { break }
+    }
+    if (!$exe) { Stop-RetirementAudit "launch failed (command not found)" }
+
     function Confirm-Retirement([string]$ExpectedPath) {
+      $stage = if ($ExpectedPath) { "worktree removal" } else { "branch deletion" }
+      $auditExit = "unavailable"
       $audit = Join-Path $scriptDir "worktree_audit.py"
-      # Windows keeps "python"; elsewhere prefer python3, as the shell entry does.
-      $python = if ($env:OS -eq "Windows_NT" -or -not (Get-Command python3 -ErrorAction SilentlyContinue)) { "python" } else { "python3" }
       $auditArgs = @("-B", $audit, "--json", "--released", $branch, $head, $number)
       if ($ExpectedPath) { $auditArgs += @("--released-path", $ExpectedPath, "--caller-path", $callerPath) }
       Push-Location -LiteralPath $repoRoot
       try {
-        $raw = Invoke-Utf8Native $python $auditArgs -WithStderr
+        # Only stdout carries the audit protocol. Never retry a failed check with a different interpreter.
+        $PSNativeCommandUseErrorActionPreference = $false
+        # Windows PowerShell 5.1 treats redirected native stderr as a terminating error under Stop.
+        $ErrorActionPreference = "SilentlyContinue"
+        $raw = Invoke-Utf8Native $exe.Path $auditArgs
         $auditExit = $LASTEXITCODE
+      } catch {
+        Stop-RetirementAudit "launch failed"
       } finally {
+        $ErrorActionPreference = "Stop"
         Pop-Location
       }
+
+      $json = ($raw -join [Environment]::NewLine).Trim()
+      $row = $null
+      try {
+        $report = $json | ConvertFrom-Json -ErrorAction Stop
+        if ($json.StartsWith("{") -and $report.entries -is [array] -and $report.entries.Count -eq 1) {
+          $row = $report.entries[0]
+        }
+      } catch {
+        # The parser's exception can contain arbitrary output from the process.
+      }
       if ($auditExit -ne 0) {
-        if ($raw) { Write-Host ($raw -join [Environment]::NewLine) }
-        throw "Retirement checks did not establish eligibility; preserve what remains and inspect the report."
+        $reason = if (!$json) { "nonzero exit without audit output" } else { "nonzero exit" }
+        # Relay only constant refusal reasons. Other reasons may include local details.
+        if ($auditExit -eq 1 -and $null -ne $row -and $row.PSObject.Properties["reason"]) {
+          foreach ($safe in @(
+            "Git worktree is locked or prunable", "worktree path differs from the recorded release",
+            "Leave the released worktree and its subdirectories before retiring it.",
+            "worktree contains changes or ignored content", "PR state unknown", "open PR",
+            "release tip does not match the local branch", "default branch could not be verified on GitHub",
+            "no matching merged PR for the released tip and an allowed base branch", "protected branch"
+          )) {
+            if ($row.reason -is [string] -and $safe -ceq $row.reason) { $reason = $safe.TrimEnd("."); break }
+          }
+        }
+        Stop-RetirementAudit $reason
       }
-      $row = ($raw -join [Environment]::NewLine | ConvertFrom-Json).entries
-      if ($row.Count -ne 1 -or $row[0].class -ne "retire") {
-        throw "Retirement audit returned an unexpected result."
+      if ($null -eq $row -or !$row.PSObject.Properties["class"] -or $row.class -isnot [string] -or
+          $row.class -cne "retire") {
+        Stop-RetirementAudit "invalid JSON report or ineligible release"
       }
-      if ($ExpectedPath) { return [string]$row[0].path }
+      if ($ExpectedPath) {
+        try {
+          $validPath = $row.path -is [string] -and [IO.Path]::IsPathRooted($row.path)
+        } catch { $validPath = $false }
+        if (!$validPath) { Stop-RetirementAudit "invalid audit path" }
+        return $row.path
+      }
     }
 
     if ($WorktreePath) {

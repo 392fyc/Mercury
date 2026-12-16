@@ -74,6 +74,12 @@ project's verified, separately scoped submodule procedure. The retirement comman
 or task temporary directories. The audit only lists `.tmp/` directories; their owners follow the project's
 cleanup rules.
 
+The guarded entry resolves `python` on Windows. Elsewhere it prefers `python3` and uses `python` only if
+`python3` is absent. A failed check stops retirement without retrying another interpreter. The diagnostic
+identifies the pending operation, command name and native exit code when available. It omits raw output
+and local paths. For a refusal, use the read-only preview below to inspect the details locally. If the
+worktree was already removed, check the remaining branch without `--released-path` or `--caller-path`.
+
 Leave the target worktree before invoking retirement. Its released checkout and branch must stay released
 until the command ends. Git's final commands follow the checks in separate operations, so a concurrent writer
 could still add ignored content or move the tip between the last check and removal. An agent with new work
