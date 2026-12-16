@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,42 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packs" / "paseo" /
 import mercury_agents as ma  # noqa: E402
 
 PASEO_DOC = "mercury-dispatch.md"
+
+
+@unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "Paseo baseline is checked in CI only")
+class PaseoBaselineTests(unittest.TestCase):
+    def test_source_links_and_version_mentions_match_baseline(self):
+        root = Path(__file__).resolve().parents[2]
+        pack = root / "packs" / "paseo"
+        guide = pack / "docs" / PASEO_DOC
+        decision = root / "docs" / "03-decisions" / "DEC-2026-12-01-peer-agents.md"
+        marker = "Paseo baseline "
+        baseline = [line for line in guide.read_text(encoding="utf-8").splitlines() if line.startswith(marker)]
+        self.assertEqual(len(baseline), 1)
+        match = re.fullmatch(
+            r"Paseo baseline `v(\d+\.\d+\.\d+)` at `[0-9a-f]{40}`, verified \d{4}-\d{2}-\d{2} \(Mercury #[1-9]\d*\)\.",
+            baseline[0],
+        )
+        self.assertIsNotNone(match, baseline[0])
+        version = match[1]
+        # Exempt just the observed version, never the rest of a line or its links.
+        observed = re.compile(r"\(observed \d{4}-\d{2}-\d{2}, (?:Paseo|Codex CLI) \d+\.\d+\.\d+(?:, Mercury #\d+)?\)")
+        source = re.compile(
+            r"(?:github\.com/getpaseo/paseo/(?:blob|tree|raw|releases/tag)/|raw\.githubusercontent\.com/getpaseo/paseo/)"
+            r"([^/)\s?#]+)", re.IGNORECASE,
+        )
+        mention = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)")
+        tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "packs/paseo/"], cwd=root)
+        files = [root / name.decode("utf-8") for name in tracked.split(b"\0") if name]
+        self.assertIn(guide, files)
+        self.assertIn(pack / "rules" / "mercury-paseo.rules", files)
+        for path in [*files, decision]:
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                location = f"{path.relative_to(root)}:{number}"
+                for ref in source.findall(line):
+                    self.assertEqual(ref, "v" + version, location)
+                for found in mention.findall(observed.sub("", line)):
+                    self.assertEqual(found, version, location)
 
 
 class Base(unittest.TestCase):
