@@ -1353,6 +1353,7 @@ class DirectTests(Base):
         os.environ["CLAUDE_CODE_SESSION_ID"] = "snd"
         self.assertEqual(self.reg(session="rcv", paseo="pa-rcv")[0], 0)
         self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
+        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
 
     def send(self, *extra, kind="request"):
         return self.run_cli("msg-write", "--team", "main", "--from-harness", "claude", "--from-session", "snd",
@@ -1415,8 +1416,24 @@ class DirectTests(Base):
         for status in ("closed", "initializing", "error"):
             self.set_paseo_rows([{"id": "pa-1", "status": status}])
             self.assertEqual(self.receive(text, *flags)[:2], (3, ""))
+            self.assertEqual(self.receive(text)[:2], (3, ""))
         self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
         self.assertEqual(self.receive(text, *flags)[0], 0)
+
+    def test_direct_mcp_fallback_requires_matching_live_sender(self):
+        text = self.send("--request-id", "r")[1]
+        live = {"id": "pa-1", "provider": "claude", "status": "running",
+                "runtimeInfo": {"provider": "claude", "sessionId": "snd"}}
+        proof = json.dumps(live) + "\n" + text
+        with mock.patch.object(ma, "paseo_status", return_value=None):
+            self.assertEqual(self.receive(text)[:2], (3, ""))
+            self.assertEqual(self.receive(proof, "--sender-stdin")[0], 0)
+            self.assertEqual(self.receive(proof, "--sender-stdin", "--check-paseo")[:2], (3, ""))
+            for bad in (dict(live, status="closed"), dict(live, id="other"),
+                        dict(live, runtimeInfo={"provider": "claude", "sessionId": "other"})):
+                self.assertEqual(self.receive(json.dumps(bad) + "\n" + text, "--sender-stdin")[:2], (3, ""))
+        self.set_paseo_rows([{"id": "pa-1", "status": "closed"}])
+        self.assertEqual(self.receive(proof, "--sender-stdin")[:2], (3, ""))
 
     def test_direct_output_releases_team_lock_before_writing(self):
         text = self.send("--request-id", "r")[1]
@@ -1486,6 +1503,7 @@ class DirectTests(Base):
         self.assertEqual(self.run_cli(*args, "--runtime-stdin", stdin=json.dumps(live) + "\n" + text)[0], 0)
 
     def test_plugin_runtime_round_trip(self):
+        self.set_paseo_rows([{"id": "pa-agy", "status": "idle"}])
         self.assertEqual(self.reg(harness="agy", session="agent", paseo="pa-agy")[0], 0)
         del os.environ["CLAUDE_CODE_SESSION_ID"]
         plugin = 'plugin:{"version":1,"data":{"sessionId":"agent"}}'

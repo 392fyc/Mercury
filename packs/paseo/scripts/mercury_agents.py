@@ -907,7 +907,9 @@ def cmd_msg_read(a):
             raise Invalid("--recover-sha256 requires a legacy pointer and an independent SHA-256 digest")
         if a.require_transport_sender or a.sender_paseo_agent is not None:
             raise Refused("recovery is only for historical deliveries with no transport marker")
-        sender_status = read_snapshot(("running", "idle"))
+    if legacy and a.sender_stdin:
+        raise Invalid("--sender-stdin is only for direct messages")
+    sender_status = read_snapshot(("running", "idle")) if recovering or a.sender_stdin else None
     source = a.pointer if legacy else a.message
     text = read_stdin() if source == "-" else source
     msg = validate_message(parse_yaml(text), pointer=legacy)
@@ -916,18 +918,18 @@ def cmd_msg_read(a):
     folder = team_dir(root, a.team)
     if not folder.is_dir():
         raise Refused(f"sender has no valid address file in team {a.team}; take no action and tell the user")
-    check_presence = legacy or a.check_paseo
-    statuses = paseo_status() if check_presence else None
+    statuses = paseo_status()
     with team_lock(root, a.team):
         sd = check_route(folder, msg, "to", runtime_id)
-        if recovering and sender_status != (sd["harness"], sd["session"], sd["paseo-agent"]):
+        if sender_status is not None and sender_status != (sd["harness"], sd["session"], sd["paseo-agent"]):
             raise Refused("sender runtime differs from the original seat; reconcile delivery")
         marker_matches = a.sender_paseo_agent == sd["paseo-agent"]
         if a.sender_paseo_agent is not None and not marker_matches:
             raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
-        if check_presence:
-            if statuses is None:
+        if statuses is None:
+            if legacy or a.check_paseo or sender_status is None:
                 raise Refused("could not read the Paseo agent list")
+        else:
             availability = paseo_availability(statuses, sd["paseo-agent"])
             listed_inactive = availability in ("resumable", "unavailable")
             if availability != "live" and not (legacy and listed_inactive and marker_matches):
@@ -1059,7 +1061,9 @@ def build_parser():
     s.add_argument("--require-transport-sender", action="store_true",
                    help="legacy marker check only; direct transport cannot be verified and is refused")
     s.add_argument("--check-paseo", action="store_true",
-                   help="require live sender in paseo ls; only marked legacy pointers allow listed inactive senders")
+                   help="require the default paseo ls check without MCP fallback")
+    s.add_argument("--sender-stdin", action="store_true",
+                   help="direct reads: pipe live sender status before the envelope if paseo ls is unavailable")
     s.add_argument("--raw", action="store_true")
     s = add("msg-check", cmd_msg_check, team=False, harness=False, session=False)
     s.add_argument("file")

@@ -54,7 +54,8 @@ message. A pause or Stop reported in the team or visible in the queue holds deli
 resumes the peer. Hold sends to `initializing` or `error` and recheck at the recorded follow-up.
 A settled, resumable error runtime without pending work may be collected into `closed`.
 Recheck identity, availability and pause status after that transition.
-The provider-switch and handoff checks apply to every send. Direct reads require a live sender.
+The provider-switch and handoff checks apply to every send. Direct reads check sender presence by default.
+Require a live sender in the list, or a matching live MCP snapshot when the list cannot be read.
 The exception for a listed non-live sender with a matching marker applies only to legacy pointer consumption.
 An unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can
 be pruned and how the owner rejoins.
