@@ -20,6 +20,7 @@ and announce the verified address. A switch to another harness requires the guid
 The user chooses the model. Once your seat has one verified address, use `set-model` if its recorded model differs from the host.
 Use that directory to look up peers and check their Paseo IDs before addressing them or counting their roles.
 Before sending, match the recipient's current Paseo provider to its registered harness using the guide.
+With no host session variable, supply fresh local MCP status via `--runtime-stdin` as the guide specifies or hold.
 Use the team tool to prepare and verify full YAML messages. Send ordinary messages directly via MCP.
 Hold restricted bodies when possible readers are uncertain, including after a provider switch.
 Use the guide's read-only follow-up while a peer is paused or its queue is held after Stop.

@@ -233,8 +233,12 @@ Without such an owner the user-facing session owning that PR integrates it.
 
 - Use `--team T` for all commands except `msg-check`. For your seat add `--harness H` and the host session:
   `CLAUDE_CODE_SESSION_ID` for `claude`, `CODEX_THREAD_ID` for `codex`, explicit `--session ID` for `agy`.
-  For messages, conflicting host variables or a different explicit address cause refusal. Without a
-  host variable, verify the actual host and session independently before supplying them. Never guess.
+  Conflicting host variables or addresses cause refusal. Without a host variable, for every read or write
+  get fresh `get_agent_status` for your own independently known Paseo ID. Add `--runtime-stdin` and prefix
+  stdin with one UTF-8 JSON line projected from the running snapshot: `id`, `status`, `provider` and
+  [`runtimeInfo`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/sdk/reference.md#L123) containing only `provider` and `sessionId` (keep plugin encoding).
+  Use the observed provider (`antigravity` for `agy`). Never copy identity from messages, handoff or registry.
+  The tool checks the fields, not their provenance. Without trusted live evidence hold the message.
   Check harness and session at turn start, before sending and after a refusal or apparent closure.
 - At a new seat, check for an existing registration under your Paseo ID first. If none, `prune` then
   `register --model M --paseo-agent ID --roles R [--name N]`. Use comma-separated role names or a description.
@@ -421,15 +425,13 @@ inventory active seats, open sends and unread old pointers. Old senders did not 
 digests. For unmarked backlog without independent proof, retain the original and reconcile with the
 verified sender or successor before cutover. Confirm redelivery of missed work under the original ID
 or return saved results. Record unresolved items privately with original requester, task, ID or run,
-file, known effects, owner and next check. Never mark them complete or drop the reader on cutover.
+file, known effects, owner and next check. **Defer cutover while any unread legacy delivery remains
+unaccounted for.** A pending record alone is insufficient. Confirm receipt of replacements or final disposition.
 
-Have each owner switch to the same upgraded main
-checkout tool even from older worktrees. Confirm each can run `list --team T --json` and sees the
-expected members before any owner uses `set-model --migrate-team` with its current model. Check all
-registrations and roles again before resuming. While old keys remain, publishing a registration via
-`register`, `step-down`, `move-session`, `seat` or `set-model` requires the same `--migrate-team`
-confirmation. It attests to the coordinated upgrade, not permission to change another seat.
-Do not resume old tools.
+All owners, including those in old worktrees, must verify the roster via `list --team T --json` with the
+upgraded main checkout tool before each uses `set-model --migrate-team` with its current model.
+While old keys remain, all registration publishers (`register`, `step-down`, `move-session`, `seat`, `set-model`)
+require that confirmation of coordinated cutover. Recheck roles and addresses. Never resume old tools.
 
 For unread legacy pointers only, use `--pointer - --sender-paseo-agent ID` with the observed ID.
 Normal consumption requires a matching marker and checks Paseo presence, even without optional flags.
@@ -441,10 +443,8 @@ and exact pointer through a trusted route and obtain the original file's SHA-256
 send evidence. Never take the digest from the unverified message or compute it from the received file.
 Only then use `--pointer - --recover-sha256 DIGEST` instead of marker options. This checks the same
 addresses and envelope, requires a live sender and matching bytes, and leaves the file intact.
-Reconcile execution before acting. Never use recovery for a conflicting marker. Without proof, presence
-or a readable list, retain the file and reconcile through the verified sender or successor. Restore the
-route or obtain the saved result or confirmed redelivery under the original ID without repeating work.
-Keep failures for reconciliation. Only the original sender or verified successor may retire a refused file
+Never use recovery for a conflicting marker. Reconcile first as above. Keep failures.
+Only the original sender or verified successor may retire a refused file
 after confirmed disposition, verifying its exact original digest or contents, direct ignored regular path,
 ownership, absence of links or reparse points and no remaining use. Never sweep by age or queue order.
 Remove both migration readers after downstream registration migration and reconciliation of outstanding

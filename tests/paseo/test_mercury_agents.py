@@ -107,7 +107,7 @@ class Base(unittest.TestCase):
         env = mock.patch.dict(os.environ, {}, clear=False)
         env.start()
         self.addCleanup(env.stop)
-        for v in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "MERCURY_PASEO_LS"):
+        for v in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "MERCURY_PASEO_LS", "PASEO_AGENT_ID"):
             os.environ.pop(v, None)
         # by default the Paseo list is unreadable, so a real `paseo` on PATH never judges the tests' made-up IDs
         os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", "import sys;sys.exit(1)"])
@@ -1278,6 +1278,7 @@ class LegacyPointerTests(Base):
 class DirectTests(Base):
     def setUp(self):
         super().setUp()
+        os.environ["CLAUDE_CODE_SESSION_ID"] = "snd"
         self.assertEqual(self.reg(session="rcv", paseo="pa-rcv")[0], 0)
         self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
 
@@ -1288,6 +1289,7 @@ class DirectTests(Base):
 
     def receive(self, text, *extra):
         with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": os.environ.get("CODEX_THREAD_ID", "rcv")}):
+            os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
             return self.run_cli("msg-read", "--team", "main", "--harness", "codex", "--message", "-", *extra, stdin=text)
 
     def test_correlated_sends_do_not_silently_downgrade(self):
@@ -1350,7 +1352,36 @@ class DirectTests(Base):
             with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "rcv"}):
                 self.assertEqual(self.run_cli(*args, stdin=text)[:2], (3, ""))
         with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "snd"}):
+            os.environ.pop("CLAUDE_CODE_SESSION_ID")
             self.assertEqual(self.send("--request-id", "r")[:2], (3, ""))
+
+    def test_no_host_variable_requires_independent_status(self):
+        text = self.send("--request-id", "r")[1]
+        del os.environ["CLAUDE_CODE_SESSION_ID"]
+        args = ("msg-read", "--team", "main", "--harness", "codex", "--session", "rcv", "--message", "-")
+        self.assertEqual(self.run_cli(*args, stdin=text)[:2], (3, ""))
+        self.assertEqual(self.send("--request-id", "r")[:2], (3, ""))
+        live = {"id": "pa-rcv", "provider": "codex", "status": "running",
+                "runtimeInfo": {"provider": "codex", "sessionId": "rcv"}}
+        for bad in (dict(live, provider="claude"), dict(live, status="closed"), dict(live, id="another"),
+                    dict(live, runtimeInfo=None), dict(live, runtimeInfo={"provider": "codex", "sessionId": "next"})):
+            code, out, _ = self.run_cli(*args, "--runtime-stdin", stdin=json.dumps(bad) + "\n" + text)
+            self.assertEqual((code, out), (3, ""))
+        self.assertEqual(self.run_cli(*args, "--runtime-stdin", stdin=json.dumps(live) + "\n" + text)[0], 0)
+
+    def test_plugin_runtime_round_trip(self):
+        self.assertEqual(self.reg(harness="agy", session="agent", paseo="pa-agy")[0], 0)
+        del os.environ["CLAUDE_CODE_SESSION_ID"]
+        plugin = 'plugin:{"version":1,"data":{"sessionId":"agent"}}'
+        live = {"id": "pa-agy", "provider": "antigravity", "status": "running",
+                "runtimeInfo": {"provider": "antigravity", "sessionId": plugin}}
+        args = ("msg-write", "--team", "main", "--from-harness", "agy", "--from-session", "agent",
+                "--to-harness", "codex", "--to-session", "rcv", "--type", "report", "--runtime-stdin", "--body", "-")
+        code, out, err = self.run_cli(*args, stdin=json.dumps(live) + "\nhello\nworld")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.receive(out)[:2], (0, "hello\nworld\n"))
+        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "rcv"}):
+            self.assertEqual(self.run_cli(*args, stdin=json.dumps(live) + "\nhello")[:2], (3, ""))
 
     def test_successor_cannot_accept_old_message(self):
         text = self.send("--request-id", "one")[1]

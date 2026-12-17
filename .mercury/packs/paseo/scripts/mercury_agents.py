@@ -797,26 +797,55 @@ def message_seat(rows, party, role, handover=False):
     return seat
 
 
-def check_route(folder, msg):
+def check_route(folder, msg, local, runtime_id):
     rows = address_rows(sorted(folder.glob("*.yaml")), folder.name)
     sender = message_seat(rows, msg["from"], "sender", msg["type"] == "handover")
-    message_seat(rows, msg["to"], "recipient")
+    recipient = message_seat(rows, msg["to"], "recipient")
+    own = sender if local == "from" else recipient
+    if runtime_id and runtime_id != own["paseo-agent"]:
+        raise Refused("runtime ID does not match this seat")
     return sender
 
 
-def message_session(harness, session):
+def runtime_identity(harness, session, runtime_stdin):
+    """Match host evidence independently of the address on the envelope."""
+    known = False
     for current, variable in ENV_SESSION.items():
-        host_session = os.environ.get(variable)
-        if host_session and (current != harness or (session and host_session != session)):
-            raise Refused("message harness or session conflicts with the host environment")
-    return resolve_session(harness, session)
+        value = os.environ.get(variable)
+        if value:
+            known = True
+            if current != harness or (session and value != session):
+                raise Refused("message harness or session conflicts with the host environment")
+    pid = os.environ.get("PASEO_AGENT_ID")
+    if not runtime_stdin:
+        if not known:
+            raise Refused("hold message: missing host session; supply fresh status via --runtime-stdin")
+        return resolve_session(harness, session), pid
+
+    # One projected get_agent_status snapshot, never saved with the message.
+    try:
+        line = getattr(sys.stdin, "buffer", sys.stdin).readline()
+        snapshot = json.loads(line)
+        info = snapshot["runtimeInfo"]
+        provider, current = info["provider"], info["sessionId"]
+        if isinstance(current, str) and current.startswith("plugin:"):
+            current = json.loads(current[len("plugin:"):])["data"]["sessionId"]
+        actual = snapshot["id"]
+        if (snapshot["status"] != "running" or snapshot["provider"] != provider
+                or provider != ("antigravity" if harness == "agy" else harness)
+                or not isinstance(actual, str) or not actual or (pid and pid != actual)
+                or not isinstance(current, str) or not current or current != resolve_session(harness, session)):
+            raise Refused("hold message: live snapshot conflicts with host or address")
+    except (KeyError, TypeError, ValueError) as e:
+        raise Refused("hold message: incomplete runtime status") from e
+    return current, actual
 
 
 def cmd_msg_write(a):
     if a.restricted:
         raise Refused("hold restricted or uncertain content; do not send")
     root = main_root(a.root)
-    message_session(a.from_harness, a.from_session)
+    _, runtime_id = runtime_identity(a.from_harness, a.from_session, a.runtime_stdin)
     body = read_stdin() if a.body == "-" else read_text(a.body_file)
     m = {"mercury-message": "1", "from": {"harness": a.from_harness, "session": a.from_session},
          "to": {"harness": a.to_harness, "session": a.to_session}, "type": a.type, "body": body}
@@ -834,7 +863,7 @@ def cmd_msg_write(a):
     if not folder.is_dir():
         raise Refused(f"unknown team: {a.team}")
     with team_lock(root, a.team):
-        check_route(folder, m)
+        check_route(folder, m, "from", runtime_id)
     if not a.print_file:
         print(dump_message(m), end="")
         return
@@ -847,7 +876,7 @@ def cmd_msg_write(a):
 
 def cmd_msg_read(a):
     root = main_root(a.root)
-    me = message_session(a.harness, a.session)
+    me, runtime_id = runtime_identity(a.harness, a.session, a.runtime_stdin)
     legacy = a.pointer is not None
     recovering = a.recover_sha256 is not None
     if recovering:
@@ -866,7 +895,7 @@ def cmd_msg_read(a):
     check_presence = legacy or a.check_paseo
     statuses = paseo_status() if check_presence else None
     with team_lock(root, a.team):
-        sd = check_route(folder, msg)
+        sd = check_route(folder, msg, "to", runtime_id)
         marker_matches = a.sender_paseo_agent == sd["paseo-agent"]
         if a.sender_paseo_agent is not None and not marker_matches:
             raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
@@ -939,6 +968,8 @@ def build_parser():
         s.set_defaults(fn=fn)
         if team:
             s.add_argument("--team", required=True)
+        if fn in (cmd_msg_read, cmd_msg_write):
+            s.add_argument("--runtime-stdin", action="store_true", help="read a fresh local status JSON line before the message or body")
         if fn in (cmd_register, cmd_set_model, cmd_move_session, cmd_seat, cmd_step_down):
             s.add_argument("--migrate-team", action="store_true",
                            help="confirm all readers have upgraded before writing a mixed registry")
