@@ -16,7 +16,12 @@ Status: current. Decided by the user on 2026-12-01 (#833, phases 3 and 5).
 - 2026-12-02, Poke migration review (#833): integration is per pull request, not per team (the user chose "按 PR 归属"), and every request gets a report (the user chose "request 必回 report").
 - “model以用户选择的为准，如果读到的lane 登记文件内自身所对应角色下的model和当前model不符合，应该更新lane 登记文件内的model而不是拒绝工作。”（2026-12-02）
 
-On 2026-12-18 (#882) the user chose one name, **team**, including registration keys and tool options.
+On 2026-12-18 the user decided in [#882](https://github.com/392fyc/Mercury/issues/882):
+
+- 授权开一个 Mercury Issue，按第 6–8 条精简 paseo pack，并采用三方一致的“删除文件指针”方案
+- 我更希望把lane改名为team，下游SoT 和 Poke 的登记文件迁移在本任务完成后授权你跨仓库操作解决一次（同时对工作中的agents发布操作公告）
+
+Use **team** in registration keys and tool options. Remove file pointers from all new sends.
 Send ordinary messages directly with a fixed header and retain the recipient's harness and session.
 Keep CLI file input for multiline text. Migrate downstream registrations after the Mercury release.
 Prefer native helpers on the same host. Only create a Paseo helper for a clear cross-host benefit.

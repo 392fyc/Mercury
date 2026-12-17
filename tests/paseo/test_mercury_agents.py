@@ -588,11 +588,13 @@ class ArgusTests(Base):
         self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
         pointer = self.legacy_pointer()
         path = Path(ma.parse_yaml(pointer.strip())["file"])
+        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
         broken = mock.Mock()
         broken.write.side_effect = BrokenPipeError("closed")
         with mock.patch.object(sys, "stdout", broken):
             code = ma.main(["--root", str(self.root), "msg-read", "--team", "main", "--harness", "codex",
-                            "--pointer", pointer.strip()])
+                            "--pointer", pointer.strip(), "--sender-paseo-agent", "pa-1"])
+        broken.write.assert_called_once()
         self.assertEqual(code, 3)
         self.assertTrue(path.exists())
 
@@ -645,7 +647,7 @@ class ArgusTests(Base):
                 self.assertIn(expected, err)
                 self.assertEqual(path.read_bytes(), original)
         self.set_paseo_rows([{"id": "pa-snd", "status": "idle"}])
-        code, out, err = self.run_cli(*read)
+        code, out, err = self.run_cli(*read, "--sender-paseo-agent", "pa-snd")
         self.assertEqual((code, out.rstrip()), (0, "hi"), err)
         self.assertFalse(path.exists())
 
@@ -925,12 +927,28 @@ class LegacyPointerTests(Base):
         self.assertEqual(self.reg(session="rcv", paseo="pa-rcv")[0], 0)
         self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
 
+        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
+
     def write(self, body="line one\n  indented: yes\n\nlast", to_session="rcv", from_session="snd", kind="request",
               request_id=None):
         return self.legacy_pointer(body, to_session, from_session, kind, request_id)
 
     def read(self, pointer, *extra):
+        if "--sender-paseo-agent" not in extra and "--check-paseo" not in extra:
+            extra += ("--sender-paseo-agent", "pa-1")
         return self.run_cli("msg-read", "--pointer", pointer, "--team", "main", "--harness", "codex", *extra)
+
+    def test_legacy_cannot_skip_identity_or_presence_by_omitting_flags(self):
+        pointer = self.write()
+        path = Path(ma.parse_yaml(pointer)["file"])
+        original = path.read_bytes()
+        args = ("msg-read", "--team", "main", "--harness", "codex", "--pointer", pointer)
+        with mock.patch.object(ma, "read_text", wraps=ma.read_text) as reader:
+            self.assertEqual(self.run_cli(*args)[:2], (3, ""))
+            self.set_paseo_rows([])
+            self.assertEqual(self.run_cli(*args, "--sender-paseo-agent", "pa-1")[:2], (3, ""))
+        self.assertEqual(path.read_bytes(), original)
+        self.assertNotIn(path, [Path(call.args[0]) for call in reader.call_args_list])
 
     def test_verified_transport_can_read_from_a_listed_non_live_sender(self):
         cases = {"closed": "resumable", "error": "unavailable", "initializing": "unavailable"}
@@ -953,6 +971,7 @@ class LegacyPointerTests(Base):
         pointer = self.write()
         path = Path(ma.parse_yaml(pointer)["file"])
         original = path.read_bytes()
+        os.environ["MERCURY_PASEO_LS"] = "not json"
         args = ("--check-paseo", "--sender-paseo-agent", "pa-1")
         code, _, err = self.read(pointer, *args)
         self.assertEqual(code, 3)
@@ -1224,6 +1243,14 @@ class DirectTests(Base):
 
     def receive(self, text, *extra):
         return self.run_cli("msg-read", "--team", "main", "--harness", "codex", "--message", "-", *extra, stdin=text)
+
+    def test_unknown_team_writes_nothing(self):
+        args = ("msg-write", "--team", "typo", "--from-harness", "claude", "--from-session", "snd",
+                "--to-harness", "codex", "--to-session", "rcv", "--type", "report", "--body", "-")
+        for flags in ([], ["--print-file"]):
+            self.assertEqual(self.run_cli(*args, *flags, stdin="hello")[:2], (3, ""))
+            self.assertFalse(self.team("typo").exists())
+            self.assertFalse((self.root / ".tmp").exists())
 
     def test_direct_round_trip_no_file(self):
         code, text, err = self.send("--request-id", "one")

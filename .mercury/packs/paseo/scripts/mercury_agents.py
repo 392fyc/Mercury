@@ -807,8 +807,11 @@ def cmd_msg_write(a):
         m["mercury-message"] = "2"
         m["request-id"] = a.request_id
     validate_message(m)
+    folder = team_dir(root, a.team)
+    if not folder.is_dir():
+        raise Refused(f"unknown team: {a.team}")
     with team_lock(root, a.team):
-        check_route(team_dir(root, a.team), m)
+        check_route(folder, m)
     if not a.print_file:
         print(dump_message(m), end="")
         return
@@ -831,21 +834,22 @@ def cmd_msg_read(a):
     folder = team_dir(root, a.team)
     if not folder.is_dir():
         raise Refused(f"sender has no valid address file in team {a.team}; take no action and tell the user")
-    statuses = paseo_status() if a.check_paseo else None
+    check_presence = legacy or a.check_paseo
+    statuses = paseo_status() if check_presence else None
     with team_lock(root, a.team):
         sd = check_route(folder, msg)
         marker_matches = a.sender_paseo_agent == sd["paseo-agent"]
         if a.sender_paseo_agent is not None and not marker_matches:
             raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
-        if a.require_transport_sender and not marker_matches:
-            raise Refused("message has no verified transport sender ID")
-        if a.check_paseo:
+        if check_presence:
             if statuses is None:
                 raise Refused("could not read the Paseo agent list")
             availability = paseo_availability(statuses, sd["paseo-agent"])
             listed_inactive = availability in ("resumable", "unavailable")
             if availability != "live" and not (listed_inactive and marker_matches):
                 raise Refused(f"the sender's paseo-agent is {availability}; hold the message")
+        if (legacy or a.require_transport_sender) and not marker_matches:
+            raise Refused("message has no verified transport sender ID")
         if not legacy:
             # A matching marker can also come from the CLI. It cannot prove MCP transport.
             print("sender transport unverified without independent MCP evidence", file=sys.stderr)

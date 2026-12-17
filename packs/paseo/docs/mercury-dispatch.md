@@ -1,7 +1,7 @@
 # Dispatching agents in Paseo
 
 Installed by Mercury (pack `paseo`) at `.mercury/packs/paseo/docs/mercury-dispatch.md`; do not edit the installed copy.
-Mercury Issues #831 and #833.
+Mercury Issues #831, #833 and #882.
 
 Paseo baseline `v0.21.5` at `64cadf189b75995e11d61016ea9b2ec940967a97`, verified 2026-12-16 (Mercury #879).
 Only when the user requests a Paseo investigation, compare [this release](https://github.com/getpaseo/paseo/releases/tag/v0.21.5)
@@ -414,8 +414,9 @@ verified successor resends confirmed misses with the same content, version and I
 **Migration only.** Read old registrations with a warning. Never mix keys in one file. Keep the team
 directory name. After upgrading the tools together, each owner runs `set-model` with its current model
 to rewrite its verified entry with `team` and checks `list`. Do not overwrite another seat.
-For unread legacy pointers only, replace `--message -` with `--pointer -` and require the transport ID,
-`--require-transport-sender` and `--check-paseo`. The reader checks the real path inside the ignored
+For unread legacy pointers only, use `--pointer - --sender-paseo-agent ID` with the observed ID.
+This path always requires a matching marker and checks Paseo presence, even without the optional flags.
+The reader checks the real path inside the ignored
 message directory, matches version, parties, type, task and ID, and deletes only after successful output.
 Keep failures for reconciliation. Only the original sender or verified successor may retire a refused file
 after confirmed disposition, verifying its exact original digest or contents, direct ignored regular path,
