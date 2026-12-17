@@ -86,7 +86,7 @@ FILE_WRITERS = {
 }
 WRITE_SCRIPTS = (
     "git-safe.ps1", "sync-downstream-pr.py", "image_api.py", "image_check.py",
-    # The lane address tool writes and deletes address and message files, and reading a message deletes it (#833).
+    # The team tool changes registrations and can consume legacy message files.
     "mercury_agents.py",
 )
 SHELLS = {"bash", "sh", "dash", "ash", "zsh", "powershell", "pwsh", "cmd"}

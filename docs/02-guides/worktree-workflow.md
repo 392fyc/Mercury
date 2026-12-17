@@ -62,7 +62,7 @@ Integrator: verify merged + clean (see Cleanup after merge)
 Long-lived Paseo peers share the main checkout's workspace. Each task that changes files uses its own Git
 worktree and one named branch per delivery of an Issue. Reuse the recorded path. Write KB drafts alongside the
 code on the same branch, assigning disjoint paths, or hand the integrator a patch under `.tmp/<task>/`. A parallel
-delivery that genuinely needs another tree uses a named `<type>/<purpose>-<lane>-<agent>` branch with a recorded
+delivery that genuinely needs another tree uses a named `<type>/<purpose>-<team>-<agent>` branch with a recorded
 owner and reason. Use detached trees for read-only checks and remove them when finished. When replacing a draft
 tree, reconcile and preserve its work, then retire it in the same turn under the project's cleanup rules.
 Agents enter the task tree before running commands and make task changes only there. Peers send work instructions
@@ -79,7 +79,7 @@ already in a task worktree runs its tests there instead of creating another.
 | Artifact | Pattern | Example |
 |----------|---------|---------|
 | Worktree path | `.worktrees/{taskId}` | `.worktrees/247-worktree-per-task` |
-| Branch | `<type>/<purpose>[-<lane>][-<agent>]` per git-flow.md | `feature/247-worktree-per-task` |
+| Branch | `<type>/<purpose>[-<team>][-<agent>]` per git-flow.md | `feature/247-worktree-per-task` |
 
 The worktree root (`.worktrees/`) is listed in `.gitignore` as `/.worktrees/` —
 worktrees are transient and must not be committed.

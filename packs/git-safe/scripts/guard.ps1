@@ -256,12 +256,12 @@ if ($LASTEXITCODE -eq 0 -and "$remoteHead".Trim() -match '^origin/(.+)$') {
   $protectedBranches = @($protectedBranches + $Matches[1] | Select-Object -Unique)
 }
 # Accept purpose-named task branches: <type>/<purpose> (Issue #703; agent suffix optional since #832).
-# The purpose comes first so people can read what the branch is for; a lane or an agent may be named at the end of
+# The purpose comes first so people can read what the branch is for; a team or an agent may be named at the end of
 # the purpose but is not required. Prefixes such
 # as codex/, claude/ and lane/ are rejected, and mercury/ stays reserved for the update bot. The purpose has no
 # length limit and holds no further slash.
 #   - feature/TASK-703
-#   - fix/guard-premerge-guard-codex      (lane "guard", agent "codex": still valid)
+#   - fix/guard-premerge-guard-codex      (team "guard", agent "codex": still valid)
 $branchTypes = "feature|feat|fix|hotfix|docs|chore|refactor|test|perf|ci|build"
 $featureTaskPattern = "^($branchTypes)/[A-Za-z0-9][A-Za-z0-9._-]*$"
 # Branches created before #703 keep their names and can still be committed to; do not create new ones.

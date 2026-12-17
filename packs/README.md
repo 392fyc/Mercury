@@ -465,7 +465,7 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   `-MessageFile` on any other action.
 - **Review mark.** `mark-review` writes a snapshot of the staged tree to `mercury-review-passed` in the work tree's Git
   directory (`git rev-parse --git-path`), so it is never committed, needs no ignore rule and is separate per worktree.
-- **Branch names and protected branches** are Mercury's: `<type>/<purpose>[-<lane>][-<agent>]`; the lane and
+- **Branch names and protected branches** are Mercury's: `<type>/<purpose>[-<team>][-<agent>]`; the team and
   agent suffixes are optional (#832). `develop`, `main`, `master` and the integration branch cannot be
   committed or pushed to. Inherited `GIT_DIR`, `GIT_WORK_TREE`,
   `GIT_COMMON_DIR` or `GIT_INDEX_FILE` make the scripts refuse to run.
@@ -529,7 +529,7 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 - [Dispatch guide](paseo/docs/mercury-dispatch.md): agent addresses, direct YAML messages, task worktrees, independent
   review fingerprints, and short-lived agent cleanup.
 - [Peer starting-prompt template](paseo/docs/peer-start-prompt.md): the user fills it in when creating a long-lived peer.
-- `scripts/mercury_agents.py`: the lane tool, which writes and checks the address files and the CLI message files
+- `scripts/mercury_agents.py`: the team tool, which manages registrations and validates direct and CLI messages
   (see the dispatch guide). A project that selects `paseo` ignores `/.mercury/agents/` and `/.tmp/msg/` in its
   `.gitignore`; the tool refuses to write otherwise.
 - `rules/mercury-paseo.rules`, installed to `.codex/rules/`: Codex prefix rules that refuse the Paseo control-plane
