@@ -117,10 +117,10 @@ Mercury registers no project-level hooks in settings for Claude Code or Codex; t
 
 ## Paseo peer agents
 
-A **lane** is the group of agents the user starts for one work route. Each agent's starting prompt names its roles.
-Long-lived peers share the main checkout's Paseo workspace, publish their own address in the lane's ignored
+A **team** is the group of agents the user starts for one work route. Each agent's starting prompt names its roles.
+Long-lived peers share the main checkout's Paseo workspace, publish their own address in the team's ignored
 address book, and send task instructions and reports directly as YAML messages. Task changes live in worktrees,
-with branches named `<type>/<purpose>[-<lane>][-<agent>]`.
+with branches named `<type>/<purpose>[-<team>][-<agent>]`.
 
 See the [dispatch guide](packs/paseo/docs/mercury-dispatch.md) and [starting prompt](packs/paseo/docs/peer-start-prompt.md).
 

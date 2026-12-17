@@ -42,7 +42,7 @@ and deferred matters while rewriting their notes, and a coordinating session pas
   the research and design checks off.
 - Words inside a pasted block do not switch anything on, and neither does a prompt that starts with a tag (a notice
   from a background task or another session).
-- A peer message starting with `mercury-message:` (full YAML) or `{mercury-message:` (file pointer) neither starts
+- A peer message starting with `mercury-message:` (full YAML) or `{mercury-message:` (migration only, legacy pointer) neither starts
   a check nor changes its state (#863).
 - While a check is on, a reply is either a progress note whose first line is `【进行中】`, or a delivery. A delivery that
   fails is sent back with the reason, at most three times per user prompt; after that it is let through with a warning
@@ -57,8 +57,8 @@ a project is not gated on modifications and the design check has no reading requ
 
 The file holds a general list (`required_reading`, for every modification) and groups by path (`scoped_reading`:
 these files before changing those paths). The groups exist because one list for a whole repository forced a bad
-choice in the first projects that adopted the gate. Where several lanes share a repository, a long design rule table
-binds whoever changes the design documents while the lane that implements code works from other sources: a single
+choice in the first projects that adopted the gate. Where several teams share a repository, a long design rule table
+binds whoever changes the design documents while the team that implements code works from other sources: a single
 list either made every code change re-read the design rules after each compaction or left code changes ungated. Where
 one long rule page serves the whole project, it could only be split into a core page and topic pages at the price of
 no longer enforcing the topic pages. With groups, each kind of change has its own list.

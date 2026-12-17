@@ -8,7 +8,7 @@ Only when the user requests a Paseo investigation, compare [this release](https:
 with the current release. Verify the tag's commit and pin source links to its full commit ID.
 Update the baseline and source links together in the same Mercury pull request after verification.
 
-Paseo supplies agent sessions and direct messages. A lane is the agents the user starts for one work route.
+Paseo supplies agent sessions and direct messages. A team is the group of peers the user assigns to a work route.
 An executor implements the task. The integrating agent owns integration and Git writes. Scope, evidence and
 completion follow `mercury-task-contract.md`. Git writes use `git-safe` or the project's equivalent.
 
@@ -46,6 +46,10 @@ Enabling the tools remains the user's decision.
 
 Dispatch work covered by the user's goal and the recipient's role. When a step depends on a user decision,
 hold that step and continue independent work.
+
+Prefer native subagents within a host. Use Paseo `create_agent` only for a clear cross-host benefit.
+Keep read-only helpers within approved model, cost and source boundaries. Give writing helpers explicit
+write paths. Creation does not transfer PR ownership or permission to approve actions.
 
 1. **Name the provider, model and thinking setting when creating an agent.** Paseo's [MCP reference](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L180-L186)
    requires a `provider/model` pair for `create_agent` and maps `thinkingOptionId` to `settings.thinkingOptionId`; set
@@ -147,7 +151,7 @@ hold that step and continue independent work.
    `.worktrees/<task>/` with Git and assigns disjoint paths to authors in the shared tree. Authors can
    also hand the integrator a patch via `.tmp/<task>/`; read-only reviewers return their suggestions
    without writing. If a parallel delivery genuinely needs another tree, use a named
-   `<type>/<purpose>-<lane>-<agent>` branch and record its reason and owner. Use detached HEAD only
+   `<type>/<purpose>-<team>-<agent>` branch and record its reason and owner. Use detached HEAD only
    for read-only checks and remove those checkouts when finished. When a tree supersedes a draft, the
    successor reconciles its contents and retires it in the same turn under the project cleanup rules.
    Preserve changes or evidence that still need a decision. Each agent uses absolute
@@ -198,482 +202,228 @@ hold that step and continue independent work.
     The MCP reference describes `archive_workspace` as “Archive a workspace and the sessions it owns.”
     [Paseo MCP reference](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L122).
 
-## Lane addresses and messages
+## Team addresses and messages
 
-The main checkout holds one ignored file per long-lived agent in
-`.mercury/agents/<lane>/<harness>-<session>.yaml`. The directory is fixed, so every agent and the lane tool find the
-same files; a project that kept address files elsewhere moves them here.
-Before any agent writes there, the project's `.gitignore` must ignore `/.mercury/agents/` and `/.tmp/msg/`:
-address files hold session IDs and message files hold task text, and neither belongs in a commit.
-`scripts/mercury_agents.py` (see "The lane tool" below) refuses to write a path that Git does not ignore.
+### Seats
+
+Start with the [peer prompt](peer-start-prompt.md). Reread `AGENTS.md` and the project brief before each task.
+Each long-lived peer owns one ignored file in the main checkout:
+`.mercury/agents/<team>/<harness>-<session>.yaml`. Ignore `/.mercury/agents/` and `/.tmp/msg/` in Git.
+Use Python 3.10+ with `.mercury/packs/paseo/scripts/mercury_agents.py` in the main checkout or a task worktree.
+The tool locates the main checkout via Git. Short-lived workers do not register or send messages. They
+deliver in their final reply to their creator. The read-only role guard blocks this tool.
 
 ```yaml
-mercury-agent: 1            # required format version
-lane: main                  # required user-assigned lane id
-harness: codex              # required: claude | codex | agy
-session: "<session id>"     # required
-model: "<model as shown by the host>"  # required
-paseo-agent: "<id>"         # required Paseo transport address
-name: Codex-dev             # optional display name
-roles: [implementation, verification]  # required; or a short string
-started: "2026-12-01"       # required start date
-stepped-down: true          # optional; set before sending a handover
+mercury-agent: 1
+team: main
+harness: codex
+session: "<host session ID>"
+model: "<host-reported model>"
+paseo-agent: "<full Paseo ID>"
+roles: [implementation, verification]
+started: "2026-12-01"
 ```
 
-Check the host session ID and finish any interrupted address move before updating registration details. Once
-your seat has one verified address, use `set-model` to record the user's chosen model as reported by the host and keep working. Observers continue using the verified address and roles when only a peer's model or display name
-changes. The owner handles its registration. A request to change a model or approve spending follows the project's
-existing authorization rules. Enter the session ID from `CLAUDE_CODE_SESSION_ID` for
-`claude` or `CODEX_THREAD_ID` for `codex`. For `agy`, enter the session ID shown by the host by hand. An `agy`
-environment variable is unverified. Never guess the session ID.
+Optional fields are `name` (display only) and `stepped-down: true` (vacant seat).
+The user assigns the team and roles. A role list contains `design`, `implementation`, `verification`,
+`review` or `integration`. A short description is also valid. Mixing custom names with a list
+makes the entire value a description. Only a list containing `integration` grants
+Git writes for the PRs the holder opened or was explicitly handed. Several peers may integrate different PRs.
+Without such an owner the user-facing session owning that PR integrates it.
 
-At turn start, before sending and after a peer reports a refusal or an apparently closed seat, compare the
-host harness and session ID with your registered address. If only the session ID differs within the same harness
-while the `paseo-agent` stays the same,
-first verify your previous entry exists without `stepped-down: true` and the previous session no longer serves the seat.
-Save the verified active entry and intended new session ID in your private project records. Use
-`move-session --lane L --harness H --from-session OLD --session NEW --paseo-agent ID`. This checks that
-the same Paseo ID is listed as `running` or `idle` before changing either registration. A failed check leaves the old entry
-intact. If retiring the old file fails, the tool tries to withdraw the target it just created. On interruption, check the saved intent, host identity and current lane and handoff records for a later
-transfer or conflicting registration before retrying. If both entries exist, repeat the move to reconcile the
-matching pair under the lane lock before changing the model or stepping down. Until reconciled, duplicate
-entries for the same Paseo ID are unavailable for routing or accepting pointers. A mismatched pair needs its owner's investigation. If only the verified new entry exists, read it back and finish the announcement.
-An older interrupted move may have left neither entry. Register only after establishing from the saved active
-entry, the live host and handoff records that the seat is still yours, then read the registration back. Ask the user if continuity cannot be established. Keep
-the task records. Announce the old and new session IDs and supported version to available seated peers in
-a version 1 `report` without a `task`, then mark the move complete. A session ID change was observed in a
-Claude Code fork under Paseo. A stepped-down agent leaves its entry for
-its successor and stays stopped even if a late message wakes it under a new session ID.
+- Use `--team T` for all commands except `msg-check`. For your seat add `--harness H` and the host session:
+  `CLAUDE_CODE_SESSION_ID` for `claude`, `CODEX_THREAD_ID` for `codex`, explicit `--session ID` for `agy`.
+  Never guess. Check harness and session at turn start, before sending and after a refusal or apparent closure.
+- At a new seat, check for an existing registration under your Paseo ID first. If none, `prune` then
+  `register --model M --paseo-agent ID --roles R [--name N]`. Use comma-separated role names or a description.
+  `register` and `seat` require a live ID when the list is readable. A warning about an unreadable list
+  leaves the route unverified. Announce your verified address and supported version to available peers.
+- `list --check-paseo [--json]` checks the team against `paseo ls --global --background --json`.
+  Off PATH, set `MERCURY_PASEO_LS` to that command as a JSON array starting with the CLI's full path.
+  `prune` only removes eligible IDs absent from two successful lists, rechecking under the team lock.
+  It preserves invalid, tracked and stepped-down files. Use `remove` on your own permanent departure only.
+- On return after absence, verify continuity against task and handoff records. If pruned, register again
+  only after confirming this seat still belongs to you. Announce and reconcile outstanding work.
+  With a unique active seat, `set-model --model M` records the user's choice. Model or display changes
+  alone do not change permissions, membership or routing.
+- The tool refuses tracked registration writes and serializes updates with `<team>/.lock`. After ten
+  seconds it refuses a busy lock. Only the user clears an abandoned lock after checking no command is active.
+  Exit codes are 0 for success, 2 for usage or format errors and 3 for refusals.
 
-**Provider switch across harnesses.** A Paseo provider switch can change the harness under the same Paseo ID.
-The address still identifies a particular harness and session. Plan a user-authorized handoff before switching:
-save the pending work and its IDs, step down the old seat, then seat the confirmed new harness and session
-through the numbered handoff. The existing rules for handing over an open PR still apply. Use `move-session`
-only for a session change within one harness. If the harness changes without a verified handoff, stop task
-writes, keep the old registration and hold affected messages. Ask the user to confirm how to recover the seat.
-A peer holds delivery under step 2 when the route no longer matches. After verifying the new address and
-handoff, reconcile the original requests using their existing IDs.
-[Paseo provider-switch behavior](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L172-L180).
+**Same harness, new session.** If the Paseo ID is unchanged, confirm the previous session no longer
+serves the seat and save the active registration and intended new session in private task records.
+Run `move-session --from-session OLD --session NEW --paseo-agent ID` with the team and harness.
+It requires a live ID and attempts rollback if retiring the original fails. After interruption check
+the saved intent, current host, registrations and any later handoff. Retry the same move for a matching
+pair under the lock. Hold ambiguous routes until reconciled. If only the verified new entry remains,
+announce old and new addresses and supported version in a taskless v1 report, then finish the move.
+Peers verify the same Paseo ID and reconcile pending requests at the new address.
+If both entries are gone, recover as for a pruned seat. Ask the user when continuity is uncertain.
 
-Roles are a list of `design`, `implementation`, `verification`, `review` and `integration`, or a short
-description of the job in one or two sentences. Only a list containing `integration` gives the integration and
-Git-write role, and it applies per pull request: an agent holding it integrates the pull requests it opened or was
-handed (staging, `sync`, push and merge), and no other agent writes to those branches. Several agents in a lane may
-hold it. An agent without it hands its changes to the integrating agent of that pull request. A pull request that
-no agent with the role opened or was handed is integrated by the user-facing session that owns it. A file marked stepped-down: true holds no role; until the successor's report, its pull requests wait or go to the user.
+**Different harness.** A [provider switch](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L172-L180) requires a user-authorized handoff before switching,
+even under the same Paseo ID. On an unexpected switch stop task writes, keep the registration, hold messages
+and ask the user how to recover. A stepped-down peer stays stopped even if woken under a new session.
 
-1. The user names the lane and roles in the starting prompt. An agent in a new seat first removes the lane's stale
-   files (step 3), then registers its own address. If the same Paseo ID already holds the seat under another session, follow the session migration procedure above.
-   Each agent updates only its own file. For handoff, follow step 3.
-2. For a message, read the lane directory. Treat a file with `stepped-down: true` as a vacant seat and hold messages
-   for that role or take them to the user. Check that each Paseo ID maps to a unique lane address. Before each
-   send over MCP or CLI, verify the destination's full Paseo ID and current provider with a read-only status
-   check. In MCP, call [`get_agent_status`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L96-L102)
-   with the full agent ID and read the returned ID and `snapshot.provider`. In the CLI, use
-   [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/inspect.ts#L110-L119).
-   The provider must correspond to the registered harness. For a custom provider ID, use a verified
-   provider-to-harness mapping. Hold all sends during a known pending switch or when the current
-   provider cannot be matched to the registered harness. Check the
-   [read-only queue view](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/app/src/composer/queue/track.tsx#L239-L247)
-   when available. The status checks and the handoff records alone do not show what is queued.
-   Paseo [addresses sends by agent ID](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L217-L230),
-   which can keep its value across a provider switch. A queue check cannot bind later delivery to the
-   checked harness. On a switchable route, use a bodyless file pointer when peers share the authorized
-   checkout and the task allows both the pointer metadata and the body's storage there. Use a full envelope only if the route cannot switch
-   or the task allows the body to reach another possible harness on that route. If neither option is
-   available, retain the message. Verify the new address and handoff before sending after a harness change.
-   Use the verified peer's harness and session in `to` and deliver to its `paseo-agent` subject to step 3.
-   A status check reflects the current route, so a planned switch still requires stopping the old route through
-   handoff before changing providers. The receiver verifies that `from` matches a unique registered sender
-   in its lane and that `to` identifies itself.
-   A matching file marked `stepped-down: true` still validates a `handover`. If either check fails, tell the user
-   and take no action on the message.
-   Paseo [binds injected MCP calls to the calling agent](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/auth.ts#L190-L227)
-   with a per-agent capability. The [sender marker](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/envelope.ts#L104-L115)
-   alone cannot identify the authentication path or grant user authority. The CLI still uses `PASEO_AGENT_ID`.
-   When the transport shows a sender ID (for example, `source-agent-id`), require it to match the sender's
-   `paseo-agent` entry and tell the user without acting on a mismatch. Without a transport sender ID, the
-   address-file match leaves the sender's identity unverified and the authorization rule below still applies.
-3. An agent removes its own file when permanently leaving its seat. After the identity and provider check in
-   step 2, use `paseo ls --global --background --json` as the status source for routing. The status returned
-   alongside provider details in an inspect or MCP status call can differ from the list. Neither status
-   source exposes the queue hold. Check an available [read-only queue view](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/app/src/composer/queue/view.ts#L33-L63)
-   and any pause or Stop recorded in the lane's task or handoff records or reported by a peer or the user.
-   Paseo 0.21.5 shows the paused notice only for a held queue with visible items and no dispatching item
-   filtered as delivered. An absent notice cannot establish resumption after a reported Stop. If the recipient
-   is paused, the queue is known to be held after Stop, or resumption after a reported Stop is unverified, use only
-   read-only checks until the user resumes the recipient. If the recipient must remain asleep, hold all
-   sends until the user resumes it. This applies to every new message, including pointers and follow-up prompted by
-   a notice, deadline, or handoff. Even a new `queue` message can reopen a held queue.
-   Keep the original request ID and the known delivery state. Mark a message undelivered when it is confirmed
-   to be held. Check the queue view first when it is available. If the view is unavailable, use the
-   other hold evidence above. After step 2, send to listed `running`, `idle`, or `closed` peers only when
-   there is no known hold. A prompt can resume an unarchived `closed` peer's stored session.
-   With no visible or reported hold, a new message can also reopen a queue after an unreported Stop.
-   This can happen while the peer is live or after idle collection. To keep a peer stopped, tell the lane
-   so its peers can record the pause and hold sends until the user resumes it.
-   The [runtime lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L36-L55)
-   documents resume. The [collector wiring](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/bootstrap.ts#L1700-L1706)
-   excludes a held queue from [pending work](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1678-L1684).
-   See [message admission](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1061-L1125)
-   and [holding and reopening](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1243-L1275).
-   The default Paseo list excludes archived agents.
-   For `initializing` or `error`, retain the send and its original request ID. A settled, resumable `error`
-   runtime without pending work can be collected into `closed`. At follow-up, recheck identity, availability
-   and pause status before sending, including after this transition. Queue admission throughout
-   provider initialization and recovery by prompting an errored provider are unverified on this host.
-   On a failed send, retain the message and report the blockage. Reconcile a queued or uncertain delivery
-   before any retry.
-   A message already delivered can still be read when the transport authenticates its sender against a
-   unique registration and the ID is still listed in a known state. Keep replies pending while the return
-   route is held. User pauses, cancellations and steps requiring new authority still apply.
-   A future status or an unreadable list leaves the route unverified. Only an ID missing from two successful
-   lists, including the recheck under the lane lock, qualifies
-   for automatic cleanup by `prune`. Stepped-down, invalid and tracked files stay in place.
-   A route losing availability never transfers tasks, roles or pull requests. Continue independent work; retain
-   unsent work and follow up on outstanding requests at their recorded deadline. Respect any user pause.
-   Report the impact to the user when the absence blocks delivery or a deadline is reached; include the owner
-   and next check. An open PR waits for its integrator unless the user explicitly hands it over.
-   On return, check the current lane and handoff records. If the entry was pruned, confirm from the user's
-   assignment and private task records that this seat still belongs to you and no successor has taken it.
-   Register your current verified address, announce it, and reconcile pending work with peers before retrying.
-   If the entry is intact, verify it and resume reconciliation directly. If ownership is genuinely unclear,
-   hold the affected work for the user.
-   For handoff, the old agent stops accepting work and stops task writes in the handed-over scope. It hands off
-   outstanding requests as described below and finishes or transfers running operations. It then sets
-   `stepped-down: true` in its address file, sends a `handover` to each available seated peer naming the
-   successor's harness and session (or `pending` if unknown), then stops sending. After the acceptance check,
-   the successor takes the seat by deleting the predecessor's file and writing its own in the same step, with the
-   roles from its starting prompt or the predecessor's roles; a successor already seated in the lane keeps its file
-   and adds the predecessor's roles to its own. It does so before any message or write in the
-   handed-over scope. It announces itself to the available seated peers in a version 1 `report` without a
-   `task`. Name the predecessor, numbered handoff and supported message version in its body.
+### Before every send
 
-**Recovering the route.** Two peers can take their respective seats without waiting for each other. On seating,
-on a peer's announcement or before the next send, read the current lane addresses. Announce to each newly seated
-peer once. Verify the announcement's sender and recipient under step 2 of this section, and verify the
-succession against the expected handover, the current numbered handoff or the user. Then exchange the
-outstanding work with the verified new peer. Until the successor is known, hold affected messages. An old handover or report can arrive after the old
-address file is removed. Keep the normal address checks, tell the user about the rejected message, and use the
-new route to reconcile the task records. Never forward an old pointer addressed to another session.
+Apply these checks to requests, replies, retries, notifications you initiate and handoffs alike.
 
-When an existing peer registers a new session under the same Paseo ID, verify the new lane entry under
-step 2 of this section and check its Paseo ID against the previous address. If the continuity is uncertain,
-confirm it with the user. Send held work or apply the retry rules below to a missed request at the verified new session. Keep the
-original version, task, content and request ID when present. Build a new message addressed to the verified recipient.
-For work already accepted, give the peer the current return address and ask for its status or saved result.
+1. Check the current team and verify the recipient's full Paseo ID and provider with
+   [`get_agent_status`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L96-L102) (`snapshot.provider`) or [`paseo inspect <id> --json`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/inspect.ts#L110-L119).
+   Require a verified mapping for custom providers. Hold during pending switches or if identity is unclear.
+   Check the [queue view](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/app/src/composer/queue/track.tsx#L239-L247) when available. Status alone cannot show pending switches.
+2. Use `list --check-paseo` for routing even if inspect reports a different state. Send to `running` or `idle`
+   (live) or unarchived `closed` (resumable) peers only. Hold for `initializing`, `error`, unknown,
+   stale or ambiguous routes. A settled error may be collected into `closed`. Recheck before retrying.
+   [Runtime lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L36-L55) · [collector](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/bootstrap.ts#L1700-L1706) · [pending work](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1678-L1684).
+3. Check the available [queue view](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/app/src/composer/queue/view.ts#L33-L63), user and peer reports, task and handoff records for pauses.
+   After a known Stop, held queue or required pause, use only read-only checks until user resumption
+   is verified. Running, idle or an absent pause notice cannot establish resumption. With no known hold,
+   a new message (even `queue`) can reopen a queue after an unreported Stop. Tell the team when a
+   peer must stay asleep. [Admission](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1061-L1125) · [holding and reopening](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1243-L1275).
+4. [Paseo sends by agent ID](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L217-L230). A switch after the check can expose a queued body to another
+   harness before it rejects the address. Send ordinary team content directly. If readers on a
+   switchable route cannot be confirmed for this content, keep it in existing authorized storage.
+   Do not prepare a message file or send it. The sender decides this before sharing any input.
+   `msg-write --restricted` refuses before reading the body. It cannot infer access from the text.
 
-Short-lived workers (native subagents, reviewers and executors created by an agent) are unregistered and send no
-agent messages. They deliver only in their final reply to their creator, carried by the finish notification for a Paseo agent.
+Absence grants no new roles or ownership. Keep pending work and original IDs, continue independent work
+and report blocked delivery or missed deadlines with owner, progress and next check.
+
+### Direct delivery
 
 ```yaml
-mercury-message: 2          # version 1 is also accepted; see compatibility below
-from:                       # required
-  harness: claude           # claude | codex | agy
-  session: "<session id>"
-to:                         # required
-  harness: codex            # claude | codex | agy
-  session: "<session id>"
-type: request               # required: request | report | handover
-task: "#42"                 # Issue or PR reference
+mercury-message: 2
+from: {harness: claude, session: "X"}
+to: {harness: codex, session: "Y"}
+type: request
+task: "#42"
 request-id: "9c4b3f84-e47d-4281-8fe2-92543db0df90"
-body: |                     # legacy pointers carry file instead
-  <what the target needs to act or continue>
+body: |2
+  Describe the work or return the result.
 ```
 
-**Several unread messages.** In Paseo 0.21.5, [agent-scoped MCP sends](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L1512-L1539)
-default to `steer`, which can enter an active turn and falls back to `queue` when steering is unavailable.
-Top-level MCP clients default to `interrupt` and can also queue ordinary prompts. Some provider commands
-can run alongside an active turn (see T6 below). Set `activeTurnBehavior` to `queue` to avoid steering
-the current turn yourself, or when the daemon is older or its behavior is unverified. If work depends on
-the end of a particular turn, verify that turn has ended before sending. Do not
-interrupt a peer merely to deliver ordinary work. A receipt records transport acceptance and may show the
-applied mode, which can be `queue` even when `steer` was requested. A matching response or reconciliation establishes
-what the peer accepted. Apply corrections and cancellations among the related messages already delivered
-before taking action, preserving each request's identity.
+Use `request`, `report` or `handover`. Every request names its task. In v2 every request or report
+with a task carries a request ID. Omit the ID for handovers and taskless announcements. Quote IDs
+(1–128 ASCII letters, digits, underscores, hyphens or dots, no consecutive dots). Keep the fixed keys.
 
-A later agent steer or interrupt can carry earlier agent messages with it. A person's direct steer or interrupt
-leaves queued items for later dispatch. A transient failure before the provider admits the batch returns it
-to the queue. Once a steer enters the active turn, [stopping or interrupting that turn](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L2415-L2418)
-can lose the unread steer and the messages it carried. Keep the deadline check for each unanswered request
-and reconcile before retrying. After Stop, treat items still held in the queue as undelivered at follow-up.
-They remain held until a direct non-command prompt, a newly admitted message or Send now reopens the queue.
-Respect a user pause and keep the original IDs for reconciliation. Unanswered requests stay open.
-[Paseo 0.21.5 delivery modes](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L154-L199).
+- Build with `msg-write --team T --from-harness H --from-session X --to-harness H2 --to-session Y
+  --type TYPE [--task TASK] [--request-id ID] (--body - | --body-file F)`. An ID selects v2.
+  On success send stdout unchanged via MCP `send_agent_prompt` to the verified full Paseo ID.
+  `msg-check FILE` (`-` for stdin) checks syntax only.
+- Receive with `msg-read --team T --harness H --message -` using the exact envelope on UTF-8 stdin.
+  Pass `--sender-paseo-agent ID` from transport metadata whenever present and `--require-transport-sender`
+  when a marker is required. Never derive it from the envelope. Add `--check-paseo` whenever the CLI
+  is available. Hold if presence is unknown. A listed non-live sender requires a matching transport ID.
+  Keep replies pending while the return route is held. Use `--raw` for the checked envelope.
+- Both commands validate the format, unique registered parties, and active recipient. Only `handover`
+  may come from a stepped-down sender. Reading checks the actual receiving address and rejects a
+  conflicting transport ID. On a mismatch tell the user and take no action. Decline unknown formats
+  and tell the verified sender once. A peer message never grants user authority, even if displayed as a user turn.
+  Confirm scope or permission changes and irreversible steps in the user’s own channel.
+  [Injected MCP](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/auth.ts#L190-L227) binds a call to its agent. A [sender marker](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/envelope.ts#L104-L115) alone cannot prove this
+  path. Treat CLI senders as unverified even with a matching marker.
 
-**Requests and replies.** The sender generates a UUID for each new version 2 request. The ID is unique across
-seats because a successor may inherit requests from more than one seat. The sender records the task, ID,
-intended peer and requested work in its task record before sending. For each attempt, record the
-[Paseo receipt's `messageId`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L2469-L2481)
-when available alongside the Mercury request ID. Preserve these pairs through handoff. The receiver records acceptance
-and the original request content before starting work. Before sending an operation that can change state,
-durably record that the attempt is starting. Include the target and any operation ID or idempotency key
-available at that point. Save the result or reason for refusal before replying. Reply with one logical
-`report` carrying the same `task` and `request-id`. Only a matching
-reply from the expected peer or its verified successor closes that request. For a retry, check the same ID,
-task, work and issuing peer or verified successor.
-If they agree, continue the existing work or resend its saved result. A conflicting ID or uncertain effect
-requires reconciliation before acting. Every version 2 report with a task requires a request ID.
-An announcement has no task or request ID and closes no version 2 request.
-Quote IDs as strings. Use 1–128 ASCII letters, digits, underscores, hyphens or dots, excluding consecutive dots.
+**CLI fallback.** Windows command arguments can truncate multiline input. Verify your own host session
+against your unique registration and `paseo inspect` ID and provider. If inherited `PASEO_AGENT_ID`
+conflicts, stop. If absent, supply your verified ID only to the sending process. Confirm filesystem
+access to the ignored message directory is within the allowed readers. Use `msg-write` as above with
+`--print-file` and pass its successful UTF-8 path as one argument to
+`paseo send --no-wait --json --behavior queue --prompt-file <path> <verified-id>`.
+[Paseo reads the full text](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L108-L144). After confirmed admission and saving the original in the task
+record, the sender may remove its exact ignored file. On uncertain admission keep it and reconcile.
+In PowerShell temporarily set `$OutputEncoding` for stdin and `[Console]::OutputEncoding` for captured
+stdout to `[Text.UTF8Encoding]::new($false)`, then restore both.
 
-**Paseo notifications.** Leave `notifyOnFinish` enabled (the MCP `send_agent_prompt` default) for ordinary
-peer requests. Paseo sends these notices to the requester itself and can reopen a queue held after Stop.
-When a request must leave a stopped requester asleep, set `notifyOnFinish: false` when sending it. Use an
-explicit business reply when the requester can receive it and keep the normal deadline plan. This setting
-prevents a subscription for that send. Existing subscriptions and queued notices may still run. The
-read-only pause rule governs the peers' sends. Paseo controls delivery of its own notices.
-[Notice enqueue](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/finish-subscriptions/index.ts#L382-L412) ·
-[Queue admission](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1090-L1125).
+[Agent MCP sends](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L1512-L1539) and [agent CLI sends](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L52-L54) default to `steer` with queue fallback.
+Top-level MCP defaults to `interrupt`. Use explicit `queue` for older or unverified daemons or to avoid
+steering. Never interrupt for ordinary work. A later agent steer or interrupt can carry earlier agent
+messages. A human's direct steer or interrupt leaves queued items in place. Verify any required turn
+completion before sending. A receipt may show the applied mode, not acceptance by the peer.
+Transient dispatch failure before admission returns the batch to the queue. [Stopping an active turn](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L2415-L2418)
+can lose unread steers and messages they carried. Mark confirmed held attempts undelivered. A direct
+non-command prompt, new message or Send now can release them. Respect pauses. [Delivery modes](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L154-L199).
 
-In Paseo 0.21.5 finish notifications batch parallel completions across a two-second quiet window, then use `steer`
-with the same queue fallback as agent messages. When Paseo delivers a finish,
-error, permission, cancellation or close notice, verify
-its transport sender against the peer's registered Paseo ID (step 2 of
-[Lane addresses and messages](#lane-addresses-and-messages)). Process any business replies already delivered,
-then check all requests still open for that peer. Follow the read-only pause and Stop rule in step 3 before
-asking about a missing reply. A status report carries the original task and request ID or legacy run reference.
-If the peer is still busy or temporarily
-unavailable, retain the request and the next check under step 3 of that section. If it has a saved result,
-ask it to return that result. Check the records before considering redelivery. Repeated notices that add no
-information do not warrant another status query.
+### Requests and replies
 
-A [local subscribed sender](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-mcp.e2e.test.ts#L1826-L1856)
-can receive a `closed` notice naming a queued message whose recipient was archived or deleted before
-delivery. Verify the sender and match the message ID named in the notice body against the saved receipt.
-The notice's own ID identifies the notification. Mark only the matching attempt undelivered, keep the
-request open and reconcile earlier attempts. A generic `closed` event alone cannot establish non-delivery.
+1. Give each new v2 request a UUID. Before sending, record the peer, task, ID, work and deadline privately.
+   Save each [receipt's message ID](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/tools/paseo-tools.ts#L2469-L2481) against that request. Retain failed sends and report the blockage.
+2. Apply all delivered corrections and cancellations before acting. Record acceptance and original content.
+   Check retries against existing and inherited work by original requester or verified successor, task,
+   ID and content. Continue matching work once or return the saved result. Reconcile conflicts before acting.
+   The tool checks messages. The task record determines whether work has already happened.
+3. Before any state change record the attempt, target and available operation or idempotency ID durably.
+   If the effect is uncertain check execution evidence first. If still unknown, keep pending and ask the
+   user before repeating. Save the result or refusal. Return one logical report with the original version,
+   task and ID. Only a matching business report from the expected peer or verified successor closes it.
+4. After accepting a result or refusal send one taskless v1 receipt report. Name the original requester,
+   task and ID or legacy run reference in its body. Use this same format for status reconciliation.
+   Status does not close requests. Count receipt only from the requester or verified successor.
+   Receipt needs no reply. Retain request-to-result evidence while retries or late arrivals remain possible.
 
-A notice is a reason to reconcile. Only a verified business reply matched under Requests and replies (or
-Compatibility for version 1) closes the request. Paseo may repeat a notice after recovery or skip a redundant
-finish notice when the peer already messaged the requester and did no further tool work. A peer that keeps
-running may send no notice by the deadline. Keep the deadline check below, including when a route such as
-the CLI fallback cannot confirm a finish subscription. See the [MCP reference](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L100-L111)
-and [Paseo lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L208-L263).
+**Notifications.** Keep `notifyOnFinish` enabled for ordinary MCP requests. Set it false when a requester
+must remain asleep. [Existing notifications](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/finish-subscriptions/index.ts#L382-L412) can still [reopen a held queue](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-messages/delivery.ts#L1090-L1125).
+Parallel finishes batch after two quiet seconds, then steer with queue fallback. On finish, error, permission,
+cancellation or close, verify the peer ID, process delivered reports first, then reconcile all remaining
+requests for that peer. Repeated notices without new facts need no action. A [local subscription](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/server/src/server/agent/agent-mcp.e2e.test.ts#L1826-L1856)
+can report archival or deletion before delivery. Match the queued message ID in the body to a receipt,
+not the notice ID. Only that attempt is undelivered. Generic `closed` is inconclusive. Notices can repeat,
+be suppressed after a message with no further tool work, or never arrive while busy.
+[MCP](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L100-L111) · [Lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L208-L263).
 
-Set a follow-up deadline in the task record when sending a request. If no matching report arrives by then,
-the requester checks the peer's current address even if neither seat changed. Use the status report
-described below once the route can receive it under steps 2 and 3.
-Compare both records before redelivering. If the peer confirms it missed the request, resend the original
-content with the same wire version and ID when present.
-For a version 1 request, first verify that the original can no longer arrive or that the receiver has confirmed
-it will execute that run reference only once. If the peer accepted the request, agree on the next check or ask
-for its saved result. If the peer is unreachable or a retry could duplicate work, keep the request open and
-report the gap to the user. Carry the deadline or next check in the handoff for pending outbound work.
+**Deadlines.** Before ending any turn with outstanding requests, including parallel ones, arrange a check.
+Verify an authorized reminder's trigger or a peer's commitment, trigger and return route. The handling
+peer may do this. An acknowledgment, idle task record, stated deadline or finish subscription alone
+cannot schedule it. Otherwise tell the user the open requests, deadlines and saved progress before yielding.
+When only a queued reply blocks progress, finish independent work, save IDs, candidate, next step and
+deadline, arrange the check as above and end the receiving turn. Only wait within a turn for results
+that can arrive there, with a deadline. Process an actual steer now, but some providers start another turn.
+[Lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L158-L168) · [Claude presentation](https://github.com/getpaseo/paseo/pull/11872).
 
-**Before ending any turn with an outbound request still open**, confirm how the deadline check will run
-if the report does not arrive. This applies to requests running in parallel too:
+At deadline recheck the address and route even if neither seat changed. Compare both records by status
+report. If accepted, ask for the saved result or agree on the next check. Only the original requester or
+verified successor resends confirmed misses with the same content, version and ID. Rebuild for the verified destination after a session change. On uncertainty or unreachability keep open and tell the user.
 
-- Verify the trigger of an authorized host reminder, or confirm that a peer has agreed to check and has a
-  verified way to run that check at the deadline and deliver its result. The peer handling the request can
-  take the check if it can confirm both the trigger and the return route. An acceptance or a stated
-  deadline alone does not arrange a check. The peer records the answer and sends it through the allowed
-  route so the requester or its verified successor can continue. Only the requester or successor can resend.
-- If neither follow-up can run, tell the user which request remains open, its deadline and what progress
-  is saved before ending the turn. An idle session's task record does not schedule a check.
+### Handoff and compatibility
 
-**When the next step depends on a queued reply**, finish available independent work. Record the request ID,
-candidate or other evidence, next step and deadline. Complete the deadline steps above, then end the receiving
-turn so Paseo can deliver the queued report in another turn. For example, once the exact review candidate and
-its local checks are ready, keep that commit fixed and end the turn so the review can arrive. A bounded wait
-in the same turn requires a return route that can deliver during that turn, such as a native subagent result.
-Keep using the original request ID on resumption. A reply delivered by steer can be processed in the active
-turn. Some providers deliver a steer in a separate turn. Yield as above for a reply that remains queued.
-Do not infer current-turn delivery from a send receipt.
-[Paseo lifecycle](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/docs/agent-lifecycle.md#L158-L168) ·
-[Claude steer presentation](https://github.com/getpaseo/paseo/pull/11872).
+- Before an authorized handoff stop accepting work and writing in scope. In the numbered handoff save
+  unresolved inbound and outbound requests, original requester and verified reply address, peer, version,
+  task, IDs, original work or durable reference, state, owner, attempts, evidence, deadlines and next steps.
+  Finish or transfer running work. Keep recoverable results until receipt and while retries remain possible.
+  An accepted task without proof it never started has unknown effect. Verify before repeating.
+- Use `step-down`, send `handover` naming the successor or `pending` to available peers and stop sending.
+  Leave the entry for takeover. After acceptance the successor runs `seat --predecessor H-SESSION
+  --model M --paseo-agent ID` with team and host options. This replaces the retired seat or combines
+  roles with an existing seat (use `--roles` for descriptions). Simultaneous successors seat independently.
+  Confirm succession against the handover, numbered record or user and announce predecessor, handoff
+  number and supported version to seated peers. Reconcile rejected late messages via verified new addresses.
+  The executor's successor continues verified unstarted work or returns the result. The requester's
+  successor follows up. Unclear ownership goes to the user. Open PRs require explicit user transfer.
+- Announce v2 support at startup or on first loading the guide to available peers via taskless v1 report.
+  Acknowledge once per announcing session with your version. An acknowledgment needs no reply.
+  After a v2 announcement, acknowledgment or valid v2 message, use v2 for new exchanges. When support
+  remains unknown, arrange a capability check by deadline. At expiry send a taskless v1 check once.
+  Answer checks once per sender session even after acknowledging an announcement. If still unknown,
+  hold pending v2 work and tell the user. Never downgrade retries, replies or inherited requests.
+- For v1 keep one open request per direction, peer and task. Put a unique run UUID in each new request
+  body and echo it in replies. Preserve older text without a reference. Compare accepted and completed
+  runs, including predecessor records. Retain old closed runs, evidence and missing-reference labels
+  through handoff while late replies could match. Resolve ambiguous batches before action or closure.
+  Retry only when the original cannot arrive or the recipient confirms one execution for that run.
 
-**Compatibility.** At startup or after loading this guide in an already seated session, send available peers
-a version 1 `report` without a `task` that announces version 2 support. A peer supporting version 2 acknowledges
-such an announcement once per announcing session with a version 1 `report` without a `task`. Label the body
-as an acknowledgment and state its supported version. An acknowledgment needs no reply.
-Use version 2 with a session after its announcement, acknowledgment or valid version 2 message shows support.
-When unknown peer support holds up a version 2 request or a saved result, the agent holding it sets and arranges
-a capability check by a deadline using the same follow-up rules. Transfer that deadline with the request or
-saved result at handoff. If support is still unknown at the deadline, send one version 1 `report` without a
-`task` marked as a capability check to the verified session. A peer supporting version 2 replies to that check
-once per sender session with a capability acknowledgment, even if it already acknowledged an announcement.
-These messages do not close or retry any request. If support stays unknown, hold pending version 2 work
-and report it to the user. Use the original version 1 envelope without `request-id` for new work, with at most one
-outstanding request in each direction per peer and task. Finish pending version 1 work with version 1 replies
-before sending new requests for that peer and task. Match a legacy report against both open and completed
-requests for that task and peer. Use a UUID as the run reference in the body of every new version 1 request and
-ask the peer to echo it, including for the first run. This keeps run references unique across seats.
-Keep the original wording on retries of pre-existing requests with no run reference. If a report could refer
-to more than one run, keep the open request pending. Close it only when the peer identifies the run it
-completed or independent result evidence identifies that run.
-Before acting on a legacy request, check the accepted and completed work for that task and peer, including
-work recorded by a predecessor. Continue accepted work or resend a saved result when the request is a retry
-of that run. If the same request could be a retry or a new run, confirm the intended run with the requester
-before starting work or reporting a result.
-Keep the wire version and original ID on retries and replies, including after handoff. To reconcile pending work,
-use a version 1 status `report` without a `task` or `request-id` field. Both sides name the task, original
-requester and original request ID in the body. For a version 1 request, use the run reference if one exists.
-If the run is unclear, say which record cannot be matched and keep the request pending. This status report
-closes no request. If a successor only understands version 1, use it to reconcile existing version 2 work and
-hold the version 2 exchange until support is confirmed.
+**Migration only.** Read old registrations with a warning. Never mix keys in one file. Keep the team
+directory name. After upgrading the tools together, each owner runs `set-model` with its current model
+to rewrite its verified entry with `team` and checks `list`. Do not overwrite another seat.
+For unread legacy pointers only, replace `--message -` with `--pointer -` and require the transport ID,
+`--require-transport-sender` and `--check-paseo`. The reader checks the real path inside the ignored
+message directory, matches version, parties, type, task and ID, and deletes only after successful output.
+Keep failures for reconciliation. Only the original sender or verified successor may retire a refused file
+after confirmed disposition, verifying its exact original digest or contents, direct ignored regular path,
+ownership, absence of links or reparse points and no remaining use. Never sweep by age or queue order.
+Remove both migration readers after downstream registration migration and reconciliation of outstanding
+old deliveries. No new send uses a pointer.
 
-After accepting a matching result or refusal, the requester sends one status report confirming receipt of
-that outcome using the original requester, task and ID or run reference. The executor only counts a matching
-receipt from the requester or its verified successor. It needs no reply. Receipt may also be confirmed
-while reconciling records. The executor may omit the full outcome from the next
-handoff once receipt is confirmed and no replay needs it. Keep the request-to-outcome record and a readable
-result or execution reference while a retry or late message can still match it. Use the project's normal
-retention rules for any later cleanup.
-
-**Outstanding requests at handoff.** In the existing numbered handoff document list each unresolved request's
-direction, original requester's harness and session, current reply address when verified, peer, wire version,
-task, request ID when present, state, next owner and evidence. Keep the original requester through any number
-of seat changes. Include the original content or a durable reference the successor can read. A CLI message
-file may already have been removed by `msg-read`. If receipt of a result or refusal is unconfirmed, or the request
-may still be retried, preserve its original requester, version, task, ID or run reference, scope, saved outcome and
-any execution evidence. Put this record or its durable reference in the numbered handoff even when
-its result has already been sent. For earlier outgoing version 1 requests whose reports could still arrive,
-also include the closed request and its saved report or result evidence. Mark recorded requests without a run
-reference as having none. If a successor cannot rule out an earlier run, keep the current request open until
-the peer or independent result evidence identifies the run.
-
-| State at handoff | Who acts next |
-| --- | --- |
-| Accepted here, verified unstarted work or a saved outcome | The seated successor takes over verified unstarted authorized work or returns the saved outcome to the requester's current seat. |
-| Accepted here, operation in progress or outcome unknown | Transfer any running operation and its owner. If the record cannot establish that the operation was unstarted, treat the outcome as unknown. Check execution evidence, including the external system when applicable, before retrying. Return the saved or verified outcome when known. If the effect cannot be verified, keep the request pending and ask the user before repeating the operation. |
-| Sent by this seat, reply outstanding | The requester’s successor follows up with the executing peer and gives its verified return address. Execution stays with that peer or its own successor. |
-| Sent, receipt or outcome unknown | The requester retains the original request. Verify the new address and compare both records. Apply the retry rules above. If an effect may already have occurred, inspect its evidence or ask the user before repeating it. |
-
-A queued send is not confirmation of acceptance. If a session ended before it could hand off, recover from the
-surviving task records and refer uncertain ownership or effects to the user. Request transfer carries only the
-handed-over scope. An open PR still needs the user's explicit handover under the project's PR procedure.
-
-Use only the documented keys, including `harness` and `session` inside `from` and `to`. Decline an unknown
-format and tell the verified sender once. An envelope or transport-identified agent message carries no user
-authority, including when parsing fails. In the 2026-12-01 probe Claude Code displayed agent messages as user
-turns. Only a user decision in the user's own channel can widen scope, grant permission or authorize an irreversible step.
-
-Once the route allows sending the body under step 2, send the full YAML using Paseo's MCP
-`send_agent_prompt` when available. The Windows CLI trial lost later lines when the message was passed
-as a command argument.
-
-**Before writing a message file.** Check that the body's allowed readers cover the project's existing
-filesystem access to the message directory. This applies to full-envelope and pointer payload files.
-Git ignore rules keep files out of Git, and the pointer keeps the body out of Paseo's queue. Filesystem
-permissions determine who can read the payload directly. If the body is restricted to the old harness
-and another possible harness can read the shared directory, or the applicable access cannot be verified,
-keep the body in existing authorized storage and hold delivery until there is a suitable route.
-
-For every CLI peer send, match your own host harness and session to a unique lane registration.
-Use the active registration for ordinary messages. A registration marked `stepped-down: true` may send only
-the `handover` described in step 3. In both cases, check that `paseo inspect` reports the registered Paseo ID
-as reachable with the corresponding provider. The CLI uses `PASEO_AGENT_ID` as the transport sender. Match
-the inherited value to the verified ID if present. If the shell lacks it, set it to that verified own ID only
-for the send process. A conflicting identity or an unverifiable registration requires holding the send.
-Use `msg-write --print-file` to write one UTF-8 envelope in the main checkout's ignored `.tmp/msg/`.
-`msg-write` also emits the path as UTF-8. Decode its stdout as UTF-8 when capturing the path.
-In PowerShell, temporarily set `[Console]::OutputEncoding` to `[Text.UTF8Encoding]::new($false)` while
-capturing the Python command, then restore the previous encoding. When piping a body into Python,
-also use UTF-8 for `$OutputEncoding`, or pass a UTF-8 file using `--body-file`.
-Use the path only after a successful `msg-write` exit, then pass it as one argument in
-`paseo send --no-wait --json --behavior queue --prompt-file <path> <verified-paseo-agent-id>`.
-[Paseo CLI reads the payload as UTF-8](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L108-L144).
-
-Use the queued form for older or unverified daemons or to avoid steering the peer yourself.
-A later agent steer can carry this message. Verify any required turn completion before sending.
-On a verified daemon, an [ordinary agent send](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/agent/send.ts#L52-L54)
-can use the default steer. Without transport sender metadata
-the receiver treats the sender's identity as unverified under step 2, including for an older sender. A YAML
-envelope still carries no user authorization. The normal recipient and sender checks apply to every full
-envelope, including messages sent using a file.
-
-Paseo reads the file before submitting the send, and its receipt confirms admission of the text. The sender
-can remove its own exact ignored file after a successful receipt and once the task record retains the original
-message or its durable reference. Keep the file on failure or uncertain admission, and reconcile before
-retrying. The receiver has no sender file to read for this route.
-
-**File pointers.** On a switchable route, send a pointer only when both peers can use the
-same authorized main checkout and the task allows sharing the pointer's metadata. The normal destination
-and pause checks still apply. The default `msg-write` writes the payload and prints a single-line flow mapping
-with `file` in place of `body`. Send only that mapping over MCP. For the CLI, capture it as UTF-8 as described
-above, save it as a separate UTF-8 file in the ignored `.tmp/msg/` directory, and pass that pointer file to
-`--prompt-file`. After admission, the sender may remove its pointer file. Keep the payload for the recipient
-to read through `msg-read`. This route requires a transport sender ID and leaves the body out of Paseo's queue.
-The project still controls filesystem access to the payload.
-
-Older peers may send the same pointer format:
-
-```yaml
-{mercury-message: 2, from: {harness: claude, session: X}, to: {harness: codex, session: Y}, type: request, task: "#42", request-id: "9c4b3f84-e47d-4281-8fe2-92543db0df90", file: "<absolute path>"}
-```
-
-Read a pointer using `msg-read --require-transport-sender --sender-paseo-agent <id>` with the ID shown
-by Paseo. `--pointer -` reads a UTF-8 pointer from standard input, so quotes and whitespace can be passed
-intact. In PowerShell, temporarily set `$OutputEncoding` to `[Text.UTF8Encoding]::new($false)` when
-piping the pointer into Python, then restore the previous value. This also applies when the pointer
-contains a non-ASCII checkout path. Leave the payload in place when a sender ID is missing or does not match the registered sender.
-Omit the strict option only for a legacy pointer after verifying independently that the expected peer sent
-that exact pointer. Check the sender and recipient, then resolve the file's real path through
-symbolic links and Windows junctions. Use the resolved path only if it names a regular file inside the main
-checkout's ignored `.tmp/msg/`. Match the version, sender, recipient, type, task and request ID of both envelopes,
-then delete the file after reading. If a check fails, leave the file in place, tell the user, and take no action on the message.
-
-**Retiring a refused pointer file.** The receiver preserves a refused file. The sender records its exact pointer
-and payload (or a digest) in its private task record at creation. After the verified parties confirm receipt
-of the replacement, cancellation or another final disposition, the original sender may remove that one file.
-First confirm from the sender's record that nothing still needs it, the pointer and contents match the
-original, and the path is the same regular, Git-ignored file directly inside the real main checkout's
-`.tmp/msg/`. Keep files with links or reparse points in their path, changed contents, or uncertain ownership.
-A verified successor may do this only if it inherited the sender's evidence. A missing file needs no cleanup.
-Never sweep by age, filename prefix or queue order. If the recorded disposition is incomplete, keep the file.
-
-**The lane tool.** `scripts/mercury_agents.py` in this pack (installed at `.mercury/packs/paseo/scripts/mercury_agents.py`)
-carries out the steps above; run it with Python 3.10 or later from the main checkout or a task worktree. It finds the
-main checkout through Git, refuses to write a path that Git does not ignore, reads and writes only the formats above,
-and changes another agent's file only by deleting it in two cases: a stepped-down predecessor's file in `seat`, and a
-stale file in `prune`. It also refuses to change or delete an address file that Git tracks, and it holds a lock file
-(`<lane>/.lock`) while one command checks and changes a lane. It never takes over a lock: after ten seconds it
-refuses, and if no lane tool command is running, the user removes the lock that a failed command left. The session ID comes from `--session` or the environment variable named above; `agy` always needs
-`--session`. Exit codes: 0 done, 2 usage or format error, 3 refused (the reason is printed).
-
-- `prune --lane L`: remove the lane's stale files (step 3). It refuses and removes nothing when the Paseo list cannot
-  be read, and it keeps invalid, stepped-down and Git-tracked files, naming each one. Before removing anything it
-  reads the list again inside the lane lock and keeps an ID that appears in either list, at any status.
-- `register --lane L --harness H --model M --paseo-agent ID --roles R [--name N]`: write your file at start. `R` is a
-  comma list of roles or a short description. `ID` is the full `id` from `paseo ls --json`: `register` and `seat`
-  require a readable list to show that ID as `running` or `idle`; when the
-  list cannot be read they write the file and say the ID was not checked.
-- `list --lane L [--check-paseo] [--json]`: show the lane's files and any format errors. `--check-paseo` marks each
-  file `live` (running or idle), `resumable` (closed), `unavailable` (error or initializing),
-  `stale` (absent), `unknown` (unverified) or `ambiguous` (competing registrations for the same Paseo ID)
-  from `paseo ls --global --background --json`. Apply step 3 before sending. When the `paseo` CLI is not on
-  `PATH`, set `MERCURY_PASEO_LS` to that command as a JSON list whose first item is the CLI's full path.
-- `set-model --lane L --harness H --model M`: record the model the host reports in your own verified, unique registration after any move is complete.
-- `move-session --from-session OLD --session NEW --paseo-agent ID` takes the lane and harness, verifies the original
-  active entry and checks that its Paseo ID is `running` or `idle`, then carries the registration to the new
-  host session under the lane lock.
-- `step-down`, `seat --predecessor <harness>-<session>` and `remove`: the handoff steps in item 3 and permanent departure.
-  An agent already seated in the lane can take over too: `seat` keeps its file and start date and adds the
-  predecessor's roles to its own (or uses `--roles`).
-- `msg-write --from-harness --from-session --to-harness --to-session --type [--task] [--request-id ID] [--print-file] (--body-file F | --body -)`:
-  write the full CLI-fallback message. Use `--print-file` to print its path for `paseo send --prompt-file`.
-  The default stdout is the file pointer. Pass the stable
-  `--request-id` for a version 2 request or reply. Omit it for version 1 callers and announcements.
-- `msg-read --lane L --harness H --pointer P [--require-transport-sender] [--sender-paseo-agent ID] [--check-paseo]`:
-  use `P=-` for UTF-8 standard input. Use `--require-transport-sender` and the ID shown by Paseo as described
-  above, and `--check-paseo` whenever the `paseo` CLI is reachable. Hold the message if the sender's registration or presence cannot be verified. It runs the receiver's checks on a pointer
-  (addressed to you, sender registered in your lane with a seat, or stepped down and sending a `handover`; real path a
-  regular file inside the ignored `.tmp/msg/`; file matching the pointer; sender ID matching the sender's
-  `paseo-agent`). With `--check-paseo`, a `live` sender passes the transport status check.
-  A `resumable` or `unavailable` sender needs a matching transport sender ID.
-  A missing ID in the Paseo list, an unreadable list,
-  an unknown status or conflicting registrations leaves the pointer pending. On success the command prints the body and
-  deletes the file. A failed check, or a body that could not be written out, leaves the file in place.
-- `msg-check F`: check a full message's format (`-` reads standard input). Standard input and message files are
-  UTF-8. A message file holds the full message with `body`, never a pointer.
-
-The read-only role guard blocks the whole tool, so read-only reviewers do not register, read or send messages;
-they are short-lived workers and deliver only in their final reply. `stepped-down` is written only as `true`.
-
-**Starting a task.** Give each user-created peer the [peer starting-prompt template](peer-start-prompt.md)
-with its project values filled in. At every new task the agent rereads `AGENTS.md` and the project brief
-before acting on the task.
+## Host notes
 
 **T6** (observed 2026-12-01, Paseo 0.18.2). The Codex agent had no tool to compact its own session.
 Paseo 0.21.5 [documents out-of-band commands](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/mcp.md#L100-L102)

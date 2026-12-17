@@ -40,8 +40,8 @@ Choosing the lists:
   not list instruction files the host already loads (`AGENTS.md`, `CLAUDE.md`).
 - Keep the general list short. Every file in it is read again after each compaction, by the main session and by
   every subagent that modifies files, whatever they change. Put a page that binds only one kind of change (the rules
-  of one subsystem, the discipline of one lane) into a group for the paths that change touches. A project where
-  several lanes work on different parts needs this; so does a rule document split into a core page and topic pages.
+  of one subsystem, the discipline of one team) into a group for the paths that change touches. A project where
+  several teams work on different parts needs this; so does a rule document split into a core page and topic pages.
 - A group can only name files of this project. Reading that has to come from elsewhere (another repository, a
   service) cannot be enforced here: list the page that tells the agent how to fetch it.
 - The design check has no path to go by, so it names the general list and every group, and the agent reads the

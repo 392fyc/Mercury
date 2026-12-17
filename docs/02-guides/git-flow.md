@@ -9,23 +9,23 @@
 |--------|---------|-------------|
 | `master` | The single trunk and the release branch — **PR from task branches only**; every merge is a release | Integrating agent via the guarded PR flow |
 | `develop` | Frozen since #703: kept and protected, no longer used | — |
-| `<type>/<purpose>[-<lane>][-<agent>]` | Task work branch, for example `feature/TASK-703` | Executors change files. The integrating agent stages, commits, pushes and opens the PR |
+| `<type>/<purpose>[-<team>][-<agent>]` | Task work branch, for example `feature/TASK-703` | Executors change files. The integrating agent stages, commits, pushes and opens the PR |
 
 ### Branch names
 
 A branch is named for its purpose so that a person can tell what it is for:
-`<type>/<purpose>[-<lane>][-<agent>]`.
+`<type>/<purpose>[-<team>][-<agent>]`.
 
 - `type` is one of `feature`, `feat`, `fix`, `hotfix`, `docs`, `chore`,
   `refactor`, `test`, `perf`, `ci` or `build`.
 - `purpose` is the task or direction, such as `TASK-703` or
   `talent-proposal-48c`: letters, digits, `.`, `_` and `-`, no further `/`.
   Keep it short; there is no length limit.
-- The lane and the agent (for example `claude` or `codex`) are optional
+- The team and the agent (for example `claude` or `codex`) are optional
   suffixes, never prefixes (#832): a session that serves several agents need
-  not name one. When both are given, the lane comes before the agent, for
-  example `fix/guard-premerge-guard-codex` for lane `guard`.
-- Agent or lane prefixes such as `codex/`, `claude/` and `lane/` are not used.
+  not name one. When both are given, the team comes before the agent, for
+  example `fix/guard-premerge-guard-codex` for team `guard`.
+- Agent or team prefixes such as `codex/`, `claude/` and `lane/` are not used.
   `mercury/` is reserved for the update bot.
 - Existing branches keep their names and can still be committed to (the guard
   accepts the older `feature/TASK-<id>` and `lane/<lane>/...` forms); new

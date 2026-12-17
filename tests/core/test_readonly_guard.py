@@ -155,10 +155,10 @@ BLOCKED = [
     "python -W ignore -m pytest -rc tests/core/test_image_check.py",
     "python -m pytest --pyargs -rc image_check",  # A collection module is not a report test path.
     "py exec -m pytest -rc tests/core/test_image_check.py",  # `exec` is ambiguous between Windows launchers.
-    # #833: the lane address tool writes address files, and reading a message deletes it
-    "python -B .mercury/packs/paseo/scripts/mercury_agents.py register --lane main --harness claude",
-    "python -B .mercury/packs/paseo/scripts/mercury_agents.py msg-read --harness codex --pointer x",
-    "py -3 packs/paseo/scripts/mercury_agents.py step-down --lane main --harness codex",
+    # #833: the team tool changes registrations and consumes legacy files
+    "python -B .mercury/packs/paseo/scripts/mercury_agents.py register --team main --harness claude",
+    "python -B .mercury/packs/paseo/scripts/mercury_agents.py msg-read --team main --harness codex --message -",
+    "py -3 packs/paseo/scripts/mercury_agents.py step-down --team main --harness codex",
     # #795: a write inside a subshell, a command group, a substitution or a script block
     "(git push)",
     "(cd 'app' && git push)",
