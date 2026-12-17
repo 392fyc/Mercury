@@ -124,7 +124,9 @@ Coordinate all active readers before team-key writes. Retained handoffs only gat
 Unreadable registrations prevent route verification, even if both apparent parties are readable.
 Require IDs for new requests and task reports, with an explicit option for v1 compatibility.
 The migration reader accepts only verifiable old pointers. For unmarked historical messages,
-verify the live sender’s provider, session and ID, the pointer and original digest. Preserve the file on recovery. Retire it and the old registration reader
+verify the live sender’s provider, session and ID, the pointer and original digest. Preserve the file on recovery.
+The same live snapshot fallback applies to digest recovery when the list is unreadable, unless explicitly required.
+Retire the pointer and old registration readers
 after the downstream transition and reconciliation of in-flight messages.
 
 Agent messages cannot grant user authorization. Confirm a turn outside the user's own channel before acting on

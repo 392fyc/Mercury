@@ -927,7 +927,7 @@ def cmd_msg_read(a):
         if a.sender_paseo_agent is not None and not marker_matches:
             raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
         if statuses is None:
-            if legacy or a.check_paseo or sender_status is None:
+            if a.check_paseo or sender_status is None:
                 raise Refused("could not read the Paseo agent list")
         else:
             availability = paseo_availability(statuses, sd["paseo-agent"])
@@ -962,17 +962,14 @@ def read_legacy_payload(root, ptr, raw, digest):
         raise Refused(f"file does not resolve to a regular file inside {base}; leaving it in place")
     if _git(root, "check-ignore", "-q", os.path.relpath(real, root).replace(os.sep, "/")).returncode != 0:
         raise Refused("the message directory is not ignored by Git; leaving the file in place")
-    if digest is None:
-        text = read_text(real)
-    else:
-        # Hash and decode the same bytes. The sender supplies the digest independently.
-        data = Path(real).read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest.lower():
-            raise Refused("legacy payload differs from the confirmed digest")
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError as e:
-            raise Invalid("legacy message is not UTF-8") from e
+    # Decode the exact bytes checked by recovery. Preserve line endings in raw output.
+    data = Path(real).read_bytes()
+    if digest is not None and hashlib.sha256(data).hexdigest() != digest.lower():
+        raise Refused("legacy payload differs from the confirmed digest")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise Invalid("legacy message is not UTF-8") from e
     msg = validate_message(parse_yaml(text))
     for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
         if msg.get(k) != ptr.get(k):
@@ -1073,9 +1070,7 @@ def build_parser():
 def main(argv=None):
     a = build_parser().parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):  # roles, bodies and paths may be non-ASCII whatever the console code page
-        # A direct raw envelope already carries its original LF or CRLF terminators.
-        direct_raw = a.fn == cmd_msg_read and a.message is not None and a.raw
-        sys.stdout.reconfigure(encoding="utf-8", newline="" if direct_raw else None)
+        sys.stdout.reconfigure(encoding="utf-8", newline="" if getattr(a, "raw", False) else None)
     try:
         if hasattr(a, "migrate_team"):
             if a.migrate_team:

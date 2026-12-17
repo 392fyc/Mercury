@@ -1027,12 +1027,11 @@ class LegacyPointerTests(Base):
         path = Path(ma.parse_yaml(pointer)["file"])
         original = path.read_bytes()
         args = ("msg-read", "--team", "main", "--harness", "codex", "--pointer", pointer)
-        with mock.patch.object(ma, "read_text", wraps=ma.read_text) as reader:
+        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("opened payload")):
             self.assertEqual(self.run_cli(*args)[:2], (3, ""))
             self.set_paseo_rows([])
             self.assertEqual(self.run_cli(*args, "--sender-paseo-agent", "pa-1")[:2], (3, ""))
         self.assertEqual(path.read_bytes(), original)
-        self.assertNotIn(path, [Path(call.args[0]) for call in reader.call_args_list])
 
     def test_markerless_recovery_requires_independent_digest_and_preserves_payload(self):
         pointer = self.write(body="pending", request_id="old")
@@ -1067,6 +1066,32 @@ class LegacyPointerTests(Base):
         self.set_paseo_rows([])
         self.assertEqual(self.run_cli(*args, stdin=proof)[:2], (3, ""))
         self.assertEqual(path.read_bytes(), original)
+
+    def test_recovery_snapshot_fallback_and_raw_pipe(self):
+        pointer = self.write(body="旧消息", request_id="old")
+        path = Path(ma.parse_yaml(pointer)["file"])
+        live = {"id": "pa-1", "provider": "claude", "status": "idle",
+                "runtimeInfo": {"provider": "claude", "sessionId": "snd"}}
+        proof = json.dumps(live) + "\n" + pointer
+        args = ("msg-read", "--team", "main", "--harness", "codex", "--pointer", "-", "--raw")
+        lf = path.read_bytes().replace(b"\r\n", b"\n")
+        for wire in (lf.replace(b"\n", b"\r\n"), lf):
+            path.write_bytes(wire)
+            recover = (*args, "--recover-sha256", hashlib.sha256(wire).hexdigest())
+            for extra, stdin in ((recover, proof), ((*args, "--sender-paseo-agent", "pa-1"), pointer)):
+                result = subprocess.run([sys.executable, "-B", ma.__file__, "--root", str(self.root), *extra],
+                                        input=stdin.encode(), capture_output=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, wire)
+                self.assertEqual(path.exists(), extra == recover)
+        path.write_bytes(wire)
+        with mock.patch.object(ma, "paseo_status", return_value=None):
+            self.assertEqual(self.run_cli(*recover, stdin=proof)[:2], (0, wire.decode()))
+            self.assertEqual(self.run_cli(*recover, "--check-paseo", stdin=proof)[:2], (3, ""))
+            self.assertEqual(self.run_cli(*args, "--sender-paseo-agent", "pa-1", stdin=pointer)[:2], (3, ""))
+        self.set_paseo_rows([{"id": "pa-1", "status": "closed"}])
+        self.assertEqual(self.run_cli(*recover, stdin=proof)[:2], (3, ""))
+        self.assertEqual(path.read_bytes(), wire)
 
     def test_verified_transport_can_read_from_a_listed_non_live_sender(self):
         cases = {"closed": "resumable", "error": "unavailable", "initializing": "unavailable"}
@@ -1257,11 +1282,10 @@ class LegacyPointerTests(Base):
         code, out, _ = self.run_cli(*read, *proof, "--session", "someone-else", stdin=pointer)
         self.assertEqual((code, out), (3, ""))
         self.assertTrue(path.exists())
-        with mock.patch.object(ma, "read_text", wraps=ma.read_text) as read_text:
+        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("opened payload")):
             code, out, err = self.run_cli(*read, stdin=pointer)
         self.assertEqual((code, out), (3, ""))
         self.assertIn("no verified transport sender ID", err)
-        self.assertNotIn(path, [Path(call.args[0]) for call in read_text.call_args_list])
         self.assertTrue(path.exists())
         code, out, err = self.run_cli(*read, *proof, stdin=pointer)
         self.assertEqual(code, 0, err)

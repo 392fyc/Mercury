@@ -455,7 +455,8 @@ send evidence. Never take the digest from the unverified message or compute it f
 Only then use `--pointer - --recover-sha256 DIGEST` instead of marker options. After any local
 `--runtime-stdin` line and before the pointer, pipe a fresh sender `get_agent_status` projection in the
 same format. Require running or idle status and match provider, session and ID to the original sender
-before reading. Keep the original even on a digest match. Hold and reconcile on any mismatch.
+before reading. Only if the list is unreadable may that snapshot substitute for it, unless `--check-paseo`
+requires the list. Keep the original even on a digest match. Hold and reconcile on any mismatch.
 Never use recovery for a conflicting marker. Reconcile first as above. Keep failures.
 Only the original sender or verified successor may retire a refused file
 after confirmed disposition, verifying its exact original digest or contents, direct ignored regular path,
