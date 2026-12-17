@@ -923,12 +923,12 @@ def cmd_msg_read(a):
                 raise Refused(f"the sender's paseo-agent is {availability}; hold the message")
         if legacy and not marker_matches and not recovering:
             raise Refused("message has no verified transport sender ID")
-        if not legacy:
-            # A matching marker can also come from the CLI. It cannot prove MCP transport.
-            print("sender transport unverified without independent MCP evidence", file=sys.stderr)
-            print(text if a.raw else msg["body"], end="")
+        if legacy:
+            read_legacy_payload(root, msg, a.raw, a.recover_sha256)
             return
-        read_legacy_payload(root, msg, a.raw, a.recover_sha256)
+    # Direct delivery consumes no file. A slow reader must not block other seats.
+    print("sender transport unverified without independent MCP evidence", file=sys.stderr)
+    print(text if a.raw else msg["body"], end="")
 
 
 def read_legacy_payload(root, ptr, raw, digest):

@@ -1391,6 +1391,21 @@ class DirectTests(Base):
             self.assertEqual((msg["from"]["session"], msg["task"], msg["request-id"]), ("snd", "#882", expected))
             self.assertEqual(raw, text)
 
+    def test_direct_output_releases_team_lock_before_writing(self):
+        text = self.send("--request-id", "r")[1]
+        original = print
+
+        def write(*args, **kwargs):
+            if kwargs.get("file", sys.stdout) is sys.stdout:
+                self.assertFalse((self.team() / ".lock").exists())
+            original(*args, **kwargs)
+
+        with mock.patch.object(ma, "print", write, create=True):
+            for flags in ([], ["--raw"]):
+                code, out, _ = self.receive(text, *flags)
+                self.assertEqual(code, 0)
+                self.assertEqual(out, text if flags else ma.parse_yaml(text)["body"])
+
     def test_unreadable_duplicate_holds_both_directions(self):
         text = self.send("--request-id", "r")[1]
         other = self.team() / "codex-other.yaml"

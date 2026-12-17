@@ -73,7 +73,7 @@
     ".mercury/packs/paseo/docs/peer-start-prompt.md": "69777a995f7d5c8391d0ea5e351d47228e3b85d047c1f7fbecc192c4a50b12d7",
     ".mercury/packs/paseo/pack.json": "94b93cd78f964b1636b57860c3b5e434275167c34e2e4c831b82a4b60c472eeb",
     ".mercury/packs/paseo/rules/mercury-paseo.rules": "bc8f2ab085e27cf1fb63dfceb7f0d5aafb1d17c90fe0100b3b6476fad5fd63fc",
-    ".mercury/packs/paseo/scripts/mercury_agents.py": "4436067987b15d3418194bf64162f26f3d5c27c92f13d0152f5771676bba377a",
+    ".mercury/packs/paseo/scripts/mercury_agents.py": "32edd117f0cb76e28bc7beb84c197573bbeb34e5255f15578d2790c4901241f7",
     ".mercury/packs/plan/pack.json": "d1f27d92f06408a060106df526cdea1b5a54053a743477c50b5831df3de299de",
     ".mercury/packs/plan/skills/html-plan-zh/LICENSE": "aebfaa06846bb90033642368a2df54d8e88ad6070b634611941aba87ed1b688d",
     ".mercury/packs/plan/skills/html-plan-zh/SKILL.md": "0526ed13560b96fae912cfbe611936cfef7e925a2f3aac3ed6ff20abfa5d2025",
