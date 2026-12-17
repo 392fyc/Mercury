@@ -70,7 +70,7 @@ In a handoff, the outgoing agent stops accepting work, stops task writes, and re
 outbound requests, running operations and recoverable results in the numbered handoff. It marks its file
 `stepped-down: true`, sends a handover to available seated peers and stops sending. Peers treat the marked file as a vacant seat and still accept
 its handover. After acceptance, the successor removes the predecessor's file and writes its own in the same step (a successor already in the team
-keeps its file and adds the predecessor's roles)
+keeps its file and adds the predecessor's roles only under its own registered Paseo ID)
 before sending or writing in the handed-over scope. Each successor announces itself to the current seats and
 verifies a peer's succession before reconciling outstanding work. Simultaneous successors can seat independently.
 

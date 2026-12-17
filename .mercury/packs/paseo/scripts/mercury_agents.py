@@ -732,6 +732,7 @@ def cmd_seat(a):
         if own is not None:
             if own["paseo-agent"] != d["paseo-agent"]:
                 require_unique_paseo_address(root, a.team, own["paseo-agent"], allowed=replaced)
+                raise Refused("existing successor belongs to another Paseo agent; reconcile the handoff first")
             d["started"] = own["started"]
             if not a.name and own.get("name"):
                 d["name"] = own["name"]

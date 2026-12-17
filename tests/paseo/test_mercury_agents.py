@@ -921,10 +921,14 @@ class ArgusTests(Base):
         self.assertIn(copy.name, err)
         self.assertEqual({path: path.read_bytes() for path in before}, before)
         copy.unlink()
-        code, _, err = self.run_cli(*seat, "pa-old")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "peer", "PASEO_AGENT_ID": "pa-old"}):
+            for flags in (["--migrate-team"], []):
+                self.assertEqual(self.run_cli(*seat, "pa-old", *flags)[:2], (3, ""))
+                self.assertEqual({path: path.read_bytes() for path in before}, before)
+        code, _, err = self.run_cli(*seat, "pa-peer")
         self.assertEqual(code, 0, err)
         self.assertFalse(old.exists())
-        self.assertEqual(ma.read_address(peer)["paseo-agent"], "pa-old")
+        self.assertEqual(ma.read_address(peer)["paseo-agent"], "pa-peer")
         self.assertEqual(third.read_bytes(), before[third])
 
     def test_main_root_with_separate_git_dir(self):

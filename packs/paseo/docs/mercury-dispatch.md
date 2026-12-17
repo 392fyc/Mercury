@@ -404,7 +404,8 @@ verified successor resends confirmed misses with the same content, version and I
 - Use `step-down`, send `handover` naming the successor or `pending` to available peers and stop sending.
   Leave the entry for takeover. After acceptance the successor runs `seat --predecessor H-SESSION
   --model M --paseo-agent ID` with team and host options. This replaces the retired seat or combines
-  roles with an existing seat (use `--roles` for descriptions). Simultaneous successors seat independently.
+  roles with an existing seat (use `--roles` for descriptions). If that seat has a different Paseo ID,
+  keep both entries and reconcile the handoff first. Simultaneous successors seat independently.
   Confirm succession against the handover, numbered record or user and announce predecessor, handoff
   number and supported version to seated peers. Reconcile rejected late messages via verified new addresses.
   The executor's successor continues verified unstarted work or returns the result. The requester's
