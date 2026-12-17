@@ -309,6 +309,8 @@ with a task carries a request ID. Omit the ID for handovers and taskless announc
 
 - Build with `msg-write --team T --from-harness H --from-session X --to-harness H2 --to-session Y
   --type TYPE [--task TASK] [--request-id ID] (--body - | --body-file F)`. An ID selects v2.
+  For requests and task reports supply `--request-id`. Only for a known v1 exchange use `--legacy-v1`
+  instead. Taskless announcements and handovers need neither option.
   On success send stdout unchanged via MCP `send_agent_prompt` to the verified full Paseo ID.
   `msg-check FILE` (`-` for stdin) checks syntax only.
 - Receive with `msg-read --team T --harness H --message -` using the exact envelope on UTF-8 stdin.
@@ -411,13 +413,26 @@ verified successor resends confirmed misses with the same content, version and I
   through handoff while late replies could match. Resolve ambiguous batches before action or closure.
   Retry only when the original cannot arrive or the recipient confirms one execution for that run.
 
-**Migration only.** Read old registrations with a warning. Never mix keys in one file. Keep the team
-directory name. After upgrading the tools together, each owner runs `set-model` with its current model
-to rewrite its verified entry with `team` and checks `list`. Do not overwrite another seat.
+**Migration only.** Keep the team directory name. Old keys are read with a warning. Never mix keys
+in one file. Before any registration writes (including new seats, moves and handoffs), pause team changes,
+inventory all active seats and reconcile open sends. Have each owner switch to the same upgraded main
+checkout tool even from older worktrees. Confirm each can run `list --team T --json` and sees the
+expected members before any owner uses `set-model --migrate-team` with its current model. Check all
+registrations and roles again before resuming. Do not overwrite another seat or resume old tools.
+
 For unread legacy pointers only, use `--pointer - --sender-paseo-agent ID` with the observed ID.
-This path always requires a matching marker and checks Paseo presence, even without the optional flags.
-The reader checks the real path inside the ignored
-message directory, matches version, parties, type, task and ID, and deletes only after successful output.
+Normal consumption requires a matching marker and checks Paseo presence, even without optional flags.
+The reader checks the real path inside the ignored message directory, matches version, parties, type,
+task and ID, and deletes only after successful output.
+
+For a historical delivery without a marker, keep the original. Independently verify the live sender
+and exact pointer through a trusted route and obtain the original file's SHA-256 from their saved
+send evidence. Never take the digest from the unverified message or compute it from the received file.
+Only then use `--pointer - --recover-sha256 DIGEST` instead of marker options. This checks the same
+addresses and envelope, requires a live sender and matching bytes, and leaves the file intact.
+Reconcile execution before acting. Never use recovery for a conflicting marker. Without proof, presence
+or a readable list, retain the file and reconcile through the verified sender or successor. Restore the
+route or obtain the saved result or confirmed redelivery under the original ID without repeating work.
 Keep failures for reconciliation. Only the original sender or verified successor may retire a refused file
 after confirmed disposition, verifying its exact original digest or contents, direct ignored regular path,
 ownership, absence of links or reparse points and no remaining use. Never sweep by age or queue order.

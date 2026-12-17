@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -160,8 +161,12 @@ class AddressTests(Base):
         path.write_text(legacy + "team: main\n", encoding="utf-8")
         self.assertFalse(json.loads(self.run_cli("list", "--team", "main", "--json")[1])[0]["valid"])
         path.write_text(legacy, encoding="utf-8")
-        self.assertEqual(self.run_cli("set-model", "--team", "main", "--harness", "codex",
-                                      "--session", "s1", "--model", "m")[0], 0)
+        update = ("set-model", "--team", "main", "--harness", "codex", "--session", "s1")
+        self.assertEqual(self.run_cli(*update, "--model", "m")[0], 0)
+        self.assertEqual(path.read_text(encoding="utf-8"), legacy)
+        self.assertEqual(self.run_cli(*update, "--model", "changed")[0], 3)
+        self.assertEqual(path.read_text(encoding="utf-8"), legacy)
+        self.assertEqual(self.run_cli(*update, "--model", "m", "--migrate-team")[0], 0)
         self.assertEqual(path.read_text(encoding="utf-8"), current)
 
     def test_round_trip(self):
@@ -950,6 +955,22 @@ class LegacyPointerTests(Base):
         self.assertEqual(path.read_bytes(), original)
         self.assertNotIn(path, [Path(call.args[0]) for call in reader.call_args_list])
 
+    def test_markerless_recovery_requires_independent_digest_and_preserves_payload(self):
+        pointer = self.write(body="pending", request_id="old")
+        path = Path(ma.parse_yaml(pointer)["file"])
+        original = path.read_bytes()
+        digest = hashlib.sha256(original).hexdigest()
+        args = ("msg-read", "--team", "main", "--harness", "codex", "--pointer", pointer)
+        for flags in (["--recover-sha256", "0" * 64],
+                      ["--recover-sha256", digest, "--sender-paseo-agent", "other"],
+                      ["--recover-sha256", digest, "--require-transport-sender"]):
+            self.assertEqual(self.run_cli(*args, *flags)[:2], (3, ""))
+        self.assertEqual(self.run_cli(*args, "--recover-sha256", digest)[:2], (0, "pending\n"))
+        self.assertEqual(path.read_bytes(), original)
+        self.set_paseo_rows([])
+        self.assertEqual(self.run_cli(*args, "--recover-sha256", digest)[:2], (3, ""))
+        self.assertEqual(path.read_bytes(), original)
+
     def test_verified_transport_can_read_from_a_listed_non_live_sender(self):
         cases = {"closed": "resumable", "error": "unavailable", "initializing": "unavailable"}
         for status, availability in cases.items():
@@ -1244,6 +1265,18 @@ class DirectTests(Base):
     def receive(self, text, *extra):
         return self.run_cli("msg-read", "--team", "main", "--harness", "codex", "--message", "-", *extra, stdin=text)
 
+    def test_correlated_sends_do_not_silently_downgrade(self):
+        for kind in ("request", "report"):
+            for flags in ([], ["--print-file"]):
+                code, out, err = self.send(*flags, kind=kind)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("request-id", err)
+            code, text, err = self.send("--legacy-v1", kind=kind)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(ma.parse_yaml(text)["mercury-message"], "1")
+            self.assertEqual(self.send("--legacy-v1", "--request-id", "r", kind=kind)[:2], (2, ""))
+        self.assertFalse((self.root / ".tmp").exists())
+
     def test_unknown_team_writes_nothing(self):
         args = ("msg-write", "--team", "typo", "--from-harness", "claude", "--from-session", "snd",
                 "--to-harness", "codex", "--to-session", "rcv", "--type", "report", "--body", "-")
@@ -1275,12 +1308,12 @@ class DirectTests(Base):
             self.assertEqual(raw, text)
 
     def test_ambiguous_recipient_holds_both_directions(self):
-        text = self.send()[1]
+        text = self.send("--request-id", "r")[1]
         recipient = ma.read_address(self.team() / "codex-rcv.yaml")
         (self.team() / "codex-other.yaml").write_text(
             ma.dump_address(dict(recipient, session="other")), encoding="utf-8")
         self.assertEqual(self.receive(text)[:2], (3, ""))
-        self.assertEqual(self.send("--print-file")[:2], (3, ""))
+        self.assertEqual(self.send("--request-id", "r", "--print-file")[:2], (3, ""))
         self.assertFalse((self.root / ".tmp").exists())
 
     def test_successor_cannot_accept_old_message(self):
@@ -1291,13 +1324,13 @@ class DirectTests(Base):
         os.environ["CODEX_THREAD_ID"] = "next"
         for opts in ([], ["--session", "rcv"]):
             self.assertEqual(self.receive(text, *opts)[:2], (3, ""))
-        self.assertEqual(self.send()[:2], (3, ""))
+        self.assertEqual(self.send("--request-id", "r")[:2], (3, ""))
 
     def test_retired_registration_and_handover(self):
-        text = self.send()[1]
+        text = self.send("--request-id", "r")[1]
         self.assertEqual(self.run_cli("step-down", "--team", "main", "--harness", "claude", "--session", "snd")[0], 0)
         self.assertEqual(self.receive(text)[:2], (3, ""))
-        self.assertEqual(self.send()[:2], (3, ""))
+        self.assertEqual(self.send("--request-id", "r")[:2], (3, ""))
         self.assertEqual(self.receive(self.send(kind="handover")[1])[0], 0)
         self.assertEqual(self.run_cli("step-down", "--team", "main", "--harness", "codex")[0], 0)
         self.assertEqual(self.send(kind="handover")[:2], (3, ""))

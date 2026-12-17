@@ -11,6 +11,7 @@ Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule
 import argparse
 import contextlib
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -604,10 +605,11 @@ def cmd_set_model(a):
     with team_lock(root, a.team):
         d = read_own(path, a, session)
         require_unique_paseo_address(root, a.team, d["paseo-agent"], allowed=(path,))
-        # A no-op model update can also finish migration of the owner’s old key.
-        if d["model"] == a.model and "team" in parse_yaml(read_text(path)):
+        if d["model"] == a.model and not a.migrate_team:
             print(f"model unchanged: {a.model}")
             return
+        if not a.migrate_team and "team" not in parse_yaml(read_text(path)):
+            raise Refused("upgrade all team readers before using set-model --migrate-team")
         old, d["model"] = d["model"], a.model
         write_file(path, dump_address(validate_address(d)))
     print(f"model updated: {old} -> {a.model} in {path}")
@@ -801,12 +803,16 @@ def cmd_msg_write(a):
     body = read_stdin() if a.body == "-" else read_text(a.body_file)
     m = {"mercury-message": "1", "from": {"harness": a.from_harness, "session": a.from_session},
          "to": {"harness": a.to_harness, "session": a.to_session}, "type": a.type, "body": body}
-    if a.task:
+    if a.task is not None:
         m["task"] = a.task
     if a.request_id is not None:
         m["mercury-message"] = "2"
         m["request-id"] = a.request_id
     validate_message(m)
+    if a.legacy_v1 and a.request_id is not None:
+        raise Invalid("--legacy-v1 conflicts with --request-id")
+    if a.task and a.type in ("request", "report") and a.request_id is None and not a.legacy_v1:
+        raise Invalid("supply --request-id or explicitly select --legacy-v1 for an older exchange")
     folder = team_dir(root, a.team)
     if not folder.is_dir():
         raise Refused(f"unknown team: {a.team}")
@@ -826,6 +832,12 @@ def cmd_msg_read(a):
     root = main_root(a.root)
     me = message_session(a.harness, a.session)
     legacy = a.pointer is not None
+    recovering = a.recover_sha256 is not None
+    if recovering:
+        if not legacy or not re.fullmatch(r"[0-9a-fA-F]{64}", a.recover_sha256):
+            raise Invalid("--recover-sha256 requires a legacy pointer and an independent SHA-256 digest")
+        if a.require_transport_sender or a.sender_paseo_agent is not None:
+            raise Refused("recovery is only for historical deliveries with no transport marker")
     source = a.pointer if legacy else a.message
     text = read_stdin() if source == "-" else source
     msg = validate_message(parse_yaml(text), pointer=legacy)
@@ -848,17 +860,17 @@ def cmd_msg_read(a):
             listed_inactive = availability in ("resumable", "unavailable")
             if availability != "live" and not (listed_inactive and marker_matches):
                 raise Refused(f"the sender's paseo-agent is {availability}; hold the message")
-        if (legacy or a.require_transport_sender) and not marker_matches:
+        if (legacy or a.require_transport_sender) and not marker_matches and not recovering:
             raise Refused("message has no verified transport sender ID")
         if not legacy:
             # A matching marker can also come from the CLI. It cannot prove MCP transport.
             print("sender transport unverified without independent MCP evidence", file=sys.stderr)
             print(text if a.raw else msg["body"], end="")
             return
-        read_legacy_payload(root, msg, a.raw)
+        read_legacy_payload(root, msg, a.raw, a.recover_sha256)
 
 
-def read_legacy_payload(root, ptr, raw):
+def read_legacy_payload(root, ptr, raw, digest):
     base = os.path.normcase(os.path.realpath(msg_dir(root)))
     real = os.path.realpath(ptr["file"])
     try:
@@ -869,7 +881,18 @@ def read_legacy_payload(root, ptr, raw):
         raise Refused(f"file does not resolve to a regular file inside {base}; leaving it in place")
     if _git(root, "check-ignore", "-q", os.path.relpath(real, root).replace(os.sep, "/")).returncode != 0:
         raise Refused("the message directory is not ignored by Git; leaving the file in place")
-    text = read_text(real)
+    if digest is None:
+        text = read_text(real)
+    else:
+        # Hash and decode the same bytes. The sender supplies the digest independently.
+        data = Path(real).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest.lower():
+            raise Refused("legacy payload differs from the confirmed digest")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise Invalid("legacy message is not UTF-8") from e
+        print("historical sender marker unavailable; reconcile before acting, original retained", file=sys.stderr)
     msg = validate_message(parse_yaml(text))
     for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
         if msg.get(k) != ptr.get(k):
@@ -879,7 +902,8 @@ def read_legacy_payload(root, ptr, raw):
         sys.stdout.flush()
     except (OSError, ValueError) as e:
         raise Refused(f"could not write the message out ({e}); leaving the file in place")
-    os.unlink(real)
+    if digest is None:
+        os.unlink(real)
 
 
 def cmd_msg_check(a):
@@ -915,6 +939,7 @@ def build_parser():
     add("step-down", cmd_step_down)
     s = add("set-model", cmd_set_model)
     s.add_argument("--model", required=True, help="the model the host reports for this session now")
+    s.add_argument("--migrate-team", action="store_true", help="rewrite own registration after all readers upgrade")
     s = add("move-session", cmd_move_session)
     s.add_argument("--from-session", required=True, help="the previous host session for this Paseo agent")
     s.add_argument("--paseo-agent", required=True)
@@ -934,7 +959,8 @@ def build_parser():
     s.add_argument("--to-session", required=True)
     s.add_argument("--type", required=True, choices=TYPES)
     s.add_argument("--task")
-    s.add_argument("--request-id", help="send a version 2 request or reply with this stable ID; omit for version 1")
+    s.add_argument("--request-id", help="stable ID for a version 2 request or reply")
+    s.add_argument("--legacy-v1", action="store_true", help="explicit compatibility for version 1 exchanges")
     s.add_argument("--print-file", action="store_true", help="print the UTF-8 file path for paseo send --prompt-file")
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--body-file")
@@ -943,6 +969,7 @@ def build_parser():
     source = s.add_mutually_exclusive_group(required=True)
     source.add_argument("--message", help="full YAML message, or - for UTF-8 stdin")
     source.add_argument("--pointer", help="migration only: unread legacy pointer, or - for UTF-8 stdin")
+    s.add_argument("--recover-sha256", help="independently confirmed payload digest for an unmarked old pointer")
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
     s.add_argument("--require-transport-sender", action="store_true",
                    help="leave the payload in place unless the transport sender ID is verified")
