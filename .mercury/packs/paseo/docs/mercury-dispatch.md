@@ -233,8 +233,8 @@ Without such an owner the user-facing session owning that PR integrates it.
 
 - Use `--team T` for all commands except `msg-check`. For your seat add `--harness H` and the host session:
   `CLAUDE_CODE_SESSION_ID` for `claude`, `CODEX_THREAD_ID` for `codex`, explicit `--session ID` for `agy`.
-  Conflicting host variables or addresses cause refusal. Without a host variable, for every read or write
-  get fresh `get_agent_status` for your own independently known Paseo ID. Add `--runtime-stdin` and prefix
+  Conflicting host variables or addresses cause refusal. For message reads, sends and explicit migrations
+  without a host variable, supply your verified session ID and get fresh `get_agent_status` for your own independently known Paseo ID. Add `--runtime-stdin` and prefix
   stdin with one UTF-8 JSON line projected from the running snapshot: `id`, `status`, `provider` and
   [`runtimeInfo`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/public-docs/sdk/reference.md#L123) containing only `provider` and `sessionId` (keep plugin encoding).
   Use the observed provider (`antigravity` for `agy`). Never copy identity from messages, handoff or registry.
@@ -320,9 +320,11 @@ with a task carries a request ID. Omit the ID for handovers and taskless announc
   On success send stdout unchanged via MCP `send_agent_prompt` to the verified full Paseo ID.
   `msg-check FILE` (`-` for stdin) checks syntax only.
 - Receive with `msg-read --team T --harness H --message -` using the exact envelope on UTF-8 stdin.
-  Pass `--sender-paseo-agent ID` from transport metadata whenever present and `--require-transport-sender`
-  when a marker is required. Never derive it from the envelope. Add `--check-paseo` whenever the CLI
-  is available. Hold if presence is unknown. A listed non-live sender requires a matching transport ID.
+  Without a session variable include `--session X --runtime-stdin`. Pass `--sender-paseo-agent ID` from transport
+  metadata whenever present, never from the envelope. Strict `--require-transport-sender` refuses all direct output because the
+  marker cannot distinguish CLI from injected MCP. Hold work requiring proof of transport.
+  Add `--check-paseo` whenever the CLI is available. Hold if presence is unknown.
+  A listed non-live sender requires a matching transport ID.
   Keep replies pending while the return route is held. Use `--raw` for the checked envelope.
 - Both commands validate the format, unique registered parties, and active recipient. Only `handover`
   may come from a stepped-down sender. Reading checks the actual receiving address and rejects a
@@ -430,10 +432,13 @@ unaccounted for.** A pending record alone is insufficient. Confirm receipt of re
 
 All owners, including those in old worktrees, must verify the roster via `list --team T --json` with the
 upgraded main checkout tool before each uses `set-model --migrate-team` with its current model.
+Every explicit migration checks the caller’s host, session and available Paseo ID against the publishing seat.
 While old keys remain, all registration publishers (`register`, `step-down`, `move-session`, `seat`, `set-model`)
 require that confirmation of coordinated cutover. Recheck roles and addresses. Never resume old tools.
 
-For unread legacy pointers only, use `--pointer - --sender-paseo-agent ID` with the observed ID.
+Only independently verifiable pointers are readable after upgrade. If neither marker nor independent
+digest exists, settle delivery **before** switching. Never use the received bytes as their own proof.
+For marked legacy pointers use `--pointer - --sender-paseo-agent ID` with the observed ID.
 Normal consumption requires a matching marker and checks Paseo presence, even without optional flags.
 The reader checks the real path inside the ignored message directory, matches version, parties, type,
 task and ID, and deletes only after successful output.

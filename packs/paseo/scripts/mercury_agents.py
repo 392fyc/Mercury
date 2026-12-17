@@ -479,9 +479,11 @@ def new_address(a, session, roles):
     return d
 
 
-def require_cutover(root, a):
+def require_cutover(root, a, owner):
     """Under the team lock, protect old readers before publishing any new-format entry."""
     if a.migrate_team:
+        if a.runtime_id and a.runtime_id != owner:
+            raise Refused("runtime ID does not match the migrating seat")
         return
     for path in team_dir(root, a.team).glob("*.yaml"):
         try:
@@ -499,7 +501,7 @@ def cmd_register(a):
     path = addr_path(root, a.team, a.harness, session)
     require_ignored(root, path, "/.mercury/agents/")
     with team_lock(root, a.team):
-        require_cutover(root, a)
+        require_cutover(root, a, a.paseo_agent)
         if not os.path.lexists(path):
             require_unique_paseo_address(root, a.team, d["paseo-agent"])
         write_file(path, dump_address(d), exclusive=True)
@@ -605,8 +607,8 @@ def read_own(path, a, session):
 def cmd_step_down(a):
     root, session, path = _own(a)
     with team_lock(root, a.team):
-        require_cutover(root, a)
         d = read_own(path, a, session)
+        require_cutover(root, a, d["paseo-agent"])
         require_unique_paseo_address(root, a.team, d["paseo-agent"], allowed=(path,))
         d["stepped-down"] = True
         write_file(path, dump_address(d))
@@ -623,7 +625,7 @@ def cmd_set_model(a):
         if d["model"] == a.model and not a.migrate_team:
             print(f"model unchanged: {a.model}")
             return
-        require_cutover(root, a)
+        require_cutover(root, a, d["paseo-agent"])
         old, d["model"] = d["model"], a.model
         write_file(path, dump_address(validate_address(d)))
     print(f"model updated: {old} -> {a.model} in {path}")
@@ -639,7 +641,7 @@ def cmd_move_session(a):
     if os.path.normcase(str(old)) == os.path.normcase(str(new)):
         raise Invalid("--from-session and --session identify the same address file")
     with team_lock(root, a.team):
-        require_cutover(root, a)
+        require_cutover(root, a, a.paseo_agent)
         for path in (old, new):
             require_ignored(root, path, "/.mercury/agents/")
         if old.is_symlink():
@@ -695,7 +697,7 @@ def cmd_seat(a):
     pre = team_dir(root, a.team) / f"{a.predecessor}.yaml"
     require_ignored(root, pre, "/.mercury/agents/")
     with team_lock(root, a.team):
-        require_cutover(root, a)
+        require_cutover(root, a, a.paseo_agent)
         if not pre.is_file():
             raise Refused(f"predecessor file {pre.name} does not exist")
         if os.path.normcase(str(pre)) == os.path.normcase(str(path)):
@@ -878,6 +880,8 @@ def cmd_msg_read(a):
     root = main_root(a.root)
     me, runtime_id = runtime_identity(a.harness, a.session, a.runtime_stdin)
     legacy = a.pointer is not None
+    if not legacy and a.require_transport_sender:
+        raise Refused("direct sender transport cannot be verified from a marker alone")
     recovering = a.recover_sha256 is not None
     if recovering:
         if not legacy or not re.fullmatch(r"[0-9a-fA-F]{64}", a.recover_sha256):
@@ -906,7 +910,7 @@ def cmd_msg_read(a):
             listed_inactive = availability in ("resumable", "unavailable")
             if availability != "live" and not (listed_inactive and marker_matches):
                 raise Refused(f"the sender's paseo-agent is {availability}; hold the message")
-        if (legacy or a.require_transport_sender) and not marker_matches and not recovering:
+        if legacy and not marker_matches and not recovering:
             raise Refused("message has no verified transport sender ID")
         if not legacy:
             # A matching marker can also come from the CLI. It cannot prove MCP transport.
@@ -968,11 +972,12 @@ def build_parser():
         s.set_defaults(fn=fn)
         if team:
             s.add_argument("--team", required=True)
-        if fn in (cmd_msg_read, cmd_msg_write):
-            s.add_argument("--runtime-stdin", action="store_true", help="read a fresh local status JSON line before the message or body")
-        if fn in (cmd_register, cmd_set_model, cmd_move_session, cmd_seat, cmd_step_down):
+        publisher = fn in (cmd_register, cmd_set_model, cmd_move_session, cmd_seat, cmd_step_down)
+        if publisher:
             s.add_argument("--migrate-team", action="store_true",
                            help="confirm all readers have upgraded before writing a mixed registry")
+        if publisher or fn in (cmd_msg_read, cmd_msg_write):
+            s.add_argument("--runtime-stdin", action="store_true", help="read a fresh local status JSON line first")
         if harness:
             s.add_argument("--harness", required=True, choices=HARNESSES)
         if session:
@@ -1022,7 +1027,7 @@ def build_parser():
     s.add_argument("--recover-sha256", help="independently confirmed payload digest for an unmarked old pointer")
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
     s.add_argument("--require-transport-sender", action="store_true",
-                   help="leave the payload in place unless the transport sender ID is verified")
+                   help="legacy marker check only; direct transport cannot be verified and is refused")
     s.add_argument("--check-paseo", action="store_true",
                    help="check sender in paseo ls; a listed non-live sender requires a matching transport ID")
     s.add_argument("--raw", action="store_true")
@@ -1036,6 +1041,12 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):  # roles, bodies and paths may be non-ASCII whatever the console code page
         sys.stdout.reconfigure(encoding="utf-8")
     try:
+        if hasattr(a, "migrate_team"):
+            if a.migrate_team:
+                # Read stdin before taking the lock. Compare the seat owner under the lock.
+                a.session, a.runtime_id = runtime_identity(a.harness, a.session, a.runtime_stdin)
+            elif a.runtime_stdin:
+                raise Invalid("--runtime-stdin on registration commands requires --migrate-team")
         a.fn(a)
     except Invalid as e:
         print(f"error: {e}", file=sys.stderr)

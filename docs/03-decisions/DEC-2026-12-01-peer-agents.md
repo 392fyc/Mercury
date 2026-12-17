@@ -115,11 +115,13 @@ fallback uses the sender's verified own Paseo ID as `PASEO_AGENT_ID` for the CLI
 envelope in the ignored `.tmp/msg/`, and sends its contents with Paseo's `--prompt-file`. A stepped-down
 registration may use this route only for its handover, with the same identity checks. The sender owns the
 file and its cleanup after admitted full-envelope delivery. Treat a CLI sender as unverified even with a matching marker.
-Without a host session variable, check a fresh local runtime snapshot before sending or accepting messages.
+Strict transport verification refuses direct output because a marker alone cannot prove the delivery path.
+Without a host session variable, check a fresh local runtime snapshot before messaging or explicit migration.
+Every explicit migration checks the publishing seat against the caller’s runtime identity.
 Defer cutover until unconfirmed legacy deliveries have been reconciled and replaced or finally disposed of.
 Coordinate all active readers before any team-key writes. Use explicit migration for a model update.
 Require IDs for new requests and task reports, with an explicit option for v1 compatibility.
-Only the migration reader consumes unread old pointers. For unmarked historical messages,
+The migration reader accepts only verifiable old pointers. For unmarked historical messages,
 independently confirm the sender, pointer and original digest, and preserve the file on recovery. Retire it and the old registration reader
 after the downstream transition and reconciliation of in-flight messages.
 

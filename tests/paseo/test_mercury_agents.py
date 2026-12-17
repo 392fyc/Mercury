@@ -166,7 +166,14 @@ class AddressTests(Base):
         self.assertEqual(path.read_text(encoding="utf-8"), legacy)
         self.assertEqual(self.run_cli(*update, "--model", "changed")[0], 3)
         self.assertEqual(path.read_text(encoding="utf-8"), legacy)
-        self.assertEqual(self.run_cli(*update, "--model", "m", "--migrate-team")[0], 0)
+        migrate = (*update, "--model", "m", "--migrate-team")
+        for env in ({}, {"CODEX_THREAD_ID": "other"}, {"CLAUDE_CODE_SESSION_ID": "s1"},
+                    {"CODEX_THREAD_ID": "s1", "PASEO_AGENT_ID": "wrong"}):
+            with self.subTest(env=env), mock.patch.dict(os.environ, env):
+                self.assertEqual(self.run_cli(*migrate)[:2], (3, ""))
+                self.assertEqual(path.read_text(encoding="utf-8"), legacy)
+        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "s1"}):
+            self.assertEqual(self.run_cli(*migrate)[0], 0)
         self.assertEqual(path.read_text(encoding="utf-8"), current)
 
     def test_mixed_version_writes_require_coordinated_cutover(self):
@@ -190,7 +197,12 @@ class AddressTests(Base):
         path.write_text(legacy + "stepped-down: true\n", encoding="utf-8")
         self.assertEqual(self.run_cli(*seat)[0], 3)
         self.assertTrue(path.exists())
-        self.assertEqual(self.run_cli(*seat, "--migrate-team")[0], 0)
+        live = {"id": "pa-2", "provider": "codex", "status": "running",
+                "runtimeInfo": {"provider": "codex", "sessionId": "new"}}
+        takeover = (*seat, "--migrate-team", "--runtime-stdin")
+        self.assertEqual(self.run_cli(*takeover, stdin=json.dumps(dict(live, id="pa-1")))[0], 3)
+        self.assertTrue(path.exists())
+        self.assertEqual(self.run_cli(*takeover, stdin=json.dumps(live))[0], 0)
         self.assertFalse(path.exists())
         self.assertIn("team: main", (self.team() / "codex-new.yaml").read_text(encoding="utf-8"))
 
@@ -1319,6 +1331,9 @@ class DirectTests(Base):
         self.assertFalse((self.root / ".tmp").exists())
         self.assertEqual(self.receive(text, "--sender-paseo-agent", "pa-1")[:2], (0, '  "你好" # first\n\n# last\n'))
         self.assertIn("unverified", self.receive(text)[2])
+        for flags in ([], ["--raw"]):
+            strict = self.receive(text, "--sender-paseo-agent", "pa-1", "--require-transport-sender", *flags)
+            self.assertEqual(strict[:2], (3, ""))
         self.assertEqual(self.receive(text, "--sender-paseo-agent", "wrong")[:2], (3, ""))
         self.assertEqual(self.receive(text.replace('request-id: "one"\n', ''))[:2], (2, ""))
         self.assertEqual(self.receive(text.replace("type: request", "type: unknown"))[:2], (2, ""))
