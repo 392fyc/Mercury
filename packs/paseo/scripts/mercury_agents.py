@@ -1073,7 +1073,9 @@ def build_parser():
 def main(argv=None):
     a = build_parser().parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):  # roles, bodies and paths may be non-ASCII whatever the console code page
-        sys.stdout.reconfigure(encoding="utf-8")
+        # A direct raw envelope already carries its original LF or CRLF terminators.
+        direct_raw = a.fn == cmd_msg_read and a.message is not None and a.raw
+        sys.stdout.reconfigure(encoding="utf-8", newline="" if direct_raw else None)
     try:
         if hasattr(a, "migrate_team"):
             if a.migrate_team:

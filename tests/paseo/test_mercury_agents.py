@@ -1556,6 +1556,15 @@ class DirectTests(Base):
         code, out, err = self.receive(message)
         self.assertEqual(code, 0, err)
         self.assertEqual(out, body)
+        env.pop("CLAUDE_CODE_SESSION_ID")
+        env["CODEX_THREAD_ID"] = "rcv"
+        for ending in ("\n", "\r\n"):
+            wire = message.replace("\r\n", "\n").replace("\n", ending).encode("utf-8")
+            raw = subprocess.run([sys.executable, "-B", str(script), "--root", str(self.root), "msg-read",
+                                  "--team", "main", "--harness", "codex", "--message", "-", "--raw"],
+                                 input=wire, capture_output=True, env=env, timeout=15)
+            self.assertEqual(raw.returncode, 0, raw.stderr.decode("utf-8", "replace"))
+            self.assertEqual(raw.stdout, wire)
 
     def test_request_needs_task(self):
         code, _, err = self.run_cli("msg-write", "--team", "main", "--from-harness", "claude", "--from-session", "snd",
