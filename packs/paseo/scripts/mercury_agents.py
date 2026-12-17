@@ -835,7 +835,16 @@ def runtime_identity(harness, session, runtime_stdin):
             raise Refused("hold message: missing host session; supply fresh status via --runtime-stdin")
         return resolve_session(harness, session), pid
 
-    # One projected get_agent_status snapshot, never saved with the message.
+    observed, current, actual = read_snapshot(("running",))
+    if observed != harness or current != resolve_session(harness, session) or (pid and pid != actual):
+        raise Refused("hold message: live snapshot conflicts with host or address")
+    return current, actual
+
+
+def read_snapshot(allowed):
+    """Read one projected get_agent_status line. Never save it with the message."""
+    if sys.stdin.isatty():
+        raise Refused("pipe fresh runtime status on stdin")
     try:
         line = getattr(sys.stdin, "buffer", sys.stdin).readline()
         snapshot = json.loads(line)
@@ -844,14 +853,13 @@ def runtime_identity(harness, session, runtime_stdin):
         if isinstance(current, str) and current.startswith("plugin:"):
             current = json.loads(current[len("plugin:"):])["data"]["sessionId"]
         actual = snapshot["id"]
-        if (snapshot["status"] != "running" or snapshot["provider"] != provider
-                or provider != ("antigravity" if harness == "agy" else harness)
-                or not isinstance(actual, str) or not actual or (pid and pid != actual)
-                or not isinstance(current, str) or not current or current != resolve_session(harness, session)):
-            raise Refused("hold message: live snapshot conflicts with host or address")
+        if (snapshot["status"] not in allowed or snapshot["provider"] != provider
+                or provider not in ("claude", "codex", "antigravity")
+                or not isinstance(actual, str) or not actual or not isinstance(current, str) or not current):
+            raise Refused("hold message: invalid runtime status")
+        return ("agy" if provider == "antigravity" else provider), current, actual
     except (KeyError, TypeError, ValueError) as e:
         raise Refused("hold message: incomplete runtime status") from e
-    return current, actual
 
 
 def cmd_msg_write(a):
@@ -899,6 +907,7 @@ def cmd_msg_read(a):
             raise Invalid("--recover-sha256 requires a legacy pointer and an independent SHA-256 digest")
         if a.require_transport_sender or a.sender_paseo_agent is not None:
             raise Refused("recovery is only for historical deliveries with no transport marker")
+        sender_status = read_snapshot(("running", "idle"))
     source = a.pointer if legacy else a.message
     text = read_stdin() if source == "-" else source
     msg = validate_message(parse_yaml(text), pointer=legacy)
@@ -911,6 +920,8 @@ def cmd_msg_read(a):
     statuses = paseo_status() if check_presence else None
     with team_lock(root, a.team):
         sd = check_route(folder, msg, "to", runtime_id)
+        if recovering and sender_status != (sd["harness"], sd["session"], sd["paseo-agent"]):
+            raise Refused("sender runtime differs from the original seat; reconcile delivery")
         marker_matches = a.sender_paseo_agent == sd["paseo-agent"]
         if a.sender_paseo_agent is not None and not marker_matches:
             raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
@@ -1035,7 +1046,7 @@ def build_parser():
     source = s.add_mutually_exclusive_group(required=True)
     source.add_argument("--message", help="full YAML message, or - for UTF-8 stdin")
     source.add_argument("--pointer", help="migration only: unread legacy pointer, or - for UTF-8 stdin")
-    s.add_argument("--recover-sha256", help="independently confirmed payload digest for an unmarked old pointer")
+    s.add_argument("--recover-sha256", help="confirmed digest for an unmarked old pointer; pipe a fresh sender status line first")
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
     s.add_argument("--require-transport-sender", action="store_true",
                    help="legacy marker check only; direct transport cannot be verified and is refused")

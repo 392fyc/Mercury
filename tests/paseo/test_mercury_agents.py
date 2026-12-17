@@ -1040,14 +1040,24 @@ class LegacyPointerTests(Base):
         original = path.read_bytes()
         digest = hashlib.sha256(original).hexdigest()
         args = ("msg-read", "--team", "main", "--harness", "codex", "--pointer", pointer)
-        for flags in (["--recover-sha256", "0" * 64],
-                      ["--recover-sha256", digest, "--sender-paseo-agent", "other"],
-                      ["--recover-sha256", digest, "--require-transport-sender"]):
-            self.assertEqual(self.run_cli(*args, *flags)[:2], (3, ""))
-        self.assertEqual(self.run_cli(*args, "--recover-sha256", digest)[:2], (0, "pending\n"))
+        live = {"id": "pa-1", "provider": "claude", "status": "idle",
+                "runtimeInfo": {"provider": "claude", "sessionId": "snd"}}
+        args += ("--recover-sha256", digest)
+        proof = json.dumps(live) + "\n"
+        for snapshot in (None, dict(live, id="other"), dict(live, status="closed"),
+                         dict(live, runtimeInfo={"provider": "claude", "sessionId": "new"}),
+                         dict(live, provider="codex", runtimeInfo={"provider": "codex", "sessionId": "snd"})):
+            with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("opened payload")):
+                self.assertEqual(self.run_cli(*args, stdin=json.dumps(snapshot))[:2], (3, ""))
+        for flags in (["--sender-paseo-agent", "other"], ["--require-transport-sender"]):
+            self.assertEqual(self.run_cli(*args, *flags, stdin=proof)[:2], (3, ""))
+        self.assertEqual(self.run_cli(*args[:-1], "0" * 64, stdin=proof)[:2], (3, ""))
+        self.assertEqual(self.run_cli(*args, stdin=proof)[:2], (0, "pending\n"))
+        piped = tuple("-" if arg == pointer else arg for arg in args)
+        self.assertEqual(self.run_cli(*piped, stdin=proof + pointer)[:2], (0, "pending\n"))
         self.assertEqual(path.read_bytes(), original)
         self.set_paseo_rows([])
-        self.assertEqual(self.run_cli(*args, "--recover-sha256", digest)[:2], (3, ""))
+        self.assertEqual(self.run_cli(*args, stdin=proof)[:2], (3, ""))
         self.assertEqual(path.read_bytes(), original)
 
     def test_verified_transport_can_read_from_a_listed_non_live_sender(self):
