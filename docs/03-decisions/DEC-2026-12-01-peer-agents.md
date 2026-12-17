@@ -119,7 +119,8 @@ Strict transport verification refuses direct output because a marker alone canno
 Without a host session variable, check a fresh local runtime snapshot before messaging or explicit migration.
 Explicit migration requires the caller’s host, session and independent Paseo ID, including on a session move.
 Defer cutover until unconfirmed legacy deliveries have been reconciled and replaced or finally disposed of.
-Coordinate all active readers before any team-key writes. Use explicit migration for a model update.
+Coordinate all active readers before team-key writes. Retained handoffs only gate their own replacement.
+Unreadable registrations prevent route verification, even if both apparent parties are readable.
 Require IDs for new requests and task reports, with an explicit option for v1 compatibility.
 The migration reader accepts only verifiable old pointers. For unmarked historical messages,
 independently confirm the sender, pointer and original digest, and preserve the file on recovery. Retire it and the old registration reader

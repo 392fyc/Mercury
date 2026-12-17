@@ -487,13 +487,19 @@ def require_cutover(root, a, owner):
         if a.runtime_id != owner:
             raise Refused("runtime ID does not match the migrating seat")
         return
-    for path in team_dir(root, a.team).glob("*.yaml"):
+    own = addr_path(root, a.team, a.harness, resolve_session(a.harness, a.session))
+    predecessor = own.with_name(a.predecessor + ".yaml") if a.fn == cmd_seat else None
+    for path in own.parent.glob("*.yaml"):
         try:
-            data = parse_yaml(read_text(path))
+            if "lane" not in parse_yaml(read_text(path)):
+                continue
+            seat = read_team_address(path, a.team)
         except Invalid:
-            continue  # Unparseable files cannot be seats. Keep them visible as invalid in list.
-        if "lane" in data:
-            raise Refused("upgrade all team readers first, then confirm with --migrate-team")
+            continue  # Malformed or misplaced files are not readers.
+        # A retained handoff affects only operations on that exact seat.
+        if seat.get("stepped-down") and path not in (own, predecessor):
+            continue
+        raise Refused("upgrade all team readers first, then confirm with --migrate-team")
 
 
 def cmd_register(a):
@@ -510,13 +516,15 @@ def cmd_register(a):
     print(f"registered {path}")
 
 
-def address_rows(paths, team):
+def address_rows(paths, team, *, routing=False):
     rows = []
     for path in paths:
         row = {"file": path.name, "valid": True, "errors": []}
         try:
             row["data"] = read_team_address(path, team)
         except (Invalid, OSError) as e:
+            if routing and isinstance(e, OSError):
+                raise Refused("cannot verify unique addresses: unreadable registration") from e
             row.update(valid=False, errors=[str(e)])
         rows.append(row)
     return rows
@@ -802,7 +810,7 @@ def message_seat(rows, party, role, handover=False):
 
 
 def check_route(folder, msg, local, runtime_id):
-    rows = address_rows(sorted(folder.glob("*.yaml")), folder.name)
+    rows = address_rows((p for p in folder.iterdir() if p.match("*.yaml")), folder.name, routing=True)
     sender = message_seat(rows, msg["from"], "sender", msg["type"] == "handover")
     recipient = message_seat(rows, msg["to"], "recipient")
     own = sender if local == "from" else recipient

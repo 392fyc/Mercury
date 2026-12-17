@@ -176,6 +176,22 @@ class AddressTests(Base):
             self.assertEqual(self.run_cli(*migrate)[0], 0)
         self.assertEqual(path.read_text(encoding="utf-8"), current)
 
+    def test_retained_legacy_records_do_not_freeze_upgraded_seats(self):
+        self.assertEqual(self.reg()[0], 0)
+        self.assertEqual(self.reg(session="old", paseo="pa-old")[0], 0)
+        old = self.team() / "codex-old.yaml"
+        retained = old.read_bytes().replace(b"team:", b"lane:") + b"stepped-down: true\n"
+        old.write_bytes(retained)
+        bad = self.team() / "codex-bad.yaml"
+        bad.write_bytes(ma.dump_address(dict(ma.read_address(self.team() / "codex-s1.yaml"),
+                                             team="other", session="bad")).replace("team:", "lane:").encode())
+        self.assertEqual(self.reg(session="new", paseo="pa-new")[0], 0)
+        target = ("--team", "main", "--harness", "codex", "--session", "s1")
+        self.assertEqual(self.run_cli("set-model", *target, "--model", "changed")[0], 0)
+        self.assertEqual(self.run_cli("step-down", *target)[0], 0)
+        self.assertEqual(old.read_bytes(), retained)
+        self.assertTrue(bad.exists())
+
     def test_migration_move_requires_independent_paseo_id(self):
         self.assertEqual(self.reg(session="mine", paseo="me", roles="review")[0], 0)
         self.assertEqual(self.reg(session="peer", paseo="other", roles="integration")[0], 0)
@@ -1370,6 +1386,23 @@ class DirectTests(Base):
             msg = ma.parse_yaml(raw)
             self.assertEqual((msg["from"]["session"], msg["task"], msg["request-id"]), ("snd", "#882", expected))
             self.assertEqual(raw, text)
+
+    def test_unreadable_duplicate_holds_both_directions(self):
+        text = self.send("--request-id", "r")[1]
+        other = self.team() / "codex-other.yaml"
+        recipient = ma.read_address(self.team() / "codex-rcv.yaml")
+        other.write_text(ma.dump_address(dict(recipient, session="other")), encoding="utf-8")
+        read = ma.read_text
+
+        def denied(path):
+            if path == other:
+                raise PermissionError("temporarily unreadable")
+            return read(path)
+
+        with mock.patch.object(ma, "read_text", side_effect=denied):
+            self.assertEqual(self.send("--request-id", "r")[:2], (3, ""))
+            self.assertEqual(self.receive(text)[:2], (3, ""))
+            self.assertIn("INVALID", self.run_cli("list", "--team", "main")[1])
 
     def test_ambiguous_recipient_holds_both_directions(self):
         text = self.send("--request-id", "r")[1]
