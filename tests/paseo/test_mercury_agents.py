@@ -172,9 +172,31 @@ class AddressTests(Base):
             with self.subTest(env=env), mock.patch.dict(os.environ, env):
                 self.assertEqual(self.run_cli(*migrate)[:2], (3, ""))
                 self.assertEqual(path.read_text(encoding="utf-8"), legacy)
-        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "s1"}):
+        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "s1", "PASEO_AGENT_ID": "pa-1"}):
             self.assertEqual(self.run_cli(*migrate)[0], 0)
         self.assertEqual(path.read_text(encoding="utf-8"), current)
+
+    def test_migration_move_requires_independent_paseo_id(self):
+        self.assertEqual(self.reg(session="mine", paseo="me", roles="review")[0], 0)
+        self.assertEqual(self.reg(session="peer", paseo="other", roles="integration")[0], 0)
+        self.set_paseo_rows([{"id": pid, "status": "running"} for pid in ("me", "other")])
+        old, peer = (self.team() / f"codex-{name}.yaml" for name in ("mine", "peer"))
+        for path in (old, peer):
+            path.write_bytes(path.read_bytes().replace(b"team:", b"lane:"))
+        original = {p: p.read_bytes() for p in (old, peer)}
+        os.environ["CODEX_THREAD_ID"] = "new"
+        move = ("move-session", "--team", "main", "--harness", "codex", "--migrate-team")
+        wrong = (*move, "--from-session", "peer", "--paseo-agent", "other")
+        live = json.dumps({"id": "me", "provider": "codex", "status": "running",
+                           "runtimeInfo": {"provider": "codex", "sessionId": "new"}})
+        for flags in ([], ["--runtime-stdin"]):
+            self.assertEqual(self.run_cli(*wrong, *flags, stdin=live)[0], 3)
+            self.assertEqual({p: p.read_bytes() for p in self.team().iterdir()}, original)
+        self.assertEqual(self.run_cli(*move, "--from-session", "mine", "--paseo-agent", "me",
+                                      "--runtime-stdin", stdin=live)[0], 0)
+        self.assertEqual(peer.read_bytes(), original[peer])
+        self.assertFalse(old.exists())
+        self.assertEqual(ma.read_address(self.team() / "codex-new.yaml")["roles"], ["review"])
 
     def test_mixed_version_writes_require_coordinated_cutover(self):
         self.assertEqual(self.reg(session="old")[0], 0)

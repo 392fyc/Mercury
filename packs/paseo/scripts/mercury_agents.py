@@ -482,7 +482,9 @@ def new_address(a, session, roles):
 def require_cutover(root, a, owner):
     """Under the team lock, protect old readers before publishing any new-format entry."""
     if a.migrate_team:
-        if a.runtime_id and a.runtime_id != owner:
+        if not a.runtime_id:
+            raise Refused("migration requires a host Paseo ID or fresh status via --runtime-stdin")
+        if a.runtime_id != owner:
             raise Refused("runtime ID does not match the migrating seat")
         return
     for path in team_dir(root, a.team).glob("*.yaml"):

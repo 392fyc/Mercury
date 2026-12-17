@@ -117,7 +117,7 @@ registration may use this route only for its handover, with the same identity ch
 file and its cleanup after admitted full-envelope delivery. Treat a CLI sender as unverified even with a matching marker.
 Strict transport verification refuses direct output because a marker alone cannot prove the delivery path.
 Without a host session variable, check a fresh local runtime snapshot before messaging or explicit migration.
-Every explicit migration checks the publishing seat against the caller’s runtime identity.
+Explicit migration requires the caller’s host, session and independent Paseo ID, including on a session move.
 Defer cutover until unconfirmed legacy deliveries have been reconciled and replaced or finally disposed of.
 Coordinate all active readers before any team-key writes. Use explicit migration for a model update.
 Require IDs for new requests and task reports, with an explicit option for v1 compatibility.

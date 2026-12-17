@@ -432,7 +432,9 @@ unaccounted for.** A pending record alone is insufficient. Confirm receipt of re
 
 All owners, including those in old worktrees, must verify the roster via `list --team T --json` with the
 upgraded main checkout tool before each uses `set-model --migrate-team` with its current model.
-Every explicit migration checks the caller’s host, session and available Paseo ID against the publishing seat.
+Every explicit migration checks the host, session and Paseo ID against the publishing seat.
+Without an inherited `PASEO_AGENT_ID`, supply fresh `--runtime-stdin` evidence even with a session variable.
+For `move-session` this ID must also match the old registration. Never copy it from the old address.
 While old keys remain, all registration publishers (`register`, `step-down`, `move-session`, `seat`, `set-model`)
 require that confirmation of coordinated cutover. Recheck roles and addresses. Never resume old tools.
 
