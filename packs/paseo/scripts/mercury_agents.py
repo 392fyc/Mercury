@@ -930,16 +930,23 @@ def cmd_msg_read(a):
                 raise Refused("could not read the Paseo agent list")
             availability = paseo_availability(statuses, sd["paseo-agent"])
             listed_inactive = availability in ("resumable", "unavailable")
-            if availability != "live" and not (listed_inactive and marker_matches):
+            if availability != "live" and not (legacy and listed_inactive and marker_matches):
                 raise Refused(f"the sender's paseo-agent is {availability}; hold the message")
         if legacy and not marker_matches and not recovering:
             raise Refused("message has no verified transport sender ID")
         if legacy:
-            read_legacy_payload(root, msg, a.raw, a.recover_sha256)
-            return
-    # Direct delivery consumes no file. A slow reader must not block other seats.
-    print("sender transport unverified without independent MCP evidence", file=sys.stderr)
-    print(text if a.raw else msg["body"], end="")
+            real, output = read_legacy_payload(root, msg, a.raw, a.recover_sha256)
+            if not recovering:
+                # Only consuming a file requires serialization through successful output.
+                write_payload(output)
+                os.unlink(real)
+                return
+    if recovering:
+        print("historical sender marker unavailable; reconcile before acting, original retained", file=sys.stderr)
+        write_payload(output)
+    else:
+        print("sender transport unverified without independent MCP evidence", file=sys.stderr)
+        print(text if a.raw else msg["body"], end="")
 
 
 def read_legacy_payload(root, ptr, raw, digest):
@@ -964,18 +971,19 @@ def read_legacy_payload(root, ptr, raw, digest):
             text = data.decode("utf-8")
         except UnicodeDecodeError as e:
             raise Invalid("legacy message is not UTF-8") from e
-        print("historical sender marker unavailable; reconcile before acting, original retained", file=sys.stderr)
     msg = validate_message(parse_yaml(text))
     for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
         if msg.get(k) != ptr.get(k):
             raise Refused(f"message {k} differs from the pointer; leaving the file in place")
-    try:  # the body must reach the reader before the only copy is deleted
-        print(text if raw else msg.get("body", ""), end="")
+    return real, text if raw else msg.get("body", "")
+
+
+def write_payload(output):
+    try:
+        print(output, end="")
         sys.stdout.flush()
     except (OSError, ValueError) as e:
         raise Refused(f"could not write the message out ({e}); leaving the file in place")
-    if digest is None:
-        os.unlink(real)
 
 
 def cmd_msg_check(a):

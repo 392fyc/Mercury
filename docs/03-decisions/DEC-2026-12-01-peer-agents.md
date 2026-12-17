@@ -54,8 +54,8 @@ message. A pause or Stop reported in the team or visible in the queue holds deli
 resumes the peer. Hold sends to `initializing` or `error` and recheck at the recorded follow-up.
 A settled, resumable error runtime without pending work may be collected into `closed`.
 Recheck identity, availability and pause status after that transition.
-The provider-switch and handoff checks apply to every send. A receiver may read an already delivered
-message from a listed non-live sender when the transport identifies its unique registration.
+The provider-switch and handoff checks apply to every send. Direct reads require a live sender.
+The exception for a listed non-live sender with a matching marker applies only to legacy pointer consumption.
 An unavailable agent keeps its seat and PR ownership. The dispatch guide defines when an absent address can
 be pruned and how the owner rejoins.
 Agents skip stale address files. The address book cleans itself, as the user decided in #833 ("Lane records must clean up their own expired entries so they do not grow without bound"): an agent starting in a team removes the team's stale files first. The paseo pack's team tool (`mercury_agents.py`, #833) writes and checks the address files and checks complete messages. It deletes another agent's file only in two cases: a stepped-down predecessor's file when the successor takes the seat, and a stale file in `prune`. `prune` requires the ID to be missing from both successful Paseo lists and keeps stepped-down, invalid and Git-tracked files for the user.

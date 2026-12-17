@@ -1054,7 +1054,15 @@ class LegacyPointerTests(Base):
         self.assertEqual(self.run_cli(*args[:-1], "0" * 64, stdin=proof)[:2], (3, ""))
         self.assertEqual(self.run_cli(*args, stdin=proof)[:2], (0, "pending\n"))
         piped = tuple("-" if arg == pointer else arg for arg in args)
-        self.assertEqual(self.run_cli(*piped, stdin=proof + pointer)[:2], (0, "pending\n"))
+        original_print = print
+
+        def unlocked(*args, **kwargs):
+            self.assertFalse((self.team() / ".lock").exists())
+            original_print(*args, **kwargs)
+
+        with mock.patch.object(ma, "print", unlocked, create=True):
+            self.assertEqual(self.run_cli(*piped, stdin=proof + pointer)[:2], (0, "pending\n"))
+            self.assertEqual(self.run_cli(*piped, "--raw", stdin=proof + pointer)[:2], (0, original.decode()))
         self.assertEqual(path.read_bytes(), original)
         self.set_paseo_rows([])
         self.assertEqual(self.run_cli(*args, stdin=proof)[:2], (3, ""))
@@ -1400,6 +1408,15 @@ class DirectTests(Base):
             msg = ma.parse_yaml(raw)
             self.assertEqual((msg["from"]["session"], msg["task"], msg["request-id"]), ("snd", "#882", expected))
             self.assertEqual(raw, text)
+
+    def test_direct_marker_does_not_override_inactive_sender(self):
+        text = self.send("--request-id", "r")[1]
+        flags = ("--check-paseo", "--sender-paseo-agent", "pa-1")
+        for status in ("closed", "initializing", "error"):
+            self.set_paseo_rows([{"id": "pa-1", "status": status}])
+            self.assertEqual(self.receive(text, *flags)[:2], (3, ""))
+        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
+        self.assertEqual(self.receive(text, *flags)[0], 0)
 
     def test_direct_output_releases_team_lock_before_writing(self):
         text = self.send("--request-id", "r")[1]

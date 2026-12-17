@@ -324,7 +324,8 @@ with a task carries a request ID. Omit the ID for handovers and taskless announc
   metadata whenever present, never from the envelope. Strict `--require-transport-sender` refuses all direct output because the
   marker cannot distinguish CLI from injected MCP. Hold work requiring proof of transport.
   Add `--check-paseo` whenever the CLI is available. Hold if presence is unknown.
-  A listed non-live sender requires a matching transport ID.
+  For direct reads confirm a live sender (`running` or `idle`), using current MCP status if the CLI is
+  unavailable. Only marked legacy pointers allow a matching transport ID from a listed non-live sender.
   Keep replies pending while the return route is held. Use `--raw` for the checked envelope.
 - Both commands check format, unique parties and active recipient. Hold on any registration I/O failure. Only `handover`
   may come from a stepped-down sender. Reading checks the actual receiving address and rejects a
