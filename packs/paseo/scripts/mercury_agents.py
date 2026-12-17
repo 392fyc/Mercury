@@ -1059,7 +1059,7 @@ def build_parser():
     s.add_argument("--require-transport-sender", action="store_true",
                    help="legacy marker check only; direct transport cannot be verified and is refused")
     s.add_argument("--check-paseo", action="store_true",
-                   help="check sender in paseo ls; a listed non-live sender requires a matching transport ID")
+                   help="require live sender in paseo ls; only marked legacy pointers allow listed inactive senders")
     s.add_argument("--raw", action="store_true")
     s = add("msg-check", cmd_msg_check, team=False, harness=False, session=False)
     s.add_argument("file")
