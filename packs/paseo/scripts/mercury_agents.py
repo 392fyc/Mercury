@@ -479,6 +479,19 @@ def new_address(a, session, roles):
     return d
 
 
+def require_cutover(root, a):
+    """Under the team lock, protect old readers before publishing any new-format entry."""
+    if a.migrate_team:
+        return
+    for path in team_dir(root, a.team).glob("*.yaml"):
+        try:
+            data = parse_yaml(read_text(path))
+        except Invalid:
+            continue  # Unparseable files cannot be seats. Keep them visible as invalid in list.
+        if "lane" in data:
+            raise Refused("upgrade all team readers first, then confirm with --migrate-team")
+
+
 def cmd_register(a):
     root = main_root(a.root)
     session = resolve_session(a.harness, a.session)
@@ -486,6 +499,7 @@ def cmd_register(a):
     path = addr_path(root, a.team, a.harness, session)
     require_ignored(root, path, "/.mercury/agents/")
     with team_lock(root, a.team):
+        require_cutover(root, a)
         if not os.path.lexists(path):
             require_unique_paseo_address(root, a.team, d["paseo-agent"])
         write_file(path, dump_address(d), exclusive=True)
@@ -591,6 +605,7 @@ def read_own(path, a, session):
 def cmd_step_down(a):
     root, session, path = _own(a)
     with team_lock(root, a.team):
+        require_cutover(root, a)
         d = read_own(path, a, session)
         require_unique_paseo_address(root, a.team, d["paseo-agent"], allowed=(path,))
         d["stepped-down"] = True
@@ -608,8 +623,7 @@ def cmd_set_model(a):
         if d["model"] == a.model and not a.migrate_team:
             print(f"model unchanged: {a.model}")
             return
-        if not a.migrate_team and "team" not in parse_yaml(read_text(path)):
-            raise Refused("upgrade all team readers before using set-model --migrate-team")
+        require_cutover(root, a)
         old, d["model"] = d["model"], a.model
         write_file(path, dump_address(validate_address(d)))
     print(f"model updated: {old} -> {a.model} in {path}")
@@ -625,6 +639,7 @@ def cmd_move_session(a):
     if os.path.normcase(str(old)) == os.path.normcase(str(new)):
         raise Invalid("--from-session and --session identify the same address file")
     with team_lock(root, a.team):
+        require_cutover(root, a)
         for path in (old, new):
             require_ignored(root, path, "/.mercury/agents/")
         if old.is_symlink():
@@ -680,6 +695,7 @@ def cmd_seat(a):
     pre = team_dir(root, a.team) / f"{a.predecessor}.yaml"
     require_ignored(root, pre, "/.mercury/agents/")
     with team_lock(root, a.team):
+        require_cutover(root, a)
         if not pre.is_file():
             raise Refused(f"predecessor file {pre.name} does not exist")
         if os.path.normcase(str(pre)) == os.path.normcase(str(path)):
@@ -789,9 +805,10 @@ def check_route(folder, msg):
 
 
 def message_session(harness, session):
-    host = os.environ.get(ENV_SESSION[harness]) if harness in ENV_SESSION else None
-    if host and session and host != session:
-        raise Refused("message session differs from the current host session")
+    for current, variable in ENV_SESSION.items():
+        host_session = os.environ.get(variable)
+        if host_session and (current != harness or (session and host_session != session)):
+            raise Refused("message harness or session conflicts with the host environment")
     return resolve_session(harness, session)
 
 
@@ -922,6 +939,9 @@ def build_parser():
         s.set_defaults(fn=fn)
         if team:
             s.add_argument("--team", required=True)
+        if fn in (cmd_register, cmd_set_model, cmd_move_session, cmd_seat, cmd_step_down):
+            s.add_argument("--migrate-team", action="store_true",
+                           help="confirm all readers have upgraded before writing a mixed registry")
         if harness:
             s.add_argument("--harness", required=True, choices=HARNESSES)
         if session:
@@ -939,7 +959,6 @@ def build_parser():
     add("step-down", cmd_step_down)
     s = add("set-model", cmd_set_model)
     s.add_argument("--model", required=True, help="the model the host reports for this session now")
-    s.add_argument("--migrate-team", action="store_true", help="rewrite own registration after all readers upgrade")
     s = add("move-session", cmd_move_session)
     s.add_argument("--from-session", required=True, help="the previous host session for this Paseo agent")
     s.add_argument("--paseo-agent", required=True)

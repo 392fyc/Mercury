@@ -233,7 +233,9 @@ Without such an owner the user-facing session owning that PR integrates it.
 
 - Use `--team T` for all commands except `msg-check`. For your seat add `--harness H` and the host session:
   `CLAUDE_CODE_SESSION_ID` for `claude`, `CODEX_THREAD_ID` for `codex`, explicit `--session ID` for `agy`.
-  Never guess. Check harness and session at turn start, before sending and after a refusal or apparent closure.
+  For messages, conflicting host variables or a different explicit address cause refusal. Without a
+  host variable, verify the actual host and session independently before supplying them. Never guess.
+  Check harness and session at turn start, before sending and after a refusal or apparent closure.
 - At a new seat, check for an existing registration under your Paseo ID first. If none, `prune` then
   `register --model M --paseo-agent ID --roles R [--name N]`. Use comma-separated role names or a description.
   `register` and `seat` require a live ID when the list is readable. A warning about an unreadable list
@@ -415,10 +417,19 @@ verified successor resends confirmed misses with the same content, version and I
 
 **Migration only.** Keep the team directory name. Old keys are read with a warning. Never mix keys
 in one file. Before any registration writes (including new seats, moves and handoffs), pause team changes,
-inventory all active seats and reconcile open sends. Have each owner switch to the same upgraded main
+inventory active seats, open sends and unread old pointers. Old senders did not automatically record
+digests. For unmarked backlog without independent proof, retain the original and reconcile with the
+verified sender or successor before cutover. Confirm redelivery of missed work under the original ID
+or return saved results. Record unresolved items privately with original requester, task, ID or run,
+file, known effects, owner and next check. Never mark them complete or drop the reader on cutover.
+
+Have each owner switch to the same upgraded main
 checkout tool even from older worktrees. Confirm each can run `list --team T --json` and sees the
 expected members before any owner uses `set-model --migrate-team` with its current model. Check all
-registrations and roles again before resuming. Do not overwrite another seat or resume old tools.
+registrations and roles again before resuming. While old keys remain, publishing a registration via
+`register`, `step-down`, `move-session`, `seat` or `set-model` requires the same `--migrate-team`
+confirmation. It attests to the coordinated upgrade, not permission to change another seat.
+Do not resume old tools.
 
 For unread legacy pointers only, use `--pointer - --sender-paseo-agent ID` with the observed ID.
 Normal consumption requires a matching marker and checks Paseo presence, even without optional flags.

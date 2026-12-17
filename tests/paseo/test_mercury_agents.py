@@ -169,6 +169,31 @@ class AddressTests(Base):
         self.assertEqual(self.run_cli(*update, "--model", "m", "--migrate-team")[0], 0)
         self.assertEqual(path.read_text(encoding="utf-8"), current)
 
+    def test_mixed_version_writes_require_coordinated_cutover(self):
+        self.assertEqual(self.reg(session="old")[0], 0)
+        path = self.team() / "codex-old.yaml"
+        legacy = path.read_text(encoding="utf-8").replace("team:", "lane:")
+        path.write_text(legacy, encoding="utf-8")
+        opts = ("--team", "main", "--harness", "codex")
+        move = ("move-session", *opts, "--from-session", "old", "--session", "moved", "--paseo-agent", "pa-1")
+        step = ("step-down", *opts, "--session", "old")
+        join = ("--session", "new", "--model", "m", "--paseo-agent", "pa-2")
+        seat = ("seat", *opts, *join, "--predecessor", "codex-old")
+        self.set_paseo_rows([{"id": pid, "status": "idle"} for pid in ("pa-1", "pa-2")])
+        for cmd in (step, move, ("register", *opts, *join, "--roles", "review")):
+            with self.subTest(cmd=cmd[0]):
+                code, _, err = self.run_cli(*cmd)
+                self.assertEqual(code, 3, err)
+                self.assertIn("--migrate-team", err)
+                self.assertEqual(path.read_text(encoding="utf-8"), legacy)
+                self.assertEqual(list(self.team().iterdir()), [path])
+        path.write_text(legacy + "stepped-down: true\n", encoding="utf-8")
+        self.assertEqual(self.run_cli(*seat)[0], 3)
+        self.assertTrue(path.exists())
+        self.assertEqual(self.run_cli(*seat, "--migrate-team")[0], 0)
+        self.assertFalse(path.exists())
+        self.assertIn("team: main", (self.team() / "codex-new.yaml").read_text(encoding="utf-8"))
+
     def test_round_trip(self):
         self.assertEqual(self.reg(session="a", roles="implementation,integration")[0], 0)
         code, out, _ = self.run_cli("list", "--team", "main")
@@ -1253,7 +1278,6 @@ class LegacyPointerTests(Base):
 class DirectTests(Base):
     def setUp(self):
         super().setUp()
-        os.environ["CODEX_THREAD_ID"] = "rcv"
         self.assertEqual(self.reg(session="rcv", paseo="pa-rcv")[0], 0)
         self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
 
@@ -1263,7 +1287,8 @@ class DirectTests(Base):
                             "--task", "#882", "--body", "-", *extra, stdin='  "你好" # first\n\n# last')
 
     def receive(self, text, *extra):
-        return self.run_cli("msg-read", "--team", "main", "--harness", "codex", "--message", "-", *extra, stdin=text)
+        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": os.environ.get("CODEX_THREAD_ID", "rcv")}):
+            return self.run_cli("msg-read", "--team", "main", "--harness", "codex", "--message", "-", *extra, stdin=text)
 
     def test_correlated_sends_do_not_silently_downgrade(self):
         for kind in ("request", "report"):
@@ -1316,6 +1341,17 @@ class DirectTests(Base):
         self.assertEqual(self.send("--request-id", "r", "--print-file")[:2], (3, ""))
         self.assertFalse((self.root / ".tmp").exists())
 
+    def test_switched_host_cannot_use_explicit_old_address(self):
+        text = self.send("--request-id", "r")[1]
+        # The same Paseo ID still has the old registration. Only the runtime has changed.
+        args = ("msg-read", "--team", "main", "--harness", "codex", "--session", "rcv", "--message", "-")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "rcv", "PASEO_AGENT_ID": "pa-rcv"}):
+            self.assertEqual(self.run_cli(*args, stdin=text)[:2], (3, ""))
+            with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "rcv"}):
+                self.assertEqual(self.run_cli(*args, stdin=text)[:2], (3, ""))
+        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "snd"}):
+            self.assertEqual(self.send("--request-id", "r")[:2], (3, ""))
+
     def test_successor_cannot_accept_old_message(self):
         text = self.send("--request-id", "one")[1]
         self.set_paseo_rows([{"id": "pa-rcv", "status": "idle"}])
@@ -1332,7 +1368,7 @@ class DirectTests(Base):
         self.assertEqual(self.receive(text)[:2], (3, ""))
         self.assertEqual(self.send("--request-id", "r")[:2], (3, ""))
         self.assertEqual(self.receive(self.send(kind="handover")[1])[0], 0)
-        self.assertEqual(self.run_cli("step-down", "--team", "main", "--harness", "codex")[0], 0)
+        self.assertEqual(self.run_cli("step-down", "--team", "main", "--harness", "codex", "--session", "rcv")[0], 0)
         self.assertEqual(self.send(kind="handover")[:2], (3, ""))
 
     def test_restricted_body_never_read_or_written(self):
