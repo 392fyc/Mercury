@@ -46,7 +46,7 @@
     ".mercury/packs/core/roles/reviewer.md": "8c1d066ea53a0557c81899fb4c6417a461aff3f8b972bed78e0682effdb46609",
     ".mercury/packs/core/rules/mercury-git-safety.rules": "a755ec542cfbbc42dd496613fc7978a3c9d0c02b94868c8c1e8338be656b22c7",
     ".mercury/packs/core/skills/handoff/SKILL.md": "1373d4d5e8045a6114f02e044cb91c4ef5c6ac3583a421a9e5810971aa5ccca8",
-    ".mercury/packs/core/skills/handoff/references/acceptance-cases.md": "ce48a104018e185e9d7d4e662693b1efe9016d2d98c1c2530c05c8a8f78220ad",
+    ".mercury/packs/core/skills/handoff/references/acceptance-cases.md": "17ef651b920385a503244c76453d9ca9c2ce86bf171737d1b1dfca78b3e84f4f",
     ".mercury/packs/core/skills/handoff/references/transfer-contract.md": "8280975cae9eb23d02793dfaafa8bfa339bc7f7fe81b6f789e128beb5ad5e80e",
     ".mercury/packs/core/skills/image-api/SKILL.md": "bcd245414c2a397f9c6d97afadbb67132e95d7041ea3c7142de332af2f0a9834",
     ".mercury/packs/core/skills/image-api/references/usage.md": "87bbb1328445018c2c0e5356d3bbb9ae50306ff4fd66f792be1e12e1ffb39f1f",
@@ -68,8 +68,8 @@
     ".mercury/packs/kb/scripts/kb_check.py": "96c01a2bc29ec76c032c00efdeb6b27fd7ad0cdab275f3f922032de72a8daec6",
     ".mercury/packs/kb/templates/issue-task.md": "3aa2a38a303c926ccb3f1ac8f0809553bf6896fbc7aa4dfb050cc82fa3ccc024",
     ".mercury/packs/kb/templates/pull_request_template.md": "f7fcb55fdaafd742b13e7b6443889058cb7ff0743090a18d2538375223c135ce",
-    ".mercury/packs/paseo/agents.md": "222a54655c997f16b92628305566cb113fb4bf4fc5355df94431f94f0e9edd4c",
-    ".mercury/packs/paseo/docs/mercury-dispatch.md": "1d6c7b46f9aefe78247603012c00abb42b78a1ff7e01aa88b0ae28bf6ce95cdb",
+    ".mercury/packs/paseo/agents.md": "fabd22d23018dbe567ef85731b1e870aa03ed27c2538eca9f8b6c847c2720051",
+    ".mercury/packs/paseo/docs/mercury-dispatch.md": "1afc0535ac413ac902f4e37c6770f90855a00b1496b4e1a55381758ca6953518",
     ".mercury/packs/paseo/docs/peer-start-prompt.md": "c91ab97bc2d4175b9ab2b7b4c4e435d0079ab8696aa89556371999f002d1b572",
     ".mercury/packs/paseo/pack.json": "94b93cd78f964b1636b57860c3b5e434275167c34e2e4c831b82a4b60c472eeb",
     ".mercury/packs/paseo/rules/mercury-paseo.rules": "bc8f2ab085e27cf1fb63dfceb7f0d5aafb1d17c90fe0100b3b6476fad5fd63fc",
@@ -94,7 +94,7 @@
   "mercury_json_sha256": "b5ea859837097cfc828902351f083ac5182378077e8f948a714422af3ebca546",
   "schema_version": 1,
   "sections": {
-    "AGENTS.md": "55bd99ef1b9a12072056c0e7fe26e78a3bf0688729e657a1c8a72821ed3c84dd"
+    "AGENTS.md": "d668f563db725bd0ed63199fbb4cb233e26505939b2a06c40479036da8fad310"
   },
   "source": "self"
 }
