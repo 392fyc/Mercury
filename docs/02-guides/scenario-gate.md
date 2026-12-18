@@ -15,7 +15,7 @@ project's ownership plays no part in these decisions (#779, #884). See the
 
 The hook looks for phrases in the first 600 characters of typed text and announces the match when a check
 opens. It ignores pasted blocks, notices beginning with `<`, recognized dispatched sessions and peer
-prompts beginning with `mercury-message:` or the legacy `{mercury-message:` (#863). Those prompts
+prompts beginning with `mercury-message:` (#863). Those prompts
 cannot start or cancel a check. Short follow-ups can miss the trigger phrases. Use an explicit prefix
 to start a check when needed.
 
