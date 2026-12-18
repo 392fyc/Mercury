@@ -46,7 +46,7 @@
     ".mercury/packs/core/roles/reviewer.md": "8c1d066ea53a0557c81899fb4c6417a461aff3f8b972bed78e0682effdb46609",
     ".mercury/packs/core/rules/mercury-git-safety.rules": "a755ec542cfbbc42dd496613fc7978a3c9d0c02b94868c8c1e8338be656b22c7",
     ".mercury/packs/core/skills/handoff/SKILL.md": "f5fcdcbfab3eca23c434d93c655c7dd5ef9cc84b9fae2a9af39eb15da390c87d",
-    ".mercury/packs/core/skills/handoff/references/acceptance-cases.md": "46dda966a5002e64784fdce1841e52eda3a263b704081abb766266826db34537",
+    ".mercury/packs/core/skills/handoff/references/acceptance-cases.md": "695eb26f870e6ff8edd417f6070e8d9d265fb4604394e76ce2cf1c38bd980ced",
     ".mercury/packs/core/skills/handoff/references/transfer-contract.md": "8280975cae9eb23d02793dfaafa8bfa339bc7f7fe81b6f789e128beb5ad5e80e",
     ".mercury/packs/core/skills/image-api/SKILL.md": "bcd245414c2a397f9c6d97afadbb67132e95d7041ea3c7142de332af2f0a9834",
     ".mercury/packs/core/skills/image-api/references/usage.md": "87bbb1328445018c2c0e5356d3bbb9ae50306ff4fd66f792be1e12e1ffb39f1f",
