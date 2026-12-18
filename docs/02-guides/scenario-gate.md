@@ -89,5 +89,10 @@ Each host has its own user-level script, registration and session records. At se
 check opens, the hook removes state files older than 30 days. Record changes, backups and
 rollback steps in the Mercury Issue. On migration, an open check keeps its original start time and inherits
 the old block count. The hook checks role declarations once for that check. Earlier prompts may still
-influence a resumed conversation. Verify both a new thread and a resumed one after changes. If Codex skips
-a changed hook definition, check its trust status in `/hooks`.
+influence a resumed conversation.
+
+After a change, test a new thread and resume an old one on each affected host.
+If the Codex hook registration changed, restart Codex before running either test.
+Check the loaded definition and its [trust status](https://developers.openai.com/codex/hooks/#review-and-trust-hooks)
+in `/hooks`. Checking trust alone does not establish that the running session loaded the change.
+In both threads, confirm that the intended hook ran and that its state matches the delivery result.
