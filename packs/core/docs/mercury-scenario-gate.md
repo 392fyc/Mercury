@@ -1,10 +1,9 @@
 # Scenario gate: project settings
 
-The scenario gate is a user-level hook (Mercury #779). It makes two things checkable instead of merely requested:
-external claims are looked up and verified, and a project's own rules are read before work that depends on them.
+The user-level scenario gate checks research evidence and required project reading.
 What the hook does, and what it cannot do, is described in Mercury's guide `docs/02-guides/scenario-gate.md`.
 
-A project takes part by keeping one file, `.mercury/gate.json`, at its root. The file belongs to the project: Mercury
+Declare required reading in `.mercury/gate.json` at the project root. The project owns this file. Mercury
 ships the template next to this page (`mercury-gate.template.json`) and never writes or updates the project's copy.
 Copy the template to `.mercury/gate.json`, commit it, and adjust it to the repository.
 
@@ -44,12 +43,13 @@ Choosing the lists:
   several teams work on different parts needs this; so does a rule document split into a core page and topic pages.
 - A group can only name files of this project. Reading that has to come from elsewhere (another repository, a
   service) cannot be enforced here: list the page that tells the agent how to fetch it.
-- The design check has no path to go by, so it names the general list and every group, and the agent reads the
-  groups that bear on the output.
-- A file the Read tool cannot return in one call needs `allow_large: true`; a file over the tool's size limit cannot
-  be satisfied at all, so split it or list a shorter digest.
+- A design delivery has no target path. The hook checks the general list and all groups. For an edit,
+  it checks the general list and the groups that match the file being changed.
+- If a file is too large for one read, use line ranges that cover it from the first line through the last.
+  The ranges must report the same total line count. Claude Code tracks reading by agent and Codex by session.
+  Consider splitting a long rule page if separate topics apply to different paths.
 - Entries that point outside the project or to a file that does not exist are not enforced; the hook reports them
   once per session.
 
-A project without `.mercury/gate.json` is not gated: the research and design checks still work there, without a
-reading requirement.
+Without `.mercury/gate.json`, edits have no required reading. Research checks still apply. A design request
+opens a check only if the hook discovers a verifier role in this workspace or the user's role directory.
