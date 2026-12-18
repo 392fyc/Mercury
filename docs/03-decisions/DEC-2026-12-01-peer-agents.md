@@ -76,7 +76,8 @@ Use version 2 throughout, including taskless status and address reports. Every r
 Before finishing, return the result or refusal to the original requester or its verified successor with
 the same task and ID. A read-only reviewer without send permission uses an agreed final reply.
 The requester verifies the reviewer session, task, ID and reviewed target and records the reply location.
-For direct sends, save the send receipt and recoverable result location. A merge, Issue closure,
+Before the first direct send, save the result, refusal or durable reference with the original request.
+Append each receipt when available. A merge, Issue closure,
 transport receipt or finish notification cannot replace this report. The requester closes only the
 matching request and sends no separate acknowledgment. Retain recoverable evidence while retries,
 handoff or late delivery remain possible or the effect is uncertain. A durable reference suffices.

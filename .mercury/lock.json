@@ -45,8 +45,8 @@
     ".mercury/packs/core/roles/research.md": "6b4dee295130784dd111c4ea8d8418650c2985f54deae13ccbee7a4742de4fe0",
     ".mercury/packs/core/roles/reviewer.md": "8c1d066ea53a0557c81899fb4c6417a461aff3f8b972bed78e0682effdb46609",
     ".mercury/packs/core/rules/mercury-git-safety.rules": "a755ec542cfbbc42dd496613fc7978a3c9d0c02b94868c8c1e8338be656b22c7",
-    ".mercury/packs/core/skills/handoff/SKILL.md": "0edcee9d564c88e556fc757ef7384f6a1762de0d04a83c2a7a72a22827764c22",
-    ".mercury/packs/core/skills/handoff/references/acceptance-cases.md": "d2d592d8bcc7bbd276ce99666b913cb9693abbb0f6f5e9510e3227af2af7eac4",
+    ".mercury/packs/core/skills/handoff/SKILL.md": "1373d4d5e8045a6114f02e044cb91c4ef5c6ac3583a421a9e5810971aa5ccca8",
+    ".mercury/packs/core/skills/handoff/references/acceptance-cases.md": "ce48a104018e185e9d7d4e662693b1efe9016d2d98c1c2530c05c8a8f78220ad",
     ".mercury/packs/core/skills/handoff/references/transfer-contract.md": "8280975cae9eb23d02793dfaafa8bfa339bc7f7fe81b6f789e128beb5ad5e80e",
     ".mercury/packs/core/skills/image-api/SKILL.md": "bcd245414c2a397f9c6d97afadbb67132e95d7041ea3c7142de332af2f0a9834",
     ".mercury/packs/core/skills/image-api/references/usage.md": "87bbb1328445018c2c0e5356d3bbb9ae50306ff4fd66f792be1e12e1ffb39f1f",
@@ -68,9 +68,9 @@
     ".mercury/packs/kb/scripts/kb_check.py": "96c01a2bc29ec76c032c00efdeb6b27fd7ad0cdab275f3f922032de72a8daec6",
     ".mercury/packs/kb/templates/issue-task.md": "3aa2a38a303c926ccb3f1ac8f0809553bf6896fbc7aa4dfb050cc82fa3ccc024",
     ".mercury/packs/kb/templates/pull_request_template.md": "f7fcb55fdaafd742b13e7b6443889058cb7ff0743090a18d2538375223c135ce",
-    ".mercury/packs/paseo/agents.md": "6d9f079f5fd8b44b08464353efcaed3a0c04ed9405de2e5ff6df24fd0569df7c",
-    ".mercury/packs/paseo/docs/mercury-dispatch.md": "863bf8fff9730b28a746bac6726de5d7e25ac022e87288f40f5025fbfa8f9986",
-    ".mercury/packs/paseo/docs/peer-start-prompt.md": "200d249a98ece340379284227080120d58957edd4c6309b0d294ae21d8b61f36",
+    ".mercury/packs/paseo/agents.md": "222a54655c997f16b92628305566cb113fb4bf4fc5355df94431f94f0e9edd4c",
+    ".mercury/packs/paseo/docs/mercury-dispatch.md": "1d6c7b46f9aefe78247603012c00abb42b78a1ff7e01aa88b0ae28bf6ce95cdb",
+    ".mercury/packs/paseo/docs/peer-start-prompt.md": "c91ab97bc2d4175b9ab2b7b4c4e435d0079ab8696aa89556371999f002d1b572",
     ".mercury/packs/paseo/pack.json": "94b93cd78f964b1636b57860c3b5e434275167c34e2e4c831b82a4b60c472eeb",
     ".mercury/packs/paseo/rules/mercury-paseo.rules": "bc8f2ab085e27cf1fb63dfceb7f0d5aafb1d17c90fe0100b3b6476fad5fd63fc",
     ".mercury/packs/paseo/scripts/mercury_agents.py": "a1a160ee7cdad6f25e6f44dd48b3b85fff6323a74e01accb37758a8b24da07bb",
@@ -94,7 +94,7 @@
   "mercury_json_sha256": "b5ea859837097cfc828902351f083ac5182378077e8f948a714422af3ebca546",
   "schema_version": 1,
   "sections": {
-    "AGENTS.md": "eaead7a131d53371329e4caa7f1f8d85fd612e843e273d553c0e8f74e2031f55"
+    "AGENTS.md": "55bd99ef1b9a12072056c0e7fe26e78a3bf0688729e657a1c8a72821ed3c84dd"
   },
   "source": "self"
 }

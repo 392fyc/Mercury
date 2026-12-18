@@ -425,10 +425,11 @@ their own identity and supply it on CLI sends as described above. See
 3. Before any state change record the attempt, target and available operation or idempotency ID durably.
    If the effect is uncertain check execution evidence first. If still unknown, keep pending and ask the
    user before repeating.
-4. Before finishing, use the read-only review path below when applicable. Otherwise send the original requester
-   or its verified successor a final `report` with the
-   original `task` and `request-id` and the result or refusal. Record the send receipt and a recoverable
-   result location. If the route is held or delivery uncertain, keep the report pending and reconcile.
+4. Use the read-only review path below when applicable. Otherwise, before the first send attempt,
+   durably save the result or refusal (or a readable reference) with the original requester, `task`
+   and `request-id`. Before finishing, send that requester or its verified successor a final `report`
+   with the same task and ID and the result or refusal. Append each send receipt when available.
+   If the route is held or delivery uncertain, keep the report pending and reconcile.
    For a missed result, resend the saved report under the original ID without repeating the operation.
    A merge, closed Issue, transport receipt or finish notification cannot replace the final report.
    An intermediate review report closes only its own review request.

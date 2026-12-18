@@ -58,7 +58,8 @@ references, exact checks and key outputs, limitations and anything that requires
 Return the final result or refusal with the original task and request ID. If a read-only review cannot
 use messaging, agree on final-reply delivery before dispatch and include the reviewed target. The
 requester verifies the reviewer session, task, ID and target and records the final reply's location.
-Otherwise send the report to the requester and save the receipt and recoverable evidence.
+Otherwise save the result, refusal or durable reference with the request before sending the report
+to the requester or verified successor. Append the receipt when available.
 Do not send a separate acknowledgment.
 Short-lived workers you create send no agent messages and deliver only
 in their final replies. Set a deadline for delegated waits and close finished helpers.
