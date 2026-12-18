@@ -3,7 +3,7 @@
 
 Implements the contract in packs/paseo/docs/mercury-dispatch.md, section "Team addresses and messages"
 (Mercury Issue #833): one ignored address file per long-lived agent under `<main>/.mercury/agents/<team>/`, and
-CLI messages under `<main>/.tmp/msg/` for native CLI file sends and reading pre-migration pointers. The tool reads and writes
+CLI messages under `<main>/.tmp/msg/` for multiline CLI sends. The tool reads and writes
 only the fixed YAML subset the guide shows. It can delete another agent's address only when seating a successor
 or pruning an eligible address whose agent is absent from two successful Paseo lists.
 Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule, conflict).
@@ -11,7 +11,6 @@ Exit codes: 0 ok, 2 usage or validation error, 3 refused (ownership, ignore rule
 import argparse
 import contextlib
 import datetime
-import hashlib
 import json
 import os
 import re
@@ -180,9 +179,9 @@ def _check_keys(doc, required, optional, what):
             raise Invalid(f"{what}: missing required key '{k}'")
 
 
-def _check_version(doc, key, versions=("1",)):
-    if isinstance(doc[key], Quoted) or doc[key] not in versions:
-        raise Invalid(f"{key}: must be {' or '.join(versions)}")
+def _check_version(doc, key, expected):
+    if isinstance(doc[key], Quoted) or doc[key] != expected:
+        raise Invalid(f"{key}: must be {expected}")
 
 
 def _check_str(name, v):
@@ -193,7 +192,7 @@ def _check_str(name, v):
 def validate_address(d):
     _check_keys(d, ("mercury-agent", "team", "harness", "session", "model", "paseo-agent", "roles", "started"),
                 ("name", "stepped-down"), "address file")
-    _check_version(d, "mercury-agent")
+    _check_version(d, "mercury-agent", "1")
     _check_id("team", d["team"])
     _check_enum("harness", d["harness"], HARNESSES)
     _check_id("session", d["session"])
@@ -225,29 +224,25 @@ def _check_party(name, p):
     _check_id(f"{name}.session", p["session"])
 
 
-def validate_message(d, pointer=False):
-    """A full message carries `body` and never `file`; a pre-migration pointer carries `file` and never `body`."""
-    v2 = d.get("mercury-message") == "2"
-    required = ("mercury-message", "from", "to", "type", "file" if pointer else "body")
-    _check_keys(d, required, ("task", "request-id") if v2 else ("task",), "pointer" if pointer else "message")
-    _check_version(d, "mercury-message", ("1", "2"))
+def validate_message(d):
+    _check_keys(d, ("mercury-message", "from", "to", "type", "body"), ("task", "request-id"), "message")
+    _check_version(d, "mercury-message", "2")
     _check_party("from", d["from"])
     _check_party("to", d["to"])
     _check_enum("type", d["type"], TYPES)
     if d["type"] == "request" and "task" not in d:
         raise Invalid("message: a request must name its task (the receiver answers it with a report on that task)")
-    if v2 and "task" in d and d["type"] in ("request", "report") and "request-id" not in d:
+    if "task" in d and d["type"] in ("request", "report") and "request-id" not in d:
         raise Invalid("message: a version 2 request or report with a task must name its request-id")
     if "request-id" in d:
         if d["type"] == "handover" or "task" not in d:
             raise Invalid("message: request-id belongs to a request or report with a task")
         _check_id("request-id", d["request-id"])
-    for k in ("task", "file"):
-        if k in d:
-            _check_str(k, d[k])
-    if "body" in d and not isinstance(d["body"], str):
+    if "task" in d:
+        _check_str("task", d["task"])
+    if not isinstance(d["body"], str):
         raise Invalid("body: must be a literal block")
-    if not pointer and not d["body"].strip():
+    if not d["body"].strip():
         raise Invalid("message: body is empty")
     return d
 
@@ -349,14 +344,7 @@ def read_text(path):
 
 
 def read_address(path):
-    data = parse_yaml(read_text(path))
-    # Temporary read compatibility until both downstream registries have migrated.
-    if "lane" in data:
-        if "team" in data:
-            raise Invalid("conflicting old and new team keys")
-        print(f"{path.name}: deprecated lane key; use team", file=sys.stderr)
-        data["team"] = data.pop("lane")
-    return validate_address(data)
+    return validate_address(parse_yaml(read_text(path)))
 
 
 def read_team_address(path, team):
@@ -479,29 +467,6 @@ def new_address(a, session, roles):
     return d
 
 
-def require_cutover(root, a, owner):
-    """Under the team lock, protect old readers before publishing any new-format entry."""
-    if a.migrate_team:
-        if not a.runtime_id:
-            raise Refused("migration requires a host Paseo ID or fresh status via --runtime-stdin")
-        if a.runtime_id != owner:
-            raise Refused("runtime ID does not match the migrating seat")
-        return
-    own = addr_path(root, a.team, a.harness, resolve_session(a.harness, a.session))
-    predecessor = own.with_name(a.predecessor + ".yaml") if a.fn == cmd_seat else None
-    for path in own.parent.glob("*.yaml"):
-        try:
-            if "lane" not in parse_yaml(read_text(path)):
-                continue
-            seat = read_team_address(path, a.team)
-        except Invalid:
-            continue  # Malformed or misplaced files are not readers.
-        # A retained handoff affects only operations on that exact seat.
-        if seat.get("stepped-down") and path not in (own, predecessor):
-            continue
-        raise Refused("upgrade all team readers first, then confirm with --migrate-team")
-
-
 def cmd_register(a):
     root = main_root(a.root)
     session = resolve_session(a.harness, a.session)
@@ -509,7 +474,6 @@ def cmd_register(a):
     path = addr_path(root, a.team, a.harness, session)
     require_ignored(root, path, "/.mercury/agents/")
     with team_lock(root, a.team):
-        require_cutover(root, a, a.paseo_agent)
         if not os.path.lexists(path):
             require_unique_paseo_address(root, a.team, d["paseo-agent"])
         write_file(path, dump_address(d), exclusive=True)
@@ -618,7 +582,6 @@ def cmd_step_down(a):
     root, session, path = _own(a)
     with team_lock(root, a.team):
         d = read_own(path, a, session)
-        require_cutover(root, a, d["paseo-agent"])
         require_unique_paseo_address(root, a.team, d["paseo-agent"], allowed=(path,))
         d["stepped-down"] = True
         write_file(path, dump_address(d))
@@ -632,10 +595,9 @@ def cmd_set_model(a):
     with team_lock(root, a.team):
         d = read_own(path, a, session)
         require_unique_paseo_address(root, a.team, d["paseo-agent"], allowed=(path,))
-        if d["model"] == a.model and not a.migrate_team:
+        if d["model"] == a.model:
             print(f"model unchanged: {a.model}")
             return
-        require_cutover(root, a, d["paseo-agent"])
         old, d["model"] = d["model"], a.model
         write_file(path, dump_address(validate_address(d)))
     print(f"model updated: {old} -> {a.model} in {path}")
@@ -651,7 +613,6 @@ def cmd_move_session(a):
     if os.path.normcase(str(old)) == os.path.normcase(str(new)):
         raise Invalid("--from-session and --session identify the same address file")
     with team_lock(root, a.team):
-        require_cutover(root, a, a.paseo_agent)
         for path in (old, new):
             require_ignored(root, path, "/.mercury/agents/")
         if old.is_symlink():
@@ -707,7 +668,6 @@ def cmd_seat(a):
     pre = team_dir(root, a.team) / f"{a.predecessor}.yaml"
     require_ignored(root, pre, "/.mercury/agents/")
     with team_lock(root, a.team):
-        require_cutover(root, a, a.paseo_agent)
         if not pre.is_file():
             raise Refused(f"predecessor file {pre.name} does not exist")
         if os.path.normcase(str(pre)) == os.path.normcase(str(path)):
@@ -868,18 +828,13 @@ def cmd_msg_write(a):
     root = main_root(a.root)
     _, runtime_id = runtime_identity(a.from_harness, a.from_session, a.runtime_stdin)
     body = read_stdin() if a.body == "-" else read_text(a.body_file)
-    m = {"mercury-message": "1", "from": {"harness": a.from_harness, "session": a.from_session},
+    m = {"mercury-message": "2", "from": {"harness": a.from_harness, "session": a.from_session},
          "to": {"harness": a.to_harness, "session": a.to_session}, "type": a.type, "body": body}
     if a.task is not None:
         m["task"] = a.task
     if a.request_id is not None:
-        m["mercury-message"] = "2"
         m["request-id"] = a.request_id
     validate_message(m)
-    if a.legacy_v1 and a.request_id is not None:
-        raise Invalid("--legacy-v1 conflicts with --request-id")
-    if a.task and a.type in ("request", "report") and a.request_id is None and not a.legacy_v1:
-        raise Invalid("supply --request-id or explicitly select --legacy-v1 for an older exchange")
     folder = team_dir(root, a.team)
     if not folder.is_dir():
         raise Refused(f"unknown team: {a.team}")
@@ -898,21 +853,9 @@ def cmd_msg_write(a):
 def cmd_msg_read(a):
     root = main_root(a.root)
     me, runtime_id = runtime_identity(a.harness, a.session, a.runtime_stdin)
-    legacy = a.pointer is not None
-    if not legacy and a.require_transport_sender:
-        raise Refused("direct sender transport cannot be verified from a marker alone")
-    recovering = a.recover_sha256 is not None
-    if recovering:
-        if not legacy or not re.fullmatch(r"[0-9a-fA-F]{64}", a.recover_sha256):
-            raise Invalid("--recover-sha256 requires a legacy pointer and an independent SHA-256 digest")
-        if a.require_transport_sender or a.sender_paseo_agent is not None:
-            raise Refused("recovery is only for historical deliveries with no transport marker")
-    if legacy and a.sender_stdin:
-        raise Invalid("--sender-stdin is only for direct messages")
-    sender_status = read_snapshot(("running", "idle")) if recovering or a.sender_stdin else None
-    source = a.pointer if legacy else a.message
-    text = read_stdin() if source == "-" else source
-    msg = validate_message(parse_yaml(text), pointer=legacy)
+    sender_status = read_snapshot(("running", "idle")) if a.sender_stdin else None
+    text = read_stdin() if a.message == "-" else a.message
+    msg = validate_message(parse_yaml(text))
     if msg["to"] != {"harness": a.harness, "session": me}:
         raise Refused("message is addressed to someone else; take no action and tell the user")
     folder = team_dir(root, a.team)
@@ -923,66 +866,17 @@ def cmd_msg_read(a):
         sd = check_route(folder, msg, "to", runtime_id)
         if sender_status is not None and sender_status != (sd["harness"], sd["session"], sd["paseo-agent"]):
             raise Refused("sender runtime differs from the original seat; reconcile delivery")
-        marker_matches = a.sender_paseo_agent == sd["paseo-agent"]
-        if a.sender_paseo_agent is not None and not marker_matches:
+        if a.sender_paseo_agent is not None and a.sender_paseo_agent != sd["paseo-agent"]:
             raise Refused("the transport's sender ID does not match the sender's paseo-agent; take no action and tell the user")
         if statuses is None:
             if a.check_paseo or sender_status is None:
                 raise Refused("could not read the Paseo agent list")
         else:
             availability = paseo_availability(statuses, sd["paseo-agent"])
-            listed_inactive = availability in ("resumable", "unavailable")
-            if availability != "live" and not (legacy and listed_inactive and marker_matches):
+            if availability != "live":
                 raise Refused(f"the sender's paseo-agent is {availability}; hold the message")
-        if legacy and not marker_matches and not recovering:
-            raise Refused("message has no verified transport sender ID")
-        if legacy:
-            real, output = read_legacy_payload(root, msg, a.raw, a.recover_sha256)
-            if not recovering:
-                # Only consuming a file requires serialization through successful output.
-                write_payload(output)
-                os.unlink(real)
-                return
-    if recovering:
-        print("historical sender marker unavailable; reconcile before acting, original retained", file=sys.stderr)
-        write_payload(output)
-    else:
-        print("sender transport unverified without independent MCP evidence", file=sys.stderr)
-        print(text if a.raw else msg["body"], end="")
-
-
-def read_legacy_payload(root, ptr, raw, digest):
-    base = os.path.normcase(os.path.realpath(msg_dir(root)))
-    real = os.path.realpath(ptr["file"])
-    try:
-        inside = os.path.commonpath([base, os.path.normcase(real)]) == base != os.path.normcase(real)
-    except ValueError:  # another drive on Windows
-        inside = False
-    if not inside or not os.path.isfile(real):
-        raise Refused(f"file does not resolve to a regular file inside {base}; leaving it in place")
-    if _git(root, "check-ignore", "-q", os.path.relpath(real, root).replace(os.sep, "/")).returncode != 0:
-        raise Refused("the message directory is not ignored by Git; leaving the file in place")
-    # Decode the exact bytes checked by recovery. Preserve line endings in raw output.
-    data = Path(real).read_bytes()
-    if digest is not None and hashlib.sha256(data).hexdigest() != digest.lower():
-        raise Refused("legacy payload differs from the confirmed digest")
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError as e:
-        raise Invalid("legacy message is not UTF-8") from e
-    msg = validate_message(parse_yaml(text))
-    for k in ("mercury-message", "from", "to", "type", "task", "request-id"):
-        if msg.get(k) != ptr.get(k):
-            raise Refused(f"message {k} differs from the pointer; leaving the file in place")
-    return real, text if raw else msg.get("body", "")
-
-
-def write_payload(output):
-    try:
-        print(output, end="")
-        sys.stdout.flush()
-    except (OSError, ValueError) as e:
-        raise Refused(f"could not write the message out ({e}); leaving the file in place")
+    print("sender transport unverified without independent MCP evidence", file=sys.stderr)
+    print(text if a.raw else msg["body"], end="")
 
 
 def cmd_msg_check(a):
@@ -992,7 +886,7 @@ def cmd_msg_check(a):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(description="Mercury team address and message files (see mercury-dispatch.md).")
+    p = argparse.ArgumentParser(description="Mercury team addresses and direct messages (see mercury-dispatch.md).")
     p.add_argument("--root", help="main checkout (default: found through git rev-parse --git-common-dir)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -1001,11 +895,7 @@ def build_parser():
         s.set_defaults(fn=fn)
         if team:
             s.add_argument("--team", required=True)
-        publisher = fn in (cmd_register, cmd_set_model, cmd_move_session, cmd_seat, cmd_step_down)
-        if publisher:
-            s.add_argument("--migrate-team", action="store_true",
-                           help="confirm all readers have upgraded before writing a mixed registry")
-        if publisher or fn in (cmd_msg_read, cmd_msg_write):
+        if fn in (cmd_msg_read, cmd_msg_write):
             s.add_argument("--runtime-stdin", action="store_true", help="read a fresh local status JSON line first")
         if harness:
             s.add_argument("--harness", required=True, choices=HARNESSES)
@@ -1044,19 +934,13 @@ def build_parser():
     s.add_argument("--type", required=True, choices=TYPES)
     s.add_argument("--task")
     s.add_argument("--request-id", help="stable ID for a version 2 request or reply")
-    s.add_argument("--legacy-v1", action="store_true", help="explicit compatibility for version 1 exchanges")
     s.add_argument("--print-file", action="store_true", help="print the UTF-8 file path for paseo send --prompt-file")
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--body-file")
     g.add_argument("--body", choices=["-"], help="'-' reads the body from stdin")
     s = add("msg-read", cmd_msg_read)
-    source = s.add_mutually_exclusive_group(required=True)
-    source.add_argument("--message", help="full YAML message, or - for UTF-8 stdin")
-    source.add_argument("--pointer", help="migration only: unread legacy pointer, or - for UTF-8 stdin")
-    s.add_argument("--recover-sha256", help="confirmed digest for an unmarked old pointer; pipe a fresh sender status line first")
+    s.add_argument("--message", required=True, help="full YAML message, or - for UTF-8 stdin")
     s.add_argument("--sender-paseo-agent", help="the sender ID the transport showed (for example source-agent-id)")
-    s.add_argument("--require-transport-sender", action="store_true",
-                   help="legacy marker check only; direct transport cannot be verified and is refused")
     s.add_argument("--check-paseo", action="store_true",
                    help="require the default paseo ls check without MCP fallback")
     s.add_argument("--sender-stdin", action="store_true",
@@ -1072,12 +956,6 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):  # roles, bodies and paths may be non-ASCII whatever the console code page
         sys.stdout.reconfigure(encoding="utf-8", newline="" if getattr(a, "raw", False) else None)
     try:
-        if hasattr(a, "migrate_team"):
-            if a.migrate_team:
-                # Read stdin before taking the lock. Compare the seat owner under the lock.
-                a.session, a.runtime_id = runtime_identity(a.harness, a.session, a.runtime_stdin)
-            elif a.runtime_stdin:
-                raise Invalid("--runtime-stdin on registration commands requires --migrate-team")
         a.fn(a)
     except Invalid as e:
         print(f"error: {e}", file=sys.stderr)

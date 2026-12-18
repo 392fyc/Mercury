@@ -529,7 +529,7 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 - [Dispatch guide](paseo/docs/mercury-dispatch.md): agent addresses, direct YAML messages, task worktrees, independent
   review fingerprints, and short-lived agent cleanup.
 - [Peer starting-prompt template](paseo/docs/peer-start-prompt.md): the user fills it in when creating a long-lived peer.
-- `scripts/mercury_agents.py`: the team tool, which manages registrations and validates direct and CLI messages
+- `scripts/mercury_agents.py`: the team tool, which manages registrations and validates version 2 messages for MCP and CLI delivery
   (see the dispatch guide). A project that selects `paseo` ignores `/.mercury/agents/` and `/.tmp/msg/` in its
   `.gitignore`; the tool refuses to write otherwise.
 - `rules/mercury-paseo.rules`, installed to `.codex/rules/`: Codex prefix rules that refuse the Paseo control-plane
@@ -753,10 +753,6 @@ Rules:
   it without rewriting the content. On Windows the bit cannot be set or read, so only the lock is compared;
   stage the bit with `git update-index --chmod=+x` for both the pack source and the installed copy.
 - Output is deterministic: sorted paths, sorted JSON keys.
-
-## Retired lanes pack
-
-Before updating, projects that select `lanes` remove it from `.mercury/config.json` and remove `lane-handoff` from `params.skip_skills` if listed.
 
 ## Changing a pack
 

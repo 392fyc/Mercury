@@ -1,5 +1,4 @@
 import contextlib
-import hashlib
 import io
 import json
 import os
@@ -130,119 +129,17 @@ class Base(unittest.TestCase):
         output = json.dumps(rows)
         os.environ["MERCURY_PASEO_LS"] = json.dumps([sys.executable, "-c", f"print({output!r})"])
 
-    def legacy_pointer(self, body="hi", to_session="rcv", from_session="snd", kind="request", request_id=None):
-        # A pre-upgrade delivery. The new CLI must not produce this format.
-        folder = self.root / ".tmp" / "msg"
-        folder.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=folder, suffix=".yaml", delete=False) as f:
-            path = Path(f.name)
-        fields = (f'mercury-message: {2 if request_id else 1}, from: {{harness: claude, session: "{from_session}"}}, '
-                  f'to: {{harness: codex, session: "{to_session}"}}, type: {kind}, task: "#833"')
-        if request_id:
-            fields += f', request-id: "{request_id}"'
-        msg = ma.parse_yaml("{" + fields + "}")
-        path.write_text(ma.dump_message(dict(msg, body=body)), encoding="utf-8")
-        return "{" + fields + ", file: " + ma.q(path) + "}"
-
 
 class AddressTests(Base):
-    def test_migrate_registration_on_own_write_only(self):
+    def test_address_requires_only_team_key(self):
         self.assertEqual(self.reg()[0], 0)
         path = self.team() / "codex-s1.yaml"
-        current = path.read_text(encoding="utf-8")
-        self.assertIn("team:", current)
-        legacy = current.replace("team:", "lane:")
-        path.write_text(legacy, encoding="utf-8")
-        code, out, err = self.run_cli("list", "--team", "main", "--json")
-        self.assertEqual(code, 0)
-        self.assertIn("deprecated", err)
-        self.assertEqual(json.loads(out)[0]["data"]["team"], "main")
-        self.assertEqual(path.read_text(encoding="utf-8"), legacy)
-        path.write_text(legacy + "team: main\n", encoding="utf-8")
-        self.assertFalse(json.loads(self.run_cli("list", "--team", "main", "--json")[1])[0]["valid"])
-        path.write_text(legacy, encoding="utf-8")
-        update = ("set-model", "--team", "main", "--harness", "codex", "--session", "s1")
-        self.assertEqual(self.run_cli(*update, "--model", "m")[0], 0)
-        self.assertEqual(path.read_text(encoding="utf-8"), legacy)
-        self.assertEqual(self.run_cli(*update, "--model", "changed")[0], 3)
-        self.assertEqual(path.read_text(encoding="utf-8"), legacy)
-        migrate = (*update, "--model", "m", "--migrate-team")
-        for env in ({}, {"CODEX_THREAD_ID": "other"}, {"CLAUDE_CODE_SESSION_ID": "s1"},
-                    {"CODEX_THREAD_ID": "s1", "PASEO_AGENT_ID": "wrong"}):
-            with self.subTest(env=env), mock.patch.dict(os.environ, env):
-                self.assertEqual(self.run_cli(*migrate)[:2], (3, ""))
-                self.assertEqual(path.read_text(encoding="utf-8"), legacy)
-        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "s1", "PASEO_AGENT_ID": "pa-1"}):
-            self.assertEqual(self.run_cli(*migrate)[0], 0)
-        self.assertEqual(path.read_text(encoding="utf-8"), current)
-
-    def test_retained_legacy_records_do_not_freeze_upgraded_seats(self):
-        self.assertEqual(self.reg()[0], 0)
-        self.assertEqual(self.reg(session="old", paseo="pa-old")[0], 0)
-        old = self.team() / "codex-old.yaml"
-        retained = old.read_bytes().replace(b"team:", b"lane:") + b"stepped-down: true\n"
-        old.write_bytes(retained)
-        bad = self.team() / "codex-bad.yaml"
-        bad.write_bytes(ma.dump_address(dict(ma.read_address(self.team() / "codex-s1.yaml"),
-                                             team="other", session="bad")).replace("team:", "lane:").encode())
-        self.assertEqual(self.reg(session="new", paseo="pa-new")[0], 0)
-        target = ("--team", "main", "--harness", "codex", "--session", "s1")
-        self.assertEqual(self.run_cli("set-model", *target, "--model", "changed")[0], 0)
-        self.assertEqual(self.run_cli("step-down", *target)[0], 0)
-        self.assertEqual(old.read_bytes(), retained)
-        self.assertTrue(bad.exists())
-
-    def test_migration_move_requires_independent_paseo_id(self):
-        self.assertEqual(self.reg(session="mine", paseo="me", roles="review")[0], 0)
-        self.assertEqual(self.reg(session="peer", paseo="other", roles="integration")[0], 0)
-        self.set_paseo_rows([{"id": pid, "status": "running"} for pid in ("me", "other")])
-        old, peer = (self.team() / f"codex-{name}.yaml" for name in ("mine", "peer"))
-        for path in (old, peer):
-            path.write_bytes(path.read_bytes().replace(b"team:", b"lane:"))
-        original = {p: p.read_bytes() for p in (old, peer)}
-        os.environ["CODEX_THREAD_ID"] = "new"
-        move = ("move-session", "--team", "main", "--harness", "codex", "--migrate-team")
-        wrong = (*move, "--from-session", "peer", "--paseo-agent", "other")
-        live = json.dumps({"id": "me", "provider": "codex", "status": "running",
-                           "runtimeInfo": {"provider": "codex", "sessionId": "new"}})
-        for flags in ([], ["--runtime-stdin"]):
-            self.assertEqual(self.run_cli(*wrong, *flags, stdin=live)[0], 3)
-            self.assertEqual({p: p.read_bytes() for p in self.team().iterdir()}, original)
-        self.assertEqual(self.run_cli(*move, "--from-session", "mine", "--paseo-agent", "me",
-                                      "--runtime-stdin", stdin=live)[0], 0)
-        self.assertEqual(peer.read_bytes(), original[peer])
-        self.assertFalse(old.exists())
-        self.assertEqual(ma.read_address(self.team() / "codex-new.yaml")["roles"], ["review"])
-
-    def test_mixed_version_writes_require_coordinated_cutover(self):
-        self.assertEqual(self.reg(session="old")[0], 0)
-        path = self.team() / "codex-old.yaml"
-        legacy = path.read_text(encoding="utf-8").replace("team:", "lane:")
-        path.write_text(legacy, encoding="utf-8")
-        opts = ("--team", "main", "--harness", "codex")
-        move = ("move-session", *opts, "--from-session", "old", "--session", "moved", "--paseo-agent", "pa-1")
-        step = ("step-down", *opts, "--session", "old")
-        join = ("--session", "new", "--model", "m", "--paseo-agent", "pa-2")
-        seat = ("seat", *opts, *join, "--predecessor", "codex-old")
-        self.set_paseo_rows([{"id": pid, "status": "idle"} for pid in ("pa-1", "pa-2")])
-        for cmd in (step, move, ("register", *opts, *join, "--roles", "review")):
-            with self.subTest(cmd=cmd[0]):
-                code, _, err = self.run_cli(*cmd)
-                self.assertEqual(code, 3, err)
-                self.assertIn("--migrate-team", err)
-                self.assertEqual(path.read_text(encoding="utf-8"), legacy)
-                self.assertEqual(list(self.team().iterdir()), [path])
-        path.write_text(legacy + "stepped-down: true\n", encoding="utf-8")
-        self.assertEqual(self.run_cli(*seat)[0], 3)
-        self.assertTrue(path.exists())
-        live = {"id": "pa-2", "provider": "codex", "status": "running",
-                "runtimeInfo": {"provider": "codex", "sessionId": "new"}}
-        takeover = (*seat, "--migrate-team", "--runtime-stdin")
-        self.assertEqual(self.run_cli(*takeover, stdin=json.dumps(dict(live, id="pa-1")))[0], 3)
-        self.assertTrue(path.exists())
-        self.assertEqual(self.run_cli(*takeover, stdin=json.dumps(live))[0], 0)
-        self.assertFalse(path.exists())
-        self.assertIn("team: main", (self.team() / "codex-new.yaml").read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        for invalid in (text.replace("team:", "lane:"), text + "lane: main\n"):
+            path.write_text(invalid, encoding="utf-8")
+            with self.assertRaises(ma.Invalid):
+                ma.read_address(path)
+            self.assertEqual(path.read_text(encoding="utf-8"), invalid)
 
     def test_round_trip(self):
         self.assertEqual(self.reg(session="a", roles="implementation,integration")[0], 0)
@@ -662,22 +559,6 @@ class ArgusTests(Base):
         self.assertTrue((self.team() / "codex-old.yaml").exists())
         self.assertFalse((self.team() / "codex-new.yaml").exists())
 
-    def test_body_not_written_keeps_file(self):
-        os.environ["CODEX_THREAD_ID"] = "rcv"
-        self.assertEqual(self.reg(session="rcv", paseo="pa-rcv")[0], 0)
-        self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
-        pointer = self.legacy_pointer()
-        path = Path(ma.parse_yaml(pointer.strip())["file"])
-        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
-        broken = mock.Mock()
-        broken.write.side_effect = BrokenPipeError("closed")
-        with mock.patch.object(sys, "stdout", broken):
-            code = ma.main(["--root", str(self.root), "msg-read", "--team", "main", "--harness", "codex",
-                            "--pointer", pointer.strip(), "--sender-paseo-agent", "pa-1"])
-        broken.write.assert_called_once()
-        self.assertEqual(code, 3)
-        self.assertTrue(path.exists())
-
     def test_seat_undone_when_predecessor_cannot_be_removed(self):
         self.assertEqual(self.reg(session="old")[0], 0)
         self.assertEqual(self.run_cli("step-down", "--team", "main", "--harness", "codex", "--session", "old")[0], 0)
@@ -702,14 +583,13 @@ class ArgusTests(Base):
         os.environ["CODEX_THREAD_ID"] = "rcv"
         self.assertEqual(self.reg(session="rcv", paseo="pa-rcv")[0], 0)
         self.assertEqual(self.reg(harness="claude", session="snd", paseo="pa-snd")[0], 0)
-        p = self.legacy_pointer()
-        path = Path(ma.parse_yaml(p)["file"])
-        original = path.read_bytes()
-        read = ("msg-read", "--team", "main", "--harness", "codex", "--check-paseo", "--pointer", p)
+        message = ma.dump_message({"mercury-message": "2", "type": "report", "body": "hi",
+                                   "from": {"harness": "claude", "session": "snd"},
+                                   "to": {"harness": "codex", "session": "rcv"}})
+        read = ("msg-read", "--team", "main", "--harness", "codex", "--check-paseo", "--message", message)
         code, _, err = self.run_cli(*read)
         self.assertEqual(code, 3)
         self.assertIn("could not read", err)
-        self.assertEqual(path.read_bytes(), original)
         cases = [
             ([], "stale"),
             ([{"id": "pa-snd", "status": "closed"}], "resumable"),
@@ -725,11 +605,9 @@ class ArgusTests(Base):
                 code, _, err = self.run_cli(*read)
                 self.assertEqual(code, 3)
                 self.assertIn(expected, err)
-                self.assertEqual(path.read_bytes(), original)
         self.set_paseo_rows([{"id": "pa-snd", "status": "idle"}])
         code, out, err = self.run_cli(*read, "--sender-paseo-agent", "pa-snd")
         self.assertEqual((code, out.rstrip()), (0, "hi"), err)
-        self.assertFalse(path.exists())
 
     def test_prune_removes_only_stale_entries(self):
         sessions = ("live", "closed", "error", "starting", "future", "no-status", "conflict", "gone", "old")
@@ -922,9 +800,8 @@ class ArgusTests(Base):
         self.assertEqual({path: path.read_bytes() for path in before}, before)
         copy.unlink()
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "peer", "PASEO_AGENT_ID": "pa-old"}):
-            for flags in (["--migrate-team"], []):
-                self.assertEqual(self.run_cli(*seat, "pa-old", *flags)[:2], (3, ""))
-                self.assertEqual({path: path.read_bytes() for path in before}, before)
+            self.assertEqual(self.run_cli(*seat, "pa-old")[:2], (3, ""))
+            self.assertEqual({path: path.read_bytes() for path in before}, before)
         code, _, err = self.run_cli(*seat, "pa-peer")
         self.assertEqual(code, 0, err)
         self.assertFalse(old.exists())
@@ -976,12 +853,11 @@ class EncodingTests(Base):
 
 
 class MessageFormatTests(unittest.TestCase):
-    def test_correlated_and_legacy_envelopes(self):
+    def test_direct_envelopes(self):
         base = {"from": {"harness": "claude", "session": "a"}, "to": {"harness": "codex", "session": "b"},
                 "type": "request", "task": "#42", "body": "work\n"}
-        for version, extra in (("1", {}), ("2", {"request-id": "abc-123"})):
-            msg = dict(base, **{"mercury-message": version}, **extra)
-            self.assertEqual(ma.validate_message(ma.parse_yaml(ma.dump_message(msg))), msg)
+        msg = dict(base, **{"mercury-message": "2", "request-id": "abc-123"})
+        self.assertEqual(ma.validate_message(ma.parse_yaml(ma.dump_message(msg))), msg)
         for kind in ("report", "handover"):
             announcement = dict(base, **{"mercury-message": "2", "type": kind})
             del announcement["task"]
@@ -990,7 +866,7 @@ class MessageFormatTests(unittest.TestCase):
     def test_invalid_correlation_fields(self):
         header = "from: {harness: claude, session: a}\nto: {harness: codex, session: b}\nbody: work\n"
         cases = [
-            ("1", "type: request\ntask: t\nrequest-id: r", "unknown key"),
+            ("1", "type: report", "mercury-message"),
             ('"2"', "type: report", "mercury-message"),
             ("3", "type: report", "mercury-message"),
             ("2", "type: request\ntask: t", "request-id"),
@@ -1002,373 +878,6 @@ class MessageFormatTests(unittest.TestCase):
         for version, fields, error in cases:
             with self.subTest(fields=fields, version=version), self.assertRaisesRegex(ma.Invalid, error):
                 ma.validate_message(ma.parse_yaml(f"mercury-message: {version}\n{header}{fields}\n"))
-
-
-class LegacyPointerTests(Base):
-    def setUp(self):
-        super().setUp()
-        os.environ["CODEX_THREAD_ID"] = "rcv"
-        self.assertEqual(self.reg(session="rcv", paseo="pa-rcv")[0], 0)
-        self.assertEqual(self.reg(harness="claude", session="snd")[0], 0)
-
-        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
-
-    def write(self, body="line one\n  indented: yes\n\nlast", to_session="rcv", from_session="snd", kind="request",
-              request_id=None):
-        return self.legacy_pointer(body, to_session, from_session, kind, request_id)
-
-    def read(self, pointer, *extra):
-        if "--sender-paseo-agent" not in extra and "--check-paseo" not in extra:
-            extra += ("--sender-paseo-agent", "pa-1")
-        return self.run_cli("msg-read", "--pointer", pointer, "--team", "main", "--harness", "codex", *extra)
-
-    def test_legacy_cannot_skip_identity_or_presence_by_omitting_flags(self):
-        pointer = self.write()
-        path = Path(ma.parse_yaml(pointer)["file"])
-        original = path.read_bytes()
-        args = ("msg-read", "--team", "main", "--harness", "codex", "--pointer", pointer)
-        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("opened payload")):
-            self.assertEqual(self.run_cli(*args)[:2], (3, ""))
-            self.set_paseo_rows([])
-            self.assertEqual(self.run_cli(*args, "--sender-paseo-agent", "pa-1")[:2], (3, ""))
-        self.assertEqual(path.read_bytes(), original)
-
-    def test_markerless_recovery_requires_independent_digest_and_preserves_payload(self):
-        pointer = self.write(body="pending", request_id="old")
-        path = Path(ma.parse_yaml(pointer)["file"])
-        original = path.read_bytes()
-        digest = hashlib.sha256(original).hexdigest()
-        args = ("msg-read", "--team", "main", "--harness", "codex", "--pointer", pointer)
-        live = {"id": "pa-1", "provider": "claude", "status": "idle",
-                "runtimeInfo": {"provider": "claude", "sessionId": "snd"}}
-        args += ("--recover-sha256", digest)
-        proof = json.dumps(live) + "\n"
-        for snapshot in (None, dict(live, id="other"), dict(live, status="closed"),
-                         dict(live, runtimeInfo={"provider": "claude", "sessionId": "new"}),
-                         dict(live, provider="codex", runtimeInfo={"provider": "codex", "sessionId": "snd"})):
-            with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("opened payload")):
-                self.assertEqual(self.run_cli(*args, stdin=json.dumps(snapshot))[:2], (3, ""))
-        for flags in (["--sender-paseo-agent", "other"], ["--require-transport-sender"]):
-            self.assertEqual(self.run_cli(*args, *flags, stdin=proof)[:2], (3, ""))
-        self.assertEqual(self.run_cli(*args[:-1], "0" * 64, stdin=proof)[:2], (3, ""))
-        self.assertEqual(self.run_cli(*args, stdin=proof)[:2], (0, "pending\n"))
-        piped = tuple("-" if arg == pointer else arg for arg in args)
-        original_print = print
-
-        def unlocked(*args, **kwargs):
-            self.assertFalse((self.team() / ".lock").exists())
-            original_print(*args, **kwargs)
-
-        with mock.patch.object(ma, "print", unlocked, create=True):
-            self.assertEqual(self.run_cli(*piped, stdin=proof + pointer)[:2], (0, "pending\n"))
-            self.assertEqual(self.run_cli(*piped, "--raw", stdin=proof + pointer)[:2], (0, original.decode()))
-        self.assertEqual(path.read_bytes(), original)
-        self.set_paseo_rows([])
-        self.assertEqual(self.run_cli(*args, stdin=proof)[:2], (3, ""))
-        self.assertEqual(path.read_bytes(), original)
-
-    def test_recovery_snapshot_fallback_and_raw_pipe(self):
-        pointer = self.write(body="旧消息", request_id="old")
-        path = Path(ma.parse_yaml(pointer)["file"])
-        live = {"id": "pa-1", "provider": "claude", "status": "idle",
-                "runtimeInfo": {"provider": "claude", "sessionId": "snd"}}
-        proof = json.dumps(live) + "\n" + pointer
-        args = ("msg-read", "--team", "main", "--harness", "codex", "--pointer", "-", "--raw")
-        lf = path.read_bytes().replace(b"\r\n", b"\n")
-        for wire in (lf.replace(b"\n", b"\r\n"), lf):
-            path.write_bytes(wire)
-            recover = (*args, "--recover-sha256", hashlib.sha256(wire).hexdigest())
-            for extra, stdin in ((recover, proof), ((*args, "--sender-paseo-agent", "pa-1"), pointer)):
-                result = subprocess.run([sys.executable, "-B", ma.__file__, "--root", str(self.root), *extra],
-                                        input=stdin.encode(), capture_output=True, timeout=15)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, wire)
-                self.assertEqual(path.exists(), extra == recover)
-        path.write_bytes(wire)
-        with mock.patch.object(ma, "paseo_status", return_value=None):
-            self.assertEqual(self.run_cli(*recover, stdin=proof)[:2], (0, wire.decode()))
-            self.assertEqual(self.run_cli(*recover, "--check-paseo", stdin=proof)[:2], (3, ""))
-            self.assertEqual(self.run_cli(*args, "--sender-paseo-agent", "pa-1", stdin=pointer)[:2], (3, ""))
-        self.set_paseo_rows([{"id": "pa-1", "status": "closed"}])
-        self.assertEqual(self.run_cli(*recover, stdin=proof)[:2], (3, ""))
-        self.assertEqual(path.read_bytes(), wire)
-
-    def test_verified_transport_can_read_from_a_listed_non_live_sender(self):
-        cases = {"closed": "resumable", "error": "unavailable", "initializing": "unavailable"}
-        for status, availability in cases.items():
-            with self.subTest(status=status):
-                pointer = self.write(body="already delivered")
-                path = Path(ma.parse_yaml(pointer)["file"])
-                original = path.read_bytes()
-                self.set_paseo_rows([{"id": "pa-1", "status": status}])
-                for proof, reason in (([], availability), (["--sender-paseo-agent", "other"], "does not match")):
-                    code, _, err = self.read(pointer, "--check-paseo", *proof)
-                    self.assertEqual(code, 3)
-                    self.assertIn(reason, err)
-                    self.assertEqual(path.read_bytes(), original)
-                code, out, err = self.read(pointer, "--check-paseo", "--sender-paseo-agent", "pa-1")
-                self.assertEqual((code, out), (0, "already delivered\n"), err)
-                self.assertFalse(path.exists())
-
-    def test_matching_transport_does_not_bypass_missing_or_unknown_paseo_records(self):
-        pointer = self.write()
-        path = Path(ma.parse_yaml(pointer)["file"])
-        original = path.read_bytes()
-        os.environ["MERCURY_PASEO_LS"] = "not json"
-        args = ("--check-paseo", "--sender-paseo-agent", "pa-1")
-        code, _, err = self.read(pointer, *args)
-        self.assertEqual(code, 3)
-        self.assertIn("could not read", err)
-        self.assertEqual(path.read_bytes(), original)
-        for rows in ([], [{"id": "pa-1"}], [{"id": "pa-1", "status": "future"}],
-                     [{"id": "pa-1", "status": "running"}, {"id": "pa-1", "status": "closed"}]):
-            with self.subTest(rows=rows):
-                self.set_paseo_rows(rows)
-                self.assertEqual(self.read(pointer, *args)[0], 3)
-                self.assertEqual(path.read_bytes(), original)
-
-    def test_duplicate_registrations_leave_delivered_payload_until_resolved(self):
-        pointer = self.write()
-        path = Path(ma.parse_yaml(pointer)["file"])
-        original = path.read_bytes()
-        sender = ma.read_address(self.team() / "claude-snd.yaml")
-        duplicate = self.team() / "claude-duplicate.yaml"
-        duplicate.write_text(ma.dump_address(dict(sender, session="duplicate")), encoding="utf-8")
-        self.set_paseo_rows([{"id": "pa-1", "status": "idle"}])
-        for args in ((), ("--check-paseo", "--sender-paseo-agent", "pa-1")):
-            code, _, err = self.read(pointer, *args)
-            self.assertEqual(code, 3)
-            self.assertIn("ambiguous", err)
-            self.assertEqual(path.read_bytes(), original)
-        self.assertEqual(self.run_cli("remove", "--team", "main", "--harness", "claude", "--session", "duplicate")[0], 0)
-        self.assertEqual(self.read(pointer, "--check-paseo", "--sender-paseo-agent", "pa-1")[0], 0)
-        self.assertFalse(path.exists())
-
-    def test_sender_changes_during_paseo_query_leave_payload(self):
-        pointer = self.write()
-        path = Path(ma.parse_yaml(pointer)["file"])
-        original = path.read_bytes()
-        source = self.team() / "claude-snd.yaml"
-        other = self.team() / "claude-other.yaml"
-        original_address = source.read_bytes()
-        scope = ("--team", "main", "--harness", "claude")
-        statuses = {"pa-1": "idle"}
-        changes = [
-            ("duplicate", None, "ambiguous"),
-            ("step-down", ("step-down", *scope, "--session", "snd"), "has stepped down"),
-            ("move", ("move-session", *scope, "--from-session", "snd", "--session", "other", "--paseo-agent", "pa-1"),
-             "no valid address"),
-        ]
-        for change, command, expected in changes:
-            with self.subTest(change=change):
-                source.write_bytes(original_address)
-                other.unlink(missing_ok=True)
-
-                def change_during_query():
-                    self.assertFalse((self.team() / ".lock").exists())
-                    if command is None:
-                        restored = dict(ma.read_address(source), session="other")
-                        other.write_text(ma.dump_address(restored), encoding="utf-8")
-                    else:
-                        with mock.patch.object(ma, "paseo_status", return_value=statuses):
-                            code, _, err = self.run_cli(*command)
-                        self.assertEqual(code, 0, err)
-                    return statuses
-
-                with mock.patch.object(ma, "paseo_status", side_effect=change_during_query):
-                    code, out, err = self.read(pointer, "--check-paseo", "--sender-paseo-agent", "pa-1")
-                self.assertEqual(code, 3)
-                self.assertEqual(out, "")
-                self.assertIn(expected, err)
-                self.assertEqual(path.read_bytes(), original)
-
-    def test_unregistered_sender_leaves_file(self):
-        pointer = self.write()
-        self.assertEqual(self.run_cli("remove", "--team", "main", "--harness", "claude", "--session", "snd")[0], 0)
-        code, _, err = self.read(pointer)
-        self.assertEqual(code, 3)
-        self.assertIn("sender", err)
-        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
-
-    def test_stepped_down_sender_only_hands_over(self):
-        self.assertEqual(self.run_cli("step-down", "--team", "main", "--harness", "claude", "--session", "snd")[0], 0)
-        pointer = self.write()
-        code, _, err = self.read(pointer)
-        self.assertEqual(code, 3)
-        self.assertIn("stepped down", err)
-        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
-        self.assertEqual(self.read(self.write(kind="handover"))[0], 0)
-
-    def test_sender_session_case_must_match(self):
-        pointer = self.write(from_session="SND")  # claude-SND.yaml is the same file name as claude-snd.yaml on Windows
-        code, _, err = self.read(pointer)
-        self.assertEqual(code, 3)
-        self.assertIn("sender", err)
-
-    @unittest.skipUnless(os.name == "nt", "directory junctions are Windows-only")
-    def test_junction_outside(self):
-        import _winapi
-        pointer = self.write()
-        real = Path(ma.parse_yaml(pointer)["file"])
-        outside = self.root / "outside"
-        outside.mkdir()
-        (outside / real.name).write_text(real.read_text(encoding="utf-8"), encoding="utf-8")
-        _winapi.CreateJunction(str(outside), str(real.parent / "j"))
-        code, _, _ = self.read(pointer.replace(ma.q(str(real)), ma.q(str(real.parent / "j" / real.name))))
-        self.assertEqual(code, 3)
-        self.assertTrue((outside / real.name).exists())
-
-    def test_sender_paseo_agent_must_match(self):
-        pointer = self.write()
-        code, _, err = self.read(pointer, "--sender-paseo-agent", "someone-else")
-        self.assertEqual(code, 3)
-        self.assertIn("sender ID", err)
-        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
-        self.assertEqual(self.read(pointer, "--sender-paseo-agent", "pa-1")[0], 0)
-
-    def test_body_with_indented_first_line(self):
-        body = "  indented first line\nback at column one\n"
-        pointer = self.write(body=body)
-        text = Path(ma.parse_yaml(pointer)["file"]).read_text(encoding="utf-8")
-        self.assertIn("body: |2\n    indented first line\n  back at column one\n", text)
-        code, out, err = self.read(pointer)
-        self.assertEqual((code, out), (0, body), err)
-
-    def test_full_message_needs_body_not_file(self):
-        pointer = self.write()
-        path = Path(ma.parse_yaml(pointer)["file"])
-        path.write_text(pointer + "\n", encoding="utf-8")  # a pointer saved where the full message belongs
-        code, _, _ = self.read(pointer)
-        self.assertEqual(code, 2)
-        self.assertTrue(path.exists())
-        self.assertEqual(self.run_cli("msg-check", str(path))[0], 2)
-
-    def test_old_registration_and_unread_pointer(self):
-        path = self.team() / "claude-snd.yaml"
-        path.write_text(path.read_text(encoding="utf-8").replace("team:", "lane:"), encoding="utf-8")
-        self.assertEqual(self.read(self.write(), "--sender-paseo-agent", "pa-1", "--require-transport-sender")[0], 0)
-
-    def test_bad_paseo_command_is_unknown(self):
-        os.environ["MERCURY_PASEO_LS"] = "not json"
-        code, out, _ = self.run_cli("list", "--team", "main", "--check-paseo")
-        self.assertEqual(code, 0)
-        self.assertIn("[unknown]", out)
-
-    def test_write_then_read_deletes(self):
-        pointer = self.write()
-        path = Path(ma.parse_yaml(pointer)["file"])
-        self.assertTrue(path.is_file())
-        self.assertEqual(path.parent, self.root / ".tmp" / "msg")
-        code, out, _ = self.run_cli("msg-check", str(path))
-        self.assertEqual((code, out.strip()), (0, "OK"))
-        code, out, err = self.read(pointer)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(out, "line one\n  indented: yes\n\nlast\n")
-        self.assertFalse(path.exists())
-
-    def test_wrong_recipient_leaves_file(self):
-        pointer = self.write(to_session="someone-else")
-        code, _, _ = self.read(pointer)
-        self.assertEqual(code, 3)
-        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
-
-    def test_stdin_pointer_preserves_payload_until_the_intended_session_reads_it(self):
-        body = 'line with "quotes # keep"\n# 中文末行'
-        pointer = self.write(body=body, request_id="pointer-1")
-        path = Path(ma.parse_yaml(pointer)["file"])
-        read = ("msg-read", "--pointer", "-", "--team", "main", "--harness", "codex",
-                "--require-transport-sender")
-        proof = ("--sender-paseo-agent", "pa-1")
-        code, out, _ = self.run_cli(*read, *proof, "--session", "someone-else", stdin=pointer)
-        self.assertEqual((code, out), (3, ""))
-        self.assertTrue(path.exists())
-        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("opened payload")):
-            code, out, err = self.run_cli(*read, stdin=pointer)
-        self.assertEqual((code, out), (3, ""))
-        self.assertIn("no verified transport sender ID", err)
-        self.assertTrue(path.exists())
-        code, out, err = self.run_cli(*read, *proof, stdin=pointer)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(out.rstrip("\n"), body)
-        self.assertFalse(path.exists())
-
-    def test_path_outside_msg_dir(self):
-        pointer = self.write()
-        real = Path(ma.parse_yaml(pointer)["file"])
-        outside = self.root / "elsewhere.yaml"
-        outside.write_text(real.read_text(encoding="utf-8"), encoding="utf-8")
-        bad = pointer.replace(ma.q(str(real)), ma.q(str(outside)))
-        code, _, err = self.read(bad)
-        self.assertEqual(code, 3)
-        self.assertIn("inside", err)
-        self.assertTrue(outside.exists())
-        dotdot = pointer.replace(ma.q(str(real)), ma.q(str(real.parent / ".." / "msg" / ".." / ".." / "elsewhere.yaml")))
-        self.assertEqual(self.read(dotdot)[0], 3)
-
-    def test_mismatched_pointer(self):
-        pointer = self.write()
-        code, _, err = self.read(pointer.replace("type: request", "type: report"))
-        self.assertEqual(code, 3)
-        self.assertIn("type", err)
-        self.assertEqual(self.read(pointer.replace('task: "#833"', 'task: "#1"'))[0], 3)
-        code, _, err = self.read(pointer.replace("harness: claude", "harness: agy"))
-        self.assertEqual(code, 3)
-        self.assertTrue(Path(ma.parse_yaml(pointer)["file"]).exists())
-
-    def test_out_of_order_reports_and_retry(self):
-        first = self.write(kind="report", body="done", request_id="first")
-        second = self.write(kind="report", body="refused", request_id="second")
-        for pointer, request_id, body in ((second, "second", "refused"), (first, "first", "done"),
-                                          (self.write(kind="report", body="done", request_id="first"), "first", "done")):
-            code, raw, err = self.read(pointer, "--raw")
-            self.assertEqual(code, 0, err)
-            msg = ma.validate_message(ma.parse_yaml(raw))
-            self.assertEqual((msg["task"], msg["request-id"], msg["body"]), ("#833", request_id, body + "\n"))
-
-    def test_correlation_mismatch_preserves_file(self):
-        pointer = self.write(request_id="original")
-        file = Path(ma.parse_yaml(pointer)["file"])
-        wrong_id = pointer.replace('request-id: "original"', 'request-id: "other"')
-        for wrong in (wrong_id, pointer.replace("message: 2", "message: 1").replace(', request-id: "original"', "")):
-            with self.subTest(pointer=wrong):
-                self.assertEqual(self.read(wrong)[0], 3)
-                self.assertTrue(file.is_file())
-        self.assertEqual(self.read(pointer)[0], 0)
-
-    def test_report_without_correlation_preserves_file(self):
-        pointer = self.write(kind="report", request_id="original")
-        file = Path(ma.parse_yaml(pointer)["file"])
-        message = file.read_text(encoding="utf-8")
-        file.write_text(message.replace('request-id: "original"\n', ""), encoding="utf-8")
-        for candidate in (pointer, pointer.replace(', request-id: "original"', "")):
-            with self.subTest(pointer=candidate):
-                code, _, err = self.read(candidate)
-                self.assertEqual(code, 2)
-                self.assertIn("request-id", err)
-                self.assertTrue(file.is_file())
-        file.write_text(message, encoding="utf-8")
-        self.assertEqual(self.read(pointer)[0], 0)
-
-    def test_symlink_outside(self):
-        pointer = self.write()
-        real = Path(ma.parse_yaml(pointer)["file"])
-        outside = self.root / "target.yaml"
-        outside.write_text(real.read_text(encoding="utf-8"), encoding="utf-8")
-        link = real.parent / "link.yaml"
-        try:
-            os.symlink(outside, link)
-        except (OSError, NotImplementedError):
-            self.skipTest("cannot create symlinks on this platform")
-        code, _, _ = self.read(pointer.replace(ma.q(str(real)), ma.q(str(link))))
-        self.assertEqual(code, 3)
-        self.assertTrue(outside.exists())
-
-    def test_bad_messages(self):
-        with self.assertRaisesRegex(ma.Invalid, "unknown key 'x'"):
-            ma.validate_message(ma.parse_yaml("mercury-message: 1\nx: 1\n"))
-        with self.assertRaisesRegex(ma.Invalid, "body"):
-            ma.validate_message(ma.parse_yaml(
-                "mercury-message: 1\nfrom: {harness: claude, session: a}\nto: {harness: codex, session: b}\ntype: report\n"))
 
 
 class DirectTests(Base):
@@ -1389,16 +898,12 @@ class DirectTests(Base):
             os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
             return self.run_cli("msg-read", "--team", "main", "--harness", "codex", "--message", "-", *extra, stdin=text)
 
-    def test_correlated_sends_do_not_silently_downgrade(self):
+    def test_task_messages_require_correlation(self):
         for kind in ("request", "report"):
             for flags in ([], ["--print-file"]):
                 code, out, err = self.send(*flags, kind=kind)
                 self.assertEqual((code, out), (2, ""))
                 self.assertIn("request-id", err)
-            code, text, err = self.send("--legacy-v1", kind=kind)
-            self.assertEqual(code, 0, err)
-            self.assertEqual(ma.parse_yaml(text)["mercury-message"], "1")
-            self.assertEqual(self.send("--legacy-v1", "--request-id", "r", kind=kind)[:2], (2, ""))
         self.assertFalse((self.root / ".tmp").exists())
 
     def test_unknown_team_writes_nothing(self):
@@ -1416,9 +921,6 @@ class DirectTests(Base):
         self.assertFalse((self.root / ".tmp").exists())
         self.assertEqual(self.receive(text, "--sender-paseo-agent", "pa-1")[:2], (0, '  "你好" # first\n\n# last\n'))
         self.assertIn("unverified", self.receive(text)[2])
-        for flags in ([], ["--raw"]):
-            strict = self.receive(text, "--sender-paseo-agent", "pa-1", "--require-transport-sender", *flags)
-            self.assertEqual(strict[:2], (3, ""))
         self.assertEqual(self.receive(text, "--sender-paseo-agent", "wrong")[:2], (3, ""))
         self.assertEqual(self.receive(text.replace('request-id: "one"\n', ''))[:2], (2, ""))
         self.assertEqual(self.receive(text.replace("type: request", "type: unknown"))[:2], (2, ""))
@@ -1596,10 +1098,27 @@ class DirectTests(Base):
                                     "--body", "-", stdin="x")
         self.assertEqual(code, 2)
         self.assertIn("task", err)
-        code, _, _ = self.run_cli("msg-write", "--team", "main", "--from-harness", "claude", "--from-session", "snd",
-                                  "--to-harness", "codex", "--to-session", "rcv", "--type", "report",
-                                  "--body", "-", stdin="x")
-        self.assertEqual(code, 0)
+
+    def test_taskless_direct_messages_use_version_two(self):
+        for kind in ("report", "handover"):
+            code, text, err = self.run_cli("msg-write", "--team", "main", "--from-harness", "claude",
+                                           "--from-session", "snd", "--to-harness", "codex", "--to-session", "rcv",
+                                           "--type", kind, "--body", "-", stdin="address changed")
+            self.assertEqual(code, 0, err)
+            parsed = ma.parse_yaml(text)
+            self.assertEqual(parsed["mercury-message"], "2")
+            self.assertNotIn("task", parsed)
+            self.assertNotIn("request-id", parsed)
+            self.assertEqual(self.receive(text)[0], 0)
+            self.assertEqual(self.run_cli("msg-check", "-", stdin=text)[:2], (0, "OK\n"))
+
+    def test_unsupported_envelopes_are_rejected_before_routing(self):
+        text = self.send("--request-id", "r")[1]
+        for invalid in (text.replace("mercury-message: 2", "mercury-message: 1").replace('request-id: "r"\n', ''),
+                        text.split("body:")[0] + 'file: "anything"\n', text.replace("body:", 'file: "x"\nbody:')):
+            with mock.patch.object(ma, "paseo_status", side_effect=AssertionError("routed")):
+                self.assertEqual(self.receive(invalid, "--raw")[:2], (2, ""))
+                self.assertEqual(self.run_cli("msg-check", "-", stdin=invalid)[:2], (2, ""))
 
     def test_print_file_preserves_full_yaml_for_paseo(self):
         body = 'literal "quotes # inside"\n\n# line start\n  indented and 中文'
