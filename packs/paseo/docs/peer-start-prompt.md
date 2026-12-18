@@ -12,6 +12,7 @@ Integration and Git writes belong to an agent whose roles list contains `integra
 Read <AGENTS.md path> and <project brief path> before your first task and at the start of each new task.
 Follow <installed .mercury/packs/paseo/docs/mercury-dispatch.md path> for the address book and YAML messages, and use its team tool
 (<team tool path>) for them. At start, check <absolute path to the team directory> for your Paseo ID.
+After an update, reconcile all retained seats and pending work under the guide before proceeding.
 For a new seat, prune stale entries and register your own <harness>-<session>.yaml with your actual harness,
 host session ID, host-reported model, Paseo agent ID and assigned roles. For an existing active seat with
 another session ID in the same harness or an interrupted move, complete the guide's `move-session` procedure
@@ -23,7 +24,9 @@ For messages without a host session variable, supply fresh local MCP status via 
 Use the team tool to prepare and verify full version 2 YAML messages. Send ordinary messages directly via MCP.
 Hold restricted bodies when possible readers are uncertain, including after a provider switch.
 Use the guide's read-only follow-up while a peer is paused or its queue is held after Stop.
-Update only your own entry and remove it when permanently leaving the seat. Preserve it through temporary absence.
+Keep your entry through temporary absence. Before stepping down or permanently leaving, verify the
+requester processed outstanding final reports or transfer redelivery and evidence to a verified successor.
+Otherwise stay reachable. Remove only your own entry on permanent departure without a takeover.
 On handoff, write `stepped-down: true` before sending the handover and keep your entry until takeover.
 The successor removes the predecessor's entry and writes its own in the same step; a successor already in the
 team keeps its entry and adds the predecessor's roles.

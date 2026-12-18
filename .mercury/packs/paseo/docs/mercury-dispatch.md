@@ -204,6 +204,21 @@ write paths. Creation does not transfer PR ownership or permission to approve ac
 
 ## Team addresses and messages
 
+### Continuing work across an update
+
+Before switching a team to an updated tool, reconcile the full address directory and both sides'
+task and handoff records. If installation was automatic, check before the first affected operation.
+Include stepped-down seats awaiting takeover. Every retained registration must validate with its
+`team`, including the predecessor whose roles the successor will inherit. If any cannot be read,
+preserve it and arrange authorized repair or complete the takeover with the prior working tool
+before switching. Do not prune or recreate a seat to get past the check.
+
+Include accepted requests awaiting a result even when the inbox is empty. For work without an ID,
+verify that the requester has already closed it or have the original requester or verified successor
+assign one UUID. Both sides must record the same mapping to the original parties, task, scope and
+execution evidence before continuing. Return an existing result under that ID without repeating work.
+Hold ambiguous cases for reconciliation with the user. Never infer closure from an empty queue.
+
 ### Seats
 
 Start with the [peer prompt](peer-start-prompt.md). Reread `AGENTS.md` and the project brief before each task.
@@ -247,7 +262,8 @@ Without such an owner the user-facing session owning that PR integrates it.
 - `list --check-paseo [--json]` checks the team against `paseo ls --global --background --json`.
   Off PATH, set `MERCURY_PASEO_LS` to that command as a JSON array starting with the CLI's full path.
   `prune` only removes eligible IDs absent from two successful lists, rechecking under the team lock.
-  It preserves invalid, tracked and stepped-down files. Use `remove` on your own permanent departure only.
+  It preserves invalid, tracked and stepped-down files. Use `remove` only on your own permanent departure
+  after the [handoff checks](#handoff).
 - On return after absence, verify continuity against task and handoff records. If pruned, register again
   only after confirming this seat still belongs to you. Announce and reconcile outstanding work.
   With a unique active seat, `set-model --model M` records the user's choice. Model or display changes
@@ -422,6 +438,12 @@ verified successor resends confirmed misses with the same task, content and ID. 
 
 ### Handoff
 
+- Before stepping down, removing your address or permanently closing your session, check any final
+  reports that could still be queued. The recipient needs a live, registered sender to read them.
+  Verify that the requester processed each result from its task record or other authorized evidence,
+  or transfer responsibility for redelivery and access to the evidence to a verified successor.
+  If neither is possible, stay reachable, retain the seat and report the blockage. Do not require
+  a routine acknowledgment. A successor reconciles after seating and resends only missing results.
 - Before an authorized handoff stop accepting work and writing in scope. In the numbered handoff save
   unresolved inbound and outbound requests, original requester and verified reply address, peer,
   task, IDs, original work or durable reference, state, owner, attempts, evidence, deadlines and next steps.

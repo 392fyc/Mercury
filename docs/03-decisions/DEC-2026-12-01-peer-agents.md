@@ -53,6 +53,11 @@ it moves its registration under the team lock and announces the new address. A s
 the successor. A provider switch to another harness requires a user-authorized handoff, even when Paseo
 retains the same ID. Peers hold the route until they verify the new address and reconcile pending work.
 
+When updating a team, include retained predecessors in the registration check and accepted work in
+reconciliation. Both parties must agree on a stable ID for each outstanding request before continuing.
+Before a sender steps down or leaves permanently, verify that the requester processed any potentially
+queued results or transfer redelivery and evidence to a verified successor. Otherwise remain reachable.
+
 In a handoff, the outgoing agent stops accepting work, stops task writes, and records outstanding inbound and
 outbound requests, running operations and recoverable results in the numbered handoff. It marks its file
 `stepped-down: true`, sends a handover to available seated peers and stops sending. Peers treat the marked file as a vacant seat and still accept
