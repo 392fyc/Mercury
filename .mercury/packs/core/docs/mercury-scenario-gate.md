@@ -3,7 +3,7 @@
 The user-level scenario gate checks research evidence and required project reading.
 What the hook does, and what it cannot do, is described in Mercury's guide `docs/02-guides/scenario-gate.md`.
 
-Declare required reading in `.mercury/gate.json` at the project root. The file belongs to the project: Mercury
+Declare required reading in `.mercury/gate.json` at the project root. The project owns this file. Mercury
 ships the template next to this page (`mercury-gate.template.json`) and never writes or updates the project's copy.
 Copy the template to `.mercury/gate.json`, commit it, and adjust it to the repository.
 
@@ -45,8 +45,9 @@ Choosing the lists:
   service) cannot be enforced here: list the page that tells the agent how to fetch it.
 - A design delivery has no target path. The hook checks the general list and all groups. For an edit,
   it checks the general list and the groups that match the file being changed.
-- A file the Read tool cannot return in one call needs `allow_large: true`; a file over the tool's size limit cannot
-  be satisfied at all, so split it or list a shorter digest.
+- If a file is too large for one read, use line ranges that cover it from the first line through the last.
+  The ranges must report the same total line count. Claude Code tracks reading by agent and Codex by session.
+  Consider splitting a long rule page if separate topics apply to different paths.
 - Entries that point outside the project or to a file that does not exist are not enforced; the hook reports them
   once per session.
 

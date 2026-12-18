@@ -11,7 +11,7 @@ project's ownership plays no part in these decisions (#779, #884). See the
 |---|---|---|
 | Research | A phrase such as `查一下`, `调研` or `核实`, or a prefix such as `研究：` or `research:` | Evidence as described below. With a verifier, also the five sections and a passing research verdict. |
 | Design | A phrase such as `出方案`, `写个草稿` or `重新设计`, or a prefix such as `设计：` or `design:`. Opens only with declared reading or a verifier. | A nonempty `## 适用规则` section and any required reading. With a verifier, also a passing rules verdict. |
-| Implement | An agent uses a covered file tool to change a path with required reading | The acting agent must have read the applicable files since the last compaction or `/clear`. |
+| Implement | An agent uses a covered file tool to change a path with required reading | Reading records must cover the applicable files since the last compaction or `/clear`. |
 
 The hook looks for phrases in the first 600 characters of typed text and announces the match when a check
 opens. It ignores pasted blocks, notices beginning with `<`, recognized dispatched sessions and peer
@@ -69,11 +69,17 @@ and path-specific reading lists and exemptions. A design check considers the gen
 For an edit the hook uses the destination file's project and matching paths. Without a gate file there
 is no required reading. A design request can still open a check if the hook finds a verifier.
 
-The `PreToolUse` check remains active after cancellation or exhaustion of delivery retries. It denies
-covered edits until the acting agent has read the applicable files. Claude Code records full reads or
-covering ranges through `Read`. Codex checks the successful tool output visible in the transcript against
-the checkout and file contents. Follow the hook's instructions for any missing lines. The check covers
-Claude Code file tools and Codex `apply_patch`. Shell writes fall outside this check. Read records
+Before editing, read the applicable files yourself. The `PreToolUse` check denies covered edits when
+reading evidence is missing. Cancelling a delivery check or exhausting its retries leaves this protection
+in place. Both hosts accept a full read or ranges covering every line with the same total line count.
+
+- Claude Code credits `Read` records to the agent that made the call. Each subagent that edits a file
+  needs its own reading records.
+- Codex checks `apply_patch` against session-level evidence. It verifies successful tool output in the
+  transcript against the checkout and current file contents. This cannot identify which agent in the
+  session read the file.
+
+Follow the hook's instructions for any missing lines. Shell writes fall outside this check. Read records
 cannot establish how the agent used the material.
 
 ## Operating it
