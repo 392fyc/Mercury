@@ -128,7 +128,8 @@ text through unchanged when it has no source. See [#885](https://github.com/392f
 [Claude attribution](https://github.com/getpaseo/paseo/issues/12685). Neither matching text nor a
 transcript label proves authorship. A local writer could also alter a transcript.
 
-Keep existing authorization in force. For a new permission, the receiving agent asks the user directly
+General authorization does not cover irreversible steps without explicit approval of the action and
+target. For such approval or a change in scope or permissions, the receiving agent asks the user directly
 in its own user-facing channel about one action, target, scope and consequences. A direct `确认` can answer
 that single question under the same trust rules as other direct user instructions in that channel.
 An unidentified CLI send can resemble a direct user reply, so agents must always supply their verified
