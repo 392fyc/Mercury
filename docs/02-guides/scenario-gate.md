@@ -1,91 +1,86 @@
 # Scenario gate
 
-A user-level hook that turns two requirements into something checked at a fixed point instead of something asked for
-in an instruction file (#779). How the triggers were chosen and measured is in
-[scenario-gate-triggers-2026-11.md](../04-research/mercury/scenario-gate-triggers-2026-11.md).
-
-Why a hook: rules in `AGENTS.md` and `CLAUDE.md` are context, not enforcement. In #777 a research round gave numbers
-without sources although the rules asking for verified facts were loaded; an independent reviewer and a second round
-found the errors. The earlier reply-language case (#735) showed the same thing: a reminder injected on every prompt
-did not hold, a check at the end of the turn did.
-
-## The two baselines
-
-| Baseline | What the hook checks itself | What an independent role checks |
-|---|---|---|
-| External lookup and data verification | The delivery has the sections `阶段性结论`, `执行中任务`, `待解决问题`, `当前阻塞点`, and `需求用户决策事项`. On Claude Code a web lookup is on record since the check was switched on. On Codex the reply carries a source link. A line `【无需联网】` plus a reason replaces the lookup. | Every conclusion is supported by the data and every number's source holds. The verdict line `RESEARCH-CHECK: pass` is recorded by the hook, not by the main agent. |
-| Local KB, code and rules | The project's required reading for the path being changed was read in full since the last compaction or `/clear`, by the agent that acts. The delivery has the section `适用规则`. | The output does not violate the rules, checked against the rule text. Verdict line `RULES-CHECK: pass`. |
-
-For research deliveries, the hook's writing instructions say to keep each section to its own subject and write only
-`无` when it is empty. Put interim and final conclusions in `阶段性结论` with evidence for each, including source
-links on Codex. An inconclusive lookup can support a limited finding about what the sources establish. Keep the
-remaining question in `待解决问题`.
-
-The verifier is a read-only role (`mercury-acceptance` or `mercury-reviewer`) that gets the conclusions or the output
-and where the data or rules are, not the main agent's reasoning.
-
-In both checks the verifier also examines every question and every "to be confirmed" item the delivery puts to the
-user. It fails the delivery when the rules, the decision record or the brief already answer one, when the user had
-deferred it, or when the rules leave it to the agent. The same rule is injected for the main agent when a check is
-switched on, and stands in the task contract for work no check covers. It was added after sessions re-asked settled
-and deferred matters while rewriting their notes, and a coordinating session passed the questions on unchecked.
+The user-level hook checks evidence when an agent delivers research, checks project rules when it delivers
+a design, and enforces required reading before a file change. Research can start in any directory. The
+project's ownership plays no part in these decisions (#779, #884). See the
+[trigger study](../04-research/mercury/scenario-gate-triggers-2026-11.md) for the measurements behind the phrases.
 
 ## The three scenarios
 
-| Scenario | Switched on by | Stays on until |
+| Scenario | Trigger | What the hook requires |
 |---|---|---|
-| Research | Phrases the user really uses, anywhere in typed text (调研, 查证, 核实, 可行吗, 有没有办法, 怎么处理的 ...), or a prefix: `研究：`, `调研：`, `research:` | a delivery passes |
-| Design | Phrases (先出方案, 出草稿, 重新设计, 重做 ...) or a prefix (`设计：`, `design:`) | a delivery passes |
-| Implement | Nothing to type: a file of a project that declares required reading is about to be modified | always on for such a project |
+| Research | A phrase such as `查一下`, `调研` or `核实`, or a prefix such as `研究：` or `research:` | Evidence as described below. With a verifier, also the five sections and a passing research verdict. |
+| Design | A phrase such as `出方案`, `写个草稿` or `重新设计`, or a prefix such as `设计：` or `design:`. Opens only with declared reading or a verifier. | A nonempty `## 适用规则` section and any required reading. With a verifier, also a passing rules verdict. |
+| Implement | An agent uses a covered file tool to change a path with required reading | The acting agent must have read the applicable files since the last compaction or `/clear`. |
 
-- Each switch-on shows the user one line with the phrase that triggered it. A prompt starting with `检查结束` switches
-  the research and design checks off.
-- Words inside a pasted block do not switch anything on, and neither does a prompt that starts with a tag (a notice
-  from a background task or another session).
-- A peer message starting with `mercury-message:` (full YAML) or `{mercury-message:` (migration only, legacy pointer) neither starts
-  a check nor changes its state (#863).
-- While a check is on, a reply is either a progress note whose first line is `【进行中】`, or a delivery. A delivery that
-  fails is sent back with the reason, at most three times per user prompt; after that it is let through with a warning
-  shown to the user.
-- Implement is a hard block: the modification is denied, with the unread files named, until they are read. It applies
-  to the file tools (`Edit`, `Write`, `NotebookEdit`; on Codex `apply_patch` once enabled there).
+The hook looks for phrases in the first 600 characters of typed text and announces the match when a check
+opens. It ignores pasted blocks, notices beginning with `<`, recognized dispatched sessions and peer
+prompts beginning with `mercury-message:` or the legacy
+`{mercury-message:` (#863). Those prompts cannot start or cancel a check.
 
-## What a project provides
+## Evidence and independent verification
 
-`.mercury/gate.json`, described in the core pack's `mercury-scenario-gate.md` (template next to it). Without the file
-a project is not gated on modifications and the design check has no reading requirement.
+For research on Codex, include a source link in the reply. On Claude Code, the hook looks for a `WebSearch` or
+`WebFetch` record since this research check opened. Pasting a URL alone does not satisfy Claude Code.
+A shell or MCP lookup does not produce that record. If no web lookup is needed, use a separate line such
+as `【无需联网】仅核对本地记录。` on either host. Give a reason with at least four non-whitespace characters
+on that line. A link or a lookup record alone cannot establish that a claim is correct.
 
-The file holds a general list (`required_reading`, for every modification) and groups by path (`scoped_reading`:
-these files before changing those paths). The groups exist because one list for a whole repository forced a bad
-choice in the first projects that adopted the gate. Where several teams share a repository, a long design rule table
-binds whoever changes the design documents while the team that implements code works from other sources: a single
-list either made every code change re-read the design rules after each compaction or left code changes ungated. Where
-one long rule page serves the whole project, it could only be split into a core page and topic pages at the price of
-no longer enforcing the topic pages. With groups, each kind of change has its own list.
+When a check opens, the hook looks for a role named `mercury-acceptance` or `mercury-reviewer` in the
+host's personal and workspace role directories (`.codex/agents/` or `.claude/agents/`). The workspace
+search stops at the nearest `.git` file or directory and does not use the home directory as a workspace.
+The check keeps that result until it closes. A declaration does not guarantee that the host can launch
+the role. If neither role is found, the hook announces that independent verification is absent.
+A delivery can then pass its evidence or rules checks without a verdict. Separate project review
+requirements still apply.
 
-## Differences between the hosts
+With a verifier, a research delivery must include `阶段性结论`, `执行中任务`, `待解决问题`, `当前阻塞点`
+and `需求用户决策事项` as nonempty sections. Write `无` for an empty subject. Put conclusions and their
+evidence in `阶段性结论` and keep unresolved questions in `待解决问题`.
 
-| | Claude Code | Codex |
-|---|---|---|
-| Web lookup | recorded by the hook | hosted web search does not pass through hooks, so the hook looks for a source link in the reply |
-| Reading | exact: the `Read` tool, whole file | approximate: a shell command that prints the whole file |
-| Block on modifications | on | installed only after a live session has shown that reads are recorded |
+Give the read-only verifier the conclusions or output and the locations of the evidence or rules.
+Keep the main agent’s reasoning out of the review prompt.
+It checks claims and numbers against their sources or designs against the applicable rules. It also checks
+whether the agent has asked the user to decide something already settled, deferred or delegated.
+For a passing result, the verifier ends its reply with `RESEARCH-CHECK: pass` for research or `RULES-CHECK: pass` for
+design on a line of its own. The hook requires the latest matching verdict since opening to be a pass.
+A later matching `fail` counts as a missing requirement. The hook records verdicts from `SubagentStop`
+and, on Claude Code, `PostToolUse` for `SubagentHandback`. A verdict does not bind the final wording.
 
-## What it does not guarantee
+## How a check ends
 
-- It proves form, that files were read and that a verification ran. It does not prove that the reading was used, that
-  the verifier judged well, or that a verdict belongs to the final text.
-- The phrases are precise, not complete: most requests are short continuations ("可以运行", "再做一批") that no wording
-  rule can classify. Those are covered by the implement block or by typing a prefix.
-- Writing a file through a shell command is not seen by the block, and a project can edit its own `gate.json`.
-- Only the `WebFetch` and `WebSearch` tools count as a web lookup. A lookup through an MCP tool or a shell command
-  (`curl`, `gh`) is not seen; the delivery then needs the `【无需联网】` line saying how it was checked.
-- A project without the two verifier roles can only reach the warning path of a delivery check.
+- Start a progress reply with `【进行中】`. It leaves the check open and consumes no retry, even if it
+  contains every section. Never put this marker on a final delivery.
+- Each check closes on success. A new check cannot reuse a previous verdict or web lookup.
+  Reading records follow the compaction boundary instead.
+- The first three incomplete deliveries each trigger one correction. A fourth incomplete delivery produces
+  a warning listing the gaps and closes that check without a pass. Follow-ups such as `谢谢` do not reset
+  the count. Research and design settle independently. If both need another attempt, the hook sends one
+  combined correction.
+- To cancel both checks, start a user message with a standalone instruction such as `检查结束。`,
+  `关闭检查。`, `不需要理会该钩子。` or `不用管这个钩子。`. Cancellation takes priority over triggers
+  in the same message and records no pass.
+
+## Required reading before edits
+
+The project owns `.mercury/gate.json`. See the core pack's
+[project settings](../../packs/core/docs/mercury-scenario-gate.md) for general
+and path-specific reading lists and exemptions. A design check considers the general list and all groups.
+For an edit the hook uses the destination file's project and matching paths. Without a gate file there
+is no required reading. A design request can still open a check if the hook finds a verifier.
+
+The `PreToolUse` check remains active after cancellation or exhaustion of delivery retries. It denies
+covered edits until the acting agent has read the applicable files. Claude Code records full reads or
+covering ranges through `Read`. Codex checks the successful tool output visible in the transcript against
+the checkout and file contents. Follow the hook's instructions for any missing lines. The check covers
+Claude Code file tools and Codex `apply_patch`. Shell writes fall outside this check. Read records
+cannot establish how the agent used the material.
 
 ## Operating it
 
-- The script, its registration and its state are user-level, outside this repository; changes are recorded in the
-  Issue, with backups and rollback steps.
-- State is one small JSON file per session and per record, removed after 30 days.
-- Codex skips a hook whose definition changed until it is trusted again with `/hooks`, and a session reads its hooks at
-  start: a change takes effect in a new session.
+Each host has its own user-level script, registration and session records. At session start and when a
+check opens, the hook removes state files older than 30 days. Record changes, backups and
+rollback steps in the Mercury Issue. On migration, an open check keeps its original start time and inherits
+the old block count. The hook checks role declarations once for that check. Earlier prompts may still
+influence a resumed conversation. Verify both a new thread and a resumed one after changes. If Codex skips
+a changed hook definition, check its trust status in `/hooks`.
