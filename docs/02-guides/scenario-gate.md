@@ -21,11 +21,16 @@ to start a check when needed.
 
 ## Evidence and independent verification
 
-For research on Codex, include a source link in the reply. On Claude Code, the hook looks for a `WebSearch` or
-`WebFetch` record since this research check opened. Pasting a URL alone does not satisfy Claude Code.
-A shell or MCP lookup does not produce that record. If no web lookup is needed, use a separate line such
-as `【无需联网】仅核对本地记录。` on either host. Give a reason with at least four non-whitespace characters
-on that line. A link or a lookup record alone cannot establish that a claim is correct.
+For research, cite the source of each external claim. On Codex, the hook looks for a link in the reply.
+On Claude Code, it looks for a `WebSearch` or `WebFetch` record since the check opened. A URL alone
+does not satisfy that check. A link or lookup record cannot establish that a claim is correct.
+
+If a web lookup is unnecessary, put `【无需联网】` and a reason on a separate line, for example
+`【无需联网】仅核对本地记录。` The reason must contain at least four non-whitespace characters on that line.
+Claude Code also needs this line when the only lookup used a shell command or MCP tool. Explain why
+a native lookup was unnecessary and how you checked the source. For example, if you queried GitHub
+directly, write `【无需联网】已用 gh api 联网核对 GitHub 原始记录，无需重复搜索。` Include the source
+with the finding and describe any remaining uncertainty.
 
 When a check opens, the hook looks for a role named `mercury-acceptance` or `mercury-reviewer` in the
 host's personal and workspace role directories (`.codex/agents/` or `.claude/agents/`). The workspace
@@ -41,8 +46,9 @@ evidence in `阶段性结论` and keep unresolved questions in `待解决问题`
 
 Give the read-only verifier the conclusions or output and the locations of the evidence or rules.
 Keep the main agent’s reasoning out of the review prompt.
-It checks claims and numbers against their sources or designs against the applicable rules. It also checks
-whether the agent has asked the user to decide something already settled, deferred or delegated.
+The verifier checks claims and numbers against their sources or designs against the applicable rules.
+It must fail a delivery that asks the user to decide something already settled, deferred or delegated
+to the agent. The same constraint applies to the main agent even without an independent check.
 For a passing result, the verifier ends its reply with `RESEARCH-CHECK: pass` for research or `RULES-CHECK: pass` for
 design on a line of its own. The hook requires the latest matching verdict since opening to be a pass.
 A later matching `fail` counts as a missing requirement. The hook records verdicts from `SubagentStop`
