@@ -12,7 +12,10 @@ Integration and Git writes belong to an agent whose roles list contains `integra
 Read <AGENTS.md path> and <project brief path> before your first task and at the start of each new task.
 Follow <installed .mercury/packs/paseo/docs/mercury-dispatch.md path> for the address book and YAML messages, and use its team tool
 (<team tool path>) for them. At start, check <absolute path to the team directory> for your Paseo ID.
-After an update, reconcile all retained seats and pending work under the guide before proceeding.
+When the team contract changes, follow “Continuing work across an update” before registration writes,
+dispatch or affected work. Reconcile all retained seats, pending work and unread or uncertain deliveries,
+including cancellations. Verify every active peer, including those in older worktrees, is using the
+updated tool and guide. Check again on return before acting.
 For a new seat, prune stale entries and register your own <harness>-<session>.yaml with your actual harness,
 host session ID, host-reported model, Paseo agent ID and assigned roles. For an existing active seat with
 another session ID in the same harness or an interrupted move, complete the guide's `move-session` procedure

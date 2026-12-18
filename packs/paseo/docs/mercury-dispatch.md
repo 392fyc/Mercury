@@ -206,18 +206,32 @@ write paths. Creation does not transfer PR ownership or permission to approve ac
 
 ### Continuing work across an update
 
-Before switching a team to an updated tool, reconcile the full address directory and both sides'
-task and handoff records. If installation was automatic, check before the first affected operation.
+When the message or registration contract changes, pause registration writes, ordinary dispatch
+and affected task operations. If installation was automatic, do this before the first affected operation.
+Use authorized records and a verified coordination channel for the checks below. Respect pauses and
+reader restrictions throughout. If a check is inconclusive, keep the affected work on hold.
+
+Check the full address directory and both sides' task and handoff records.
 Include stepped-down seats awaiting takeover. Every retained registration must validate with its
 `team`, including the predecessor whose roles the successor will inherit. If any cannot be read,
-preserve it and arrange authorized repair or complete the takeover with the prior working tool
-before switching. Do not prune or recreate a seat to get past the check.
+preserve it for authorized repair. Do not prune or recreate a seat to get past the check.
 
 Include accepted requests awaiting a result even when the inbox is empty. For work without an ID,
 verify that the requester has already closed it or have the original requester or verified successor
 assign one UUID. Both sides must record the same mapping to the original parties, task, scope and
-execution evidence before continuing. Return an existing result under that ID without repeating work.
-Hold ambiguous cases for reconciliation with the user. Never infer closure from an empty queue.
+execution evidence before continuing. Never infer closure from an empty queue.
+
+Reconcile each unread, queued or uncertain delivery against the available queue view, original sends,
+transport IDs and recipient records, including corrections and cancellations absent from task records.
+Honor them before any affected action. For each item verify receipt after any necessary redelivery or
+record its confirmed final disposition. If the updated reader refuses a message, preserve it and
+reconcile with the verified sender or successor. Never treat rejection as cancellation of its intent.
+
+Before resuming writes or dispatch, verify that every active peer, including those in older worktrees,
+has switched to the updated tool and reread the matching guide. Use the main checkout's updated pair
+if needed. A returning session must do the same before acting. A current address alone proves neither.
+Recheck pending deliveries at the boundary, resolve ambiguities with the user, then resume and return
+existing results under their agreed IDs without repeating work.
 
 ### Seats
 

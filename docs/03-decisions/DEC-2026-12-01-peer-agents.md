@@ -53,8 +53,11 @@ it moves its registration under the team lock and announces the new address. A s
 the successor. A provider switch to another harness requires a user-authorized handoff, even when Paseo
 retains the same ID. Peers hold the route until they verify the new address and reconcile pending work.
 
-When updating a team, include retained predecessors in the registration check and accepted work in
-reconciliation. Both parties must agree on a stable ID for each outstanding request before continuing.
+When the team contract changes, pause registration writes, ordinary dispatch and affected operations.
+Reconcile retained predecessors, accepted work and every unread, queued or uncertain delivery, including
+cancellations. Confirm receipt or final disposition and agree on stable IDs for outstanding requests.
+Resume only after all active sessions, including those in older worktrees, use the updated tool and guide.
+Returning sessions check before acting.
 Before a sender steps down or leaves permanently, verify that the requester processed any potentially
 queued results or transfer redelivery and evidence to a verified successor. Otherwise remain reachable.
 
