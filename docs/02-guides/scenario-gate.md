@@ -15,8 +15,9 @@ project's ownership plays no part in these decisions (#779, #884). See the
 
 The hook looks for phrases in the first 600 characters of typed text and announces the match when a check
 opens. It ignores pasted blocks, notices beginning with `<`, recognized dispatched sessions and peer
-prompts beginning with `mercury-message:` or the legacy
-`{mercury-message:` (#863). Those prompts cannot start or cancel a check.
+prompts beginning with `mercury-message:` or the legacy `{mercury-message:` (#863). Those prompts
+cannot start or cancel a check. Short follow-ups can miss the trigger phrases. Use an explicit prefix
+to start a check when needed.
 
 ## Evidence and independent verification
 
@@ -63,9 +64,9 @@ and, on Claude Code, `PostToolUse` for `SubagentHandback`. A verdict does not bi
 
 ## Required reading before edits
 
-The project owns `.mercury/gate.json`. See the core pack's
-[project settings](../../packs/core/docs/mercury-scenario-gate.md) for general
-and path-specific reading lists and exemptions. A design check considers the general list and all groups.
+The project controls its reading lists and exemptions by editing `.mercury/gate.json`.
+See `packs/core/docs/mercury-scenario-gate.md` for the settings and an example.
+A design check considers the general list and all groups.
 For an edit the hook uses the destination file's project and matching paths. Without a gate file there
 is no required reading. A design request can still open a check if the hook finds a verifier.
 
@@ -73,8 +74,8 @@ Before editing, read the applicable files yourself. The `PreToolUse` check denie
 reading evidence is missing. Cancelling a delivery check or exhausting its retries leaves this protection
 in place. Both hosts accept a full read or ranges covering every line with the same total line count.
 
-- Claude Code credits `Read` records to the agent that made the call. Each subagent that edits a file
-  needs its own reading records.
+- The Claude Code hook checks `Edit`, `Write`, `NotebookEdit` and `MultiEdit`. It credits `Read` records
+  to the agent that made the call. Each subagent that edits a file needs its own reading records.
 - Codex checks `apply_patch` against session-level evidence. It verifies successful tool output in the
   transcript against the checkout and current file contents. This cannot identify which agent in the
   session read the file.
