@@ -24,8 +24,9 @@ remove these.
 
 ## PR description and scope
 
-For task PRs, record actual changes, deviations from the Issue plan and a result for each acceptance
-criterion. Automatic Mercury update PRs use the deploy workflow and its own verification procedure.
+Projects that select `kb` record actual changes, deviations from the Issue plan and a result for
+each acceptance criterion in task PRs, as described in the installed KB conventions.
+Automatic Mercury update PRs use the deploy workflow and its own verification procedure.
 
 Every pull request using this pack has exactly one `Open:` entry. Use either `Open: none`, or put `Open:` on its own line followed by one or more single-line bullets in this form:
 
