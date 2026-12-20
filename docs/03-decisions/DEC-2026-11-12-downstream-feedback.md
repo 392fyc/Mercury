@@ -1,6 +1,6 @@
 # DEC-2026-11-12: downstream agents report harness problems to Mercury themselves
 
-Status: current. Decided by the user on 2026-11-12 (#783).
+Decided by the user on 2026-11-12 (#783).
 
 ## Decision
 

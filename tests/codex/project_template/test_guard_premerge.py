@@ -340,19 +340,19 @@ class GuardPreMergeTests(unittest.TestCase):
         self.assertNotIn("review_exempt_paths", result.stdout)
 
     def test_later_commits_only_under_exempt_paths_pass_and_are_listed(self):
-        self.set_exempt(["tests/", "docs/00-progress/"])
-        self.commit_after_review("tests/test_x.py", "docs/00-progress/README.md")
+        self.set_exempt(["tests/", "docs/analysis/"])
+        self.commit_after_review("tests/test_x.py", "docs/analysis/README.md")
         self.commit_after_review("tests/deeper/case.py")
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("native_review_receipt=accepted_by_review_exempt_paths", result.stdout)
-        for rel in ("tests/test_x.py", "docs/00-progress/README.md", "tests/deeper/case.py"):
+        for rel in ("tests/test_x.py", "docs/analysis/README.md", "tests/deeper/case.py"):
             self.assertIn(f"review_exempt_file={rel}", result.stdout)
         self.assertIn("native_review_receipt=validated", result.stdout)
 
     def test_a_later_change_outside_exempt_paths_is_rejected(self):
         self.set_exempt(["tests/"])
-        for rel in ("tracked.txt", "tests_extra.py", "docs/00-progress/README.md"):
+        for rel in ("tracked.txt", "tests_extra.py", "docs/analysis/README.md"):
             with self.subTest(changed=rel):
                 self._git("reset", "-q", "--hard", self.head)  # the reviewed head, with the configuration
                 self.commit_after_review("tests/fine.py", rel)

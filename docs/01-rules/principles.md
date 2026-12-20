@@ -17,7 +17,7 @@
 
 | 编号 | 规则 | 来源 |
 |---|---|---|
-| P1 | 本体只做宿主和外部项目做不到的事；能用原生能力或挂载外部项目的，不自研。 | DIRECTION 二 P1；`04-research/mercury/issue-158-architecture-evaluation.md` |
+| P1 | 本体只做宿主和外部项目做不到的事；能用原生能力或挂载外部项目的，不自研。 | DIRECTION 二 P1；[架构评估](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/issue-158-architecture-evaluation.md)（采纳薄核心取舍，旧组件清单和实验性接口不作现状依据） |
 | P2 | 外部项目的差异由 `packs/<pack>/build/` 吸收；转换层只做转换，不含业务逻辑，外部集成不超过 200 行。 | DIRECTION 二 P2、四；AGENTS.md |
 | P3 | 每个 pack 可以单独拆除；模块间的依赖必须在依赖方的文档中写明。 | DIRECTION 二 P3 |
 | P4 | 设计必须在模型变强后依然成立；不做“假设模型做不到 X”的设计。 | DIRECTION 二 P5 |
@@ -38,6 +38,12 @@
 
 ## 质量门禁
 
+外部依赖要核实标识符在目标场景中能否使用。提醒和自动审查不能代替一手核实。
+[模型名称事故](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/incidents/INC-001-unverified-model-name.md)只说明当时的误用，不能据此推断如今的权限或可用模型。
+
+用完整、易懂的中文交付，保留必要的英文专名。中英文行话都要解释。判断依据是读者能否理解，
+不按英文词数计分。[表达调查中的用户纠正](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/issue-525-zh-output-readability-2026-06.md#问题再定义用户原话归纳)适用于沟通，不能替代代码或产品的语言约定。
+
 | 编号 | 规则 | 来源 |
 |---|---|---|
 | Q1 | 门禁分三层：机械检查（退出码、测试、`kb_check`、`guard.ps1`）、代理自检，以及审查与合并层：独立审查和 Argus 对最终提交的建议都处理完后，负责整合和 Git 写入的代理按 PR 规程合并（#773）。新门禁优先放在机械层，不足时再上移。 | DIRECTION 八-4；`02-guides/git-flow.md` |
@@ -47,4 +53,4 @@
 
 | 编号 | 规则 | 来源 |
 |---|---|---|
-| K1 | 知识库遵循 kb pack 的约定：一个入口、每个目录有索引、状态只有现行和草稿、不设归档；改动规则、决策或进度的 PR 在同一 PR 里更新现行文档，并删除因此过时或错误的内容及指向它的链接；需要引用旧文时用固定提交的永久链接。PR 描述写 `KB:` 行。 | #736 |
+| K1 | 从[任务入口](../README.md)查规则、指南、决策与证据。任务进度只记在 Issue。改动同时更新现行文档、索引和链接，只保留现行规则或决策引用且可复核的证据。PR 写 `KB:` 行。 | [框架决策](../03-decisions/DEC-2026-12-20-kb-framework.md) |

@@ -17,10 +17,7 @@ tools/          mercury.py：check / apply --target 装载 pack；harness_monito
 scripts/        Mercury 专用维护脚本与 Codex 受控 Git 脚本
 ```
 
-## deploy 工作流运行器
-
-`deploy` pack 的 verify 工作流默认使用 `ubuntu-latest`。下游项目可在 `.mercury/config.json` 的
-`params.verify_runs_on` 中指定一个运行器名称或一组标签；该配置只作用于 `Mercury verify`，不会改变 update 工作流的运行器设置。
+更新与验证工作流由 deploy pack 提供。运行器选择和 `params.verify_runs_on` 的作用范围见 `packs/README.md` 的 deploy 节。
 
 ## 角色定义
 
@@ -28,7 +25,7 @@ Claude Code 的角色定义在 `.claude/agents/mercury-*.md`，Codex 的在 `.co
 
 ## Agent 指令文件
 
-`AGENTS.md` 是共享项目规则，Claude Code 和 Codex 都直接读取它；Mercury 不再有 `CLAUDE.md`（#833）。Claude Code 专用的补充放在 `.claude/rules/`：`mercury-claude.md` 由安装器从 pack 片段生成，`project.md` 归项目自己。其他运行时的指令文件（`GEMINI.md`、`OPENCODE.md`）已在 #666 删除。
+`AGENTS.md` 是共享项目规则，Claude Code 和 Codex 都直接读取它，依据见[单入口决策](../03-decisions/DEC-2026-11-30-agents-md-single-entry.md)。Claude Code 专用的补充放在 `.claude/rules/`：`mercury-claude.md` 由安装器从 pack 片段生成，`project.md` 归项目自己。
 
 根 `AGENTS.md` 保留开工必读、授权边界、禁止事项和规则入口。操作步骤与例子放在对应合同或指南中。
 变更后按 `packs/core/docs/mercury-harness-ownership.md` 的「Authoring AGENTS.md」一节

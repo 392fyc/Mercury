@@ -8,7 +8,7 @@ Mercury solves the things Claude Code alone does not:
 - Cross-session, cross-project long-term memory
 - Quality gates for unattended long-running work
 
-See [`docs/README.md`](docs/README.md) for the knowledge base: the current principles in [`docs/01-rules/principles.md`](docs/01-rules/principles.md) and current progress in [`docs/00-progress/README.md`](docs/00-progress/README.md).
+See [`docs/README.md`](docs/README.md) to find the rules, guides, decisions and evidence for a task.
 
 ## What Mercury is NOT
 
@@ -23,7 +23,7 @@ Mercury no longer builds its own GUI: sessions, parallel agents and the GUI come
 
 ## Current status (snapshot — 2026-06)
 
-Mercury was built phase by phase against the former roadmap, deleted from `docs/` and kept at a fixed commit: [EXECUTION-PLAN.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/90-archive/EXECUTION-PLAN.md). This table is a snapshot of that history; current progress is in [`docs/00-progress/README.md`](docs/00-progress/README.md).
+Mercury was built phase by phase against the former roadmap, deleted from `docs/` and kept at a fixed commit: [EXECUTION-PLAN.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/90-archive/EXECUTION-PLAN.md). This table is a historical snapshot. GitHub Issues track current work.
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -93,7 +93,7 @@ On session start, Claude Code auto-discovers every agent under `.claude/agents/`
 ### Typical first-session checklist
 
 1. Read `AGENTS.md` (loaded by Claude Code and Codex at startup) — issue-first workflow, guarded Git writes via `scripts/codex/git-safe.ps1`, PR-to-`master` rule (single trunk)
-2. Read `docs/README.md` — the knowledge base entry: current principles, progress and decisions
+2. Read `docs/README.md` — find the first read and authority for your task
 3. Skim `.claude/skills/` — opt-in workflow entries (`mercury-html-plan-zh`; the full skills are installed from `packs/` into `.mercury/packs/`); each runs only when you ask for it or an agreed plan requires it. The PR review and merge rule is in `docs/02-guides/git-flow.md`
 4. Run your first task by assigning a bounded scope to the `mercury-dev` sub-agent, then ask the `mercury-acceptance` sub-agent for a blind review of the result
 
@@ -158,13 +158,12 @@ When files from an external project are cherry-picked into Mercury, the upstream
 |---|---|
 | Knowledge base entry | [`docs/README.md`](docs/README.md) |
 | Current principles | [`docs/01-rules/principles.md`](docs/01-rules/principles.md) |
-| Current progress | [`docs/00-progress/README.md`](docs/00-progress/README.md) |
 | Session instructions (Claude Code and Codex) | [`AGENTS.md`](AGENTS.md) |
 | Claude Code additions | [`.claude/rules/`](.claude/rules/) |
 | Git-flow conventions | [`docs/02-guides/git-flow.md`](docs/02-guides/git-flow.md) |
 | Issue-first workflow | [`docs/02-guides/issue-workflow.md`](docs/02-guides/issue-workflow.md) |
 | Agent dispatch and branch naming | [Paseo dispatch guide](packs/paseo/docs/mercury-dispatch.md), [Git workflow](docs/02-guides/git-flow.md) |
-| Architecture evaluation (PR #162) | [`docs/04-research/mercury/issue-158-architecture-evaluation.md`](docs/04-research/mercury/issue-158-architecture-evaluation.md) |
+| Architecture evaluation (PR #162) | [Original evaluation at 60742c5](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/issue-158-architecture-evaluation.md) |
 
 ## Removed legacy components
 

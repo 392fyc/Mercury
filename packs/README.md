@@ -498,10 +498,9 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
 Optional (Issue #736). It gives a project knowledge base a read path and keeps only what is in force, because search
 finds outdated text as readily as current text:
 
-- `docs/kb-conventions.md`: one entry page (current rules, progress, decision register); a README index with a status
-  (`current` or `draft`) for every document in every directory; no archive: outdated or wrong content is deleted in
-  the pull request that makes it so, and Git history, Issues and fixed-commit links keep the record; specifications
-  folded into the current rules and deleted when merged; a `KB:` line in every pull request.
+- `docs/kb-conventions.md` routes tasks to rules, guides, decisions and recheckable evidence.
+  Each directory index records status and when to read each page. Retire outdated text and links in
+  the same PR. Issues and PRs hold task records. Projects can choose their own milestone tracking.
 - `scripts/kb_check.py <kb-root>`: checks the parts a script can decide, including every Markdown link and wikilink
   in every KB document (exit 0 clean, 1 problems, 2 invalid root). Tests: `tests/kb/`. A KB laid out under the
   first version (#737, with `superseded`/`history` and an `NN-archive`) fails it until those documents are deleted;
@@ -509,6 +508,12 @@ finds outdated text as readily as current text:
 - `templates/issue-task.md` and `templates/pull_request_template.md`: copy them to `.github/ISSUE_TEMPLATE/task.md`
   and `.github/pull_request_template.md`; `.github/` belongs to the project, so the pack does not write there.
 - A managed-section paragraph with the reading and updating rules.
+- **Updating existing projects.** Compare the installed examples with both project templates.
+  In the Issue, add the reason to Goal, combine exclusions and KB pointers under Scope and constraints,
+  and include Approach (plan and key evidence). In the PR, include Changes and deviations, the result
+  and limitations for each criterion, and the Issue reference, `Open:` and `KB:` lines. Keep local prompts.
+  Automatic Mercury update PRs use the deploy workflow. Projects with separate evidence, rule and
+  decision directories can opt into `--warn-uncited-evidence EVIDENCE RULES DECISIONS`.
 - **Merge gate.** The git-safe pack's `guard.ps1 pre-merge` always requires the `Open:` entry described in
   `git-safe/docs/pr-procedure.md`. When `.mercury/config.json` selects `kb`, it additionally refuses a description
   unless it references an Issue (`Closes`, `Fixes`, `Resolves` or `Refs #N`) and has a line starting with `KB:`

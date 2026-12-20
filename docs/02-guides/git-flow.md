@@ -106,7 +106,8 @@ See the [Codex command rules](https://learn.chatgpt.com/docs/agent-configuration
    or `git-safe.ps1 merge origin/<branch>` for one on origin (#783): the same
    uncommitted merge, concluded or abandoned the same way. It does not take
    `master` (use `sync`) or the current branch (use `pull`).
-4. The integrating agent opens the Issue-linked PR into `master` and
+4. Follow the [task record](issue-workflow.md) for the change, deviations and verification.
+   The integrating agent opens the Issue-linked PR into `master` and
    obtains independent review (a native subagent, or a Paseo reviewer under the
    condition below) as described in [PR Review and Merge](#pr-review-and-merge).
 5. Resolve review findings and complete required checks and approvals before the
@@ -248,8 +249,8 @@ and in Mercury:
 3. the gate command is `powershell -File scripts/codex/guard.ps1 pre-merge -PullRequestNumber <number> -NativeReviewReceipt <absolute-json-path>`.
 
 Mercury's review-exempt paths (`params.review_exempt_paths` in
-`.mercury/config.json`, the pack's PR procedure step 1) are `tests/`,
-`docs/00-progress/` and `docs/04-research/`: commits after a passing review
+`.mercury/config.json`, the pack's PR procedure step 1) are `tests/` and
+`docs/04-research/`. Commits after a passing review
 that change only files there need no new independent review, and `pre-merge`
 accepts the earlier receipt and lists those files. An instruction file (`AGENTS.md`,
 `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`) or a path with a segment that

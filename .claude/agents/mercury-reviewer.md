@@ -51,9 +51,9 @@ generated files and project-owned files before reviewing the diff.
 3. Inspect for out-of-scope changes, destructive Git behavior, secret or local
    state leakage, portability defects, missing negative tests, and regressions.
 4. When the project keeps a knowledge base, check that the change agrees with
-   the KB documents that govern it, and that a changed rule, decision or
-   progress entry is updated in the same diff and what it makes outdated is
-   deleted. Text left in the KB but contradicted by the change is a finding,
+   the KB documents that govern it. Check that affected rules, guides,
+   decisions and evidence are updated in the same diff and outdated material
+   and links are deleted. Text left in the KB but contradicted by the change is a finding,
    whether or not it is labelled as outdated.
 5. Distinguish verified facts from inferences and missing evidence.
 

@@ -4,6 +4,8 @@ Decided by the user on 2026-11-30 (#833, after phase 4).
 
 ## Decision
 
+Use the [architecture guide](../02-guides/architecture.md) to locate the editable source for each entry.
+
 1. **One entry file.** `AGENTS.md` holds the shared rules for Claude Code and Codex. Mercury deletes its own
    `CLAUDE.md` and the installer no longer writes a managed section into any project's `CLAUDE.md`.
 2. **The Claude Code part is a rules file.** The packs' `claude.md` fragments are generated into

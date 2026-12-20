@@ -67,35 +67,8 @@ rules are written for.
 - The [peer-agent decision](DEC-2026-12-01-peer-agents.md) governs Mercury's #833 phases 3 and 5 changes.
   Migration of Ship of Theseus and Pokemon Dungeon Lab is coordinated with the user separately.
 
-## Codex enforcement layers (measured 2026-08-14, Codex CLI 0.147.0)
+## Enforcement evidence
 
-These are historical measurements of Codex CLI 0.147.0. Only the rules layer has been re-observed since (see the end
-of this section); the other rows and points were not re-tested on later versions, so recheck them before relying on
-them. The original record is citable at a fixed commit:
-[DEC-2026-08-14-codex-primary-harness.md](https://github.com/392fyc/Mercury/blob/a1247c6/docs/03-decisions/DEC-2026-08-14-codex-primary-harness.md).
-
-Three layers enforce rules on Codex, in this order; an earlier layer acts first:
-
-| Layer | Measured state |
-|---|---|
-| Sandbox | Effective. Writes outside the workspace and into `.git`, `.agents` and `.codex` are refused, also under `workspace-write`. |
-| `.codex/rules/` | Effective, and the only layer that actually blocks a command. The router declines the command before it runs and echoes the rule's justification. |
-| Instructions (`developer_instructions`, `AGENTS.md`) | Effective only as far as the model follows them. |
-
-- **Hooks did not fire.** `PreToolUse` on `apply_patch` was measured not to trigger, on two independent evidence
-  paths, although the configuration matched the official documentation. The root cause is unverified. Mercury
-  registers no Codex hooks.
-- **Hosted tools have no technical gate.** A hosted tool such as `web_search` triggers no hook, and `.codex/rules/`
-  cannot reach it because rules match command prefixes. Rules about such tools (for example "check the official
-  documentation before writing code") rest on the model's discipline alone on Codex.
-- **Git writes depend on the sandbox level.** Under `workspace-write`, `.git` is read-only (`index.lock: Permission
-  denied`); under `danger-full-access` a commit succeeds. `.codex/rules/` still declines `git push` under
-  `danger-full-access`: the sandbox governs file-system access, the rules govern which commands may be issued, before
-  execution and independent of the level. Git writes go through `git-safe.ps1` either way.
-- **Codex delegation in the #831 trial.** That trial used model-invoked subagents; whether the Codex CLI has any
-  script-defined fan-out entry point is **unverified**. Paseo was the explicit external orchestration layer used for
-  deterministic parallel work in that trial.
-
-Re-observed on a later version: in the trial on #831 (2026-11-29, Codex 0.172.0 under Paseo) the rules layer still
-loaded in a task worktree, and `git stash list` was refused by `.codex/rules/`. That is the only point of this section
-re-tested on 0.172.0.
+The [host enforcement measurements](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md#codex-enforcement-layers-measured-2026-08-14-codex-cli-01470)
+were version-specific. They inform the mistake-prevention boundary above. Recheck active host settings
+and effective rules before relying on a particular interception. See [Git flow](../02-guides/git-flow.md).

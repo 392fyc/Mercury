@@ -1,7 +1,9 @@
-# Context continuity in long Claude Code sessions
+# Context continuity in Claude Code and Codex
 
-How rules and settled decisions stay in effect through compaction (#777). The measurements and sources behind the
-numbers are in [context-compaction-2026-11.md](../04-research/mercury/context-compaction-2026-11.md).
+Use the project brief to restore decisions after compaction. In the [five-session study](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/context-compaction-2026-11.md)
+22 of 26 compactions followed inactivity. A path alone did not restore the rule text.
+These were the largest sessions in the sample. They do not establish a universal threshold or
+show that context length caused a particular error. Keep the host's own compaction and one short brief.
 
 Compaction replaces the conversation with a summary. Claude Code's [context-window documentation](https://code.claude.com/docs/en/context-window)
 says the root `CLAUDE.md` and unscoped rules are re-injected from disk, and up to five previously read files are

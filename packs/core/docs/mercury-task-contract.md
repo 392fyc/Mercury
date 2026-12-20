@@ -22,12 +22,13 @@ paths, protected state, and dependencies when relevant. Use a task identifier
 when the project or coordinating agent requires one.
 
 When the project keeps a knowledge base (KB), name the KB documents that govern
-the task (current rules, decisions, progress) and read them before editing.
-When the change alters a rule, a decision or progress, update the current
-document and delete what it makes outdated or wrong, with the links to it, in
-the same change; otherwise state that it
-has no KB impact and why. The `kb` pack's conventions and checks apply where the
-project selects it.
+the task and read them before editing. Update affected rules, guides, decisions
+and evidence in the same change. Delete outdated content and its links or explain
+why there is no KB impact. Where the project selects `kb`, follow its conventions:
+keep the purpose, outcome, conditions, plan and key evidence in the Issue, using
+comments for longer plans and decisions. Record work, deviations and verification
+per criterion in the PR or closing comment. Automatic Mercury updates follow the
+deploy workflow.
 
 Resolve routine details from repository context. Report an ambiguity or changed
 branch, HEAD, or governing contract when it can materially change the result;

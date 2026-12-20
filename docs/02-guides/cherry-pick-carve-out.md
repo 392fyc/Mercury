@@ -8,7 +8,7 @@ issue: 517
 
 > 本指南是 AGENTS.md §"Upstream file imports" 的扩展细则,从入口文件迁出以瘦身每会话 auto-load 预算(#517 批 D)。AGENTS.md 保留操作摘要 + 指向本文件的指针。
 
-The upstream import protocol in AGENTS.md (§"Upstream file imports") applies to **files lifted from a specific upstream commit** (canonical upstream path + SHA + drift monitoring). It does NOT cleanly fit two adjacent cases that produce files via CLI invocation rather than direct upstream-path import. Split into 2 sub-categories:
+Start with the upstream import rules in `AGENTS.md`. Use an exception below only when both the tool and its input match the listed conditions. Otherwise follow the full protocol.
 
 ## Category A — Pure scaffolding (one-shot project init)
 
@@ -76,6 +76,6 @@ When in doubt, treat the local-path source as a file-lift cherry-pick (full prot
 
 Extend the appropriate table via a separate PR. The PR must cite (a) generator's package source URL, (b) license, (c) whether it produces one-shot scaffolding (→ Category A) or per-item registry imports (→ Category B), (d) drift-tracking rationale. Any tool not listed should be treated as a regular cherry-pick (full protocol rules 1-6 apply) until categorized here.
 
-## Authority chain
+## Why the input matters
 
 This carve-out resolves the repeat-DISAGREE-cite pattern observed during Phase 6 GUI MVP chain (PRs #421/#424/#425) where Argus / Copilot review threads flagged CLI-generated files as missing attribution. The Category A / Category B split was added in response to the audit finding that shadcn `add` is materially closer to registry-import than to pure project scaffolding, while create-tauri-app / create-vite genuinely are pure scaffolding.

@@ -1,39 +1,20 @@
-# Mercury docs
+# Mercury knowledge base
 
-`docs/` is Mercury's knowledge base and an Obsidian vault. It follows the kb pack conventions
-(`.mercury/packs/kb/docs/kb-conventions.md`): this page is the entry, every directory has a README index with a
-status (`current` or `draft`) for each document, and nothing outdated is kept: Git history, Issues and pull requests
-are the record. Check it with
-`python -B .mercury/packs/kb/scripts/kb_check.py docs`.
+Pick a task, then check the authority for your answer. GitHub Issues track current work.
 
-## Start here
+| Task | First read | Authority |
+|---|---|---|
+| Decide whether Mercury should own a capability | [Principles](01-rules/principles.md) | [Decisions](03-decisions/README.md) and user constraints |
+| Scope, track or close a task | [Issue workflow](02-guides/issue-workflow.md) | Issue, linked PR and Git |
+| Change a pack, role or generated instruction | [Architecture](02-guides/architecture.md) | `packs/`, `mercury.json`, `tools/mercury.py`, project `.mercury/config.json` |
+| Start a peer, send a `mercury-message` or confirm authorization | [Peer decision](03-decisions/DEC-2026-12-01-peer-agents.md) | User instructions and `packs/paseo/docs/mercury-dispatch.md` |
+| Assign or retire a workspace | [Worktrees](02-guides/worktree-workflow.md) | `AGENTS.md` and `scripts/codex/git-safe.ps1` |
+| Commit, review or merge | [Git flow](02-guides/git-flow.md) | `packs/git-safe/docs/pr-procedure.md`, guard and GitHub checks |
+| Import or update a dependency | [Import exceptions](02-guides/cherry-pick-carve-out.md) · [Drift](02-guides/upstream-drift-routine.md) | `AGENTS.md` import rules and upstream records |
+| Diagnose checks or lost instructions | [Scenario gate](02-guides/scenario-gate.md) · [Compaction](02-guides/context-continuity.md) | Host, project `.mercury/gate.json` and user settings |
+| Change the KB or trace references | [KB structure](02-guides/kb-structure.md) | `packs/kb/docs/kb-conventions.md` and [framework decision](03-decisions/DEC-2026-12-20-kb-framework.md) |
+| Evaluate agent lookup or monitoring | [Measurements](04-research/README.md) | Cited samples and `tools/harness_monitor/` |
 
-1. **Current rules**: [01-rules](01-rules/README.md). How Mercury works now, each rule with its source decision.
-2. **Current progress**: [00-progress](00-progress/README.md). The open tracking Issues and what comes next.
-3. **Decisions**: [03-decisions](03-decisions/README.md). One row per decision in force.
-
-Then, for a task: the working guides in [02-guides](02-guides/README.md) (Git flow, worktrees, Issues, upstream
-imports) and the research behind the rules in [04-research](04-research/README.md).
-
-For navigation across code and documentation, see [the Graphify agent entry and project setup](02-guides/kb-structure.md#用-graphify-查代码和文档的关系).
-
-## Directories
-
-| Directory | What it holds |
-|---|---|
-| [00-progress](00-progress/README.md) | Current progress: open tracking Issues and next steps |
-| [01-rules](01-rules/README.md) | Current rules and principles |
-| [02-guides](02-guides/README.md) | Working guides for Git, worktrees, Issues, imports and the KB itself |
-| [03-decisions](03-decisions/README.md) | Decision register and decision records |
-| [04-research](04-research/README.md) | Research reports, design notes, incidents and articles |
-
-## Working with it
-
-- Change `docs/` in the task worktree together with the change it documents, and deliver both in one pull request.
-  The pull request has a `KB:` line naming what it updated, or `KB: no impact` and why.
-- When a change alters a rule, a decision or progress, update the current document and delete what it makes
-  outdated or wrong, with every link to it, in the same pull request. When old text must stay citable, link it at a
-  fixed commit (`https://github.com/392fyc/Mercury/blob/<sha>/<path>`).
-- `docs/` is public: no credentials, machine paths, private project details or personal information.
-- It replaced the private `Mercury_KB` vault in October 2026 (#718); some older notes mention `Mercury_KB/...`
-  paths or folders that were not published.
+Browse [rules](01-rules/README.md), [guides](02-guides/README.md), [decisions](03-decisions/README.md)
+and [evidence](04-research/README.md). Each index records status. Only current documents govern work.
+Keep private project details, credentials and machine paths out of this public Obsidian vault.

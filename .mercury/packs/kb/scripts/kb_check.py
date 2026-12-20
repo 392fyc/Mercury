@@ -1,6 +1,6 @@
 """Mechanical checks of a project knowledge base laid out by the kb pack conventions (Mercury #736).
 
-Usage: python kb_check.py [KB_ROOT]   (default: docs)
+Usage: python kb_check.py [KB_ROOT] [--warn-uncited-evidence EVIDENCE RULES DECISIONS]
 Exit codes: 0 no problem, 1 problems found, 2 invalid input.
 
 The conventions are in ../docs/kb-conventions.md. This script checks only what can be decided from the files:
@@ -9,6 +9,7 @@ directory is listed in that index (a table with a status column) as current or d
 directory; numbered names (00-, 01-, ...) do not repeat within a directory; every link in every KB document,
 Markdown or wikilink, reaches an existing file. Whether a rule is right is left to review.
 """
+import argparse
 import os
 import re
 import sys
@@ -98,7 +99,12 @@ def exists_exactly(path):
 
 def main(argv):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # file names may be Chinese; a GBK console must not fail
-    root = Path(argv[1] if len(argv) > 1 else "docs")
+    parser = argparse.ArgumentParser(description="Check a Mercury knowledge base.")
+    parser.add_argument("root", nargs="?", default="docs", type=Path)
+    parser.add_argument("--warn-uncited-evidence", nargs=3, metavar=("EVIDENCE", "RULES", "DECISIONS"),
+                        help="warn about uncited evidence in these KB-relative directories")
+    args = parser.parse_args(argv[1:])
+    root = args.root
     if not root.is_dir():
         print(f"kb-check: {root} is not a directory", file=sys.stderr)
         return 2
@@ -121,6 +127,7 @@ def main(argv):
         by_name.setdefault(f.name.lower(), []).append(f)
         if f.suffix.lower() == ".md":
             by_name.setdefault(f.stem.lower(), []).append(f)
+    current = set()
     documents = 0
     for d in dirs:
         if ARCHIVE.match(d.name):
@@ -149,6 +156,8 @@ def main(argv):
                 if not exists_exactly(d / t) or path.parent != d or path.suffix.lower() != ".md" or path == readme:
                     continue
                 listed.add(path)
+                if STATUSES.get(status) == "current":
+                    current.add(path)
                 if status not in STATUSES:
                     problems.append(f"{rel(readme)}: {path.name} has status {status or 'none'}; "
                                     "use current or draft, and delete what is outdated")
@@ -164,21 +173,36 @@ def main(argv):
                     texts[c] = body
             elif c.is_dir() and not ({c.resolve(), (c / "README.md").resolve()} & linked):
                 problems.append(f"{rel(readme)}: subdirectory {c.name}/ is not linked")
+    evidence, sources, cited = set(), set(), set()
+    if args.warn_uncited_evidence:
+        trees = [(root / name).resolve() for name in args.warn_uncited_evidence]
+        if any(path not in dirs or path == root or set(trees) & set(path.parents) for path in trees) or len(set(trees)) < 3:
+            print("kb-check: warning: citation check skipped. Specify three separate directories under the KB root.")
+        else:
+            evidence_dir, rules, decisions = trees
+            evidence = {doc for doc in texts if doc.name != "README.md" and evidence_dir in doc.parents}
+            sources = {doc for doc in current if rules in doc.parents or decisions in doc.parents}
     for doc, text in texts.items():
         for t in links(text):
             if t.startswith("/"):
                 problems.append(f"{rel(doc)}: link {t} starts with /; write it relative to the document")
             elif not exists_exactly(doc.parent / t):
                 problems.append(f"{rel(doc)}: link to missing {t}")
+            elif doc in sources:
+                cited.add((doc.parent / t).resolve())
         for t in wikilinks(text):
             # Obsidian: a path from the vault root, else from the note's folder; a bare name matches a file of that
             # name anywhere (letter case ignored; with several, Obsidian picks one, so any match passes).
             name = t if Path(t).suffix else t + ".md"
-            found = any(exists_exactly(p) for p in (root / name, doc.parent / name))
-            if not found and "/" not in t and not by_name.get(t.lower()):
+            target = next((p for p in (root / name, doc.parent / name) if exists_exactly(p)), None)
+            matches = by_name.get(t.lower(), []) if "/" not in t else []
+            if target is None and not matches:
                 problems.append(f"{rel(doc)}: wikilink to missing [[{t}]]")
-            elif not found and "/" in t:
-                problems.append(f"{rel(doc)}: wikilink to missing [[{t}]]")
+            elif doc in sources and (target is not None or len(matches) == 1):
+                cited.add((target or matches[0]).resolve())
+    for doc in sorted(evidence - cited):
+        print(f"kb-check: warning: {rel(doc)}: link it from a current rule or decision, "
+              "or remove it and cite a fixed commit.")
     for p in problems:
         print(p)
     if problems:

@@ -1,19 +1,15 @@
-# Decisions
+# Decision register
 
-The decision register: one row per decision in force, newest first. A new decision adds its row here; when it
-overturns an earlier one, that row and its record are deleted in the same pull request. The rules that follow from
-these decisions are in [01-rules](../01-rules/README.md). Records of retired systems were deleted in #736 and remain
-in Git history.
+Find the reason and source for a current constraint. For procedures use the [guides](../02-guides/README.md).
+The file name identifies each decision. A short retirement can live in its row.
 
-| Document | Status | Content |
+| Decision | Status | When to read and what was decided |
 |---|---|---|
-| [DEC-2026-12-01-peer-agents.md](DEC-2026-12-01-peer-agents.md) | current | Paseo teams with roles set in their starting prompts, one YAML address file per agent, direct YAML messages, and Git task worktrees. User authorization stays with the user. |
-| [DEC-2026-12-01-dot-link-retirement.md](DEC-2026-12-01-dot-link-retirement.md) | current | The dot-link pack is retired. Recover the previous implementation from the fixed Git commit if work resumes. |
-| [DEC-2026-11-30-agents-md-single-entry.md](DEC-2026-11-30-agents-md-single-entry.md) | current | Mercury writes no CLAUDE.md: `AGENTS.md` is the one entry file for Claude Code and Codex; the Claude Code part is the generated `.claude/rules/mercury-claude.md`; an update removes the old CLAUDE.md section and keeps the project's bytes, leaving an `@AGENTS.md` import |
-| [DEC-2026-11-30-paseo-orchestration-upstream.md](DEC-2026-11-30-paseo-orchestration-upstream.md) | current | Paseo is the one orchestration upstream (sessions, parallel agents, messages, notifications, workspaces) and Mercury the downstream adapter; no primary host among Claude Code, Codex and Pi, with the protections verified per host; shared rules name no models; Paseo reviewers count for the merge gate; the local guards protect against mistakes, not attacks; Codex enforcement layers as measured in 2026-08 |
-| [DEC-2026-11-12-downstream-feedback.md](DEC-2026-11-12-downstream-feedback.md) | current | Agents in projects that install Mercury report harness problems as Mercury Issues themselves; a standing authorization limited to opening and commenting on such Issues; Mercury's main agent works from them. |
-| [DEC-2026-11-10-pr-procedure-argus.md](DEC-2026-11-10-pr-procedure-argus.md) | current | The documented Mercury Argus deployment reviews on request. The integrating agent merges the PR it owns after the required gates, including a completed `Open:` entry. An explicit user handover of an open PR requires a fresh independent review receipt for its current head. Agents leave review threads unresolved unless the procedure's exceptions apply. The procedure does not request another Argus review for commits that change only review-exempt files as the PR procedure's step 1 defines them and include no merge commit. Run related tests locally and full suites in CI. |
-| [DEC-2026-11-05-harness-monitor.md](DEC-2026-11-05-harness-monitor.md) | current | `tools/harness_monitor/` is the named exception to M1: a run-once report on whether agents use what the harness configures |
-
-Some decisions are recorded as ADR-style research reports in [04-research](../04-research/README.md), for
-example the context strategy (2026-05) and settings permissions versus hooks (2026-06).
+| [2026-12-20 · KB framework](DEC-2026-12-20-kb-framework.md) | current | Choosing where knowledge and task records belong. Route by task and keep progress in Issues (#888). |
+| [2026-12-01 · Peer agents](DEC-2026-12-01-peer-agents.md) | current | Checking team identity, direct delivery and why a peer cannot grant permission (#833, #882, #885). |
+| DEC-2026-12-01-dot-link-retirement | current | Before resuming dot-link, see the [retirement record](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/03-decisions/DEC-2026-12-01-dot-link-retirement.md). The user said “dot-link可以先退役，到时候重新做（把现在内容都删了）”. Scope covered the pack, tests and guide. Cloud key registration remained (#833). |
+| [2026-11-30 · One entry file](DEC-2026-11-30-agents-md-single-entry.md) | current | Changing shared instructions. Mercury manages AGENTS.md and generates Claude rules while preserving project text (#833). |
+| [2026-11-30 · Orchestration](DEC-2026-11-30-paseo-orchestration-upstream.md) | current | Choosing the orchestration boundary. Paseo owns sessions, hosts supply native roles, local guards prevent mistakes (#831, #836). |
+| [2026-11-12 · Downstream feedback](DEC-2026-11-12-downstream-feedback.md) | current | Reporting a harness defect. Downstream agents may open or comment on a matching Mercury Issue (#783). |
+| [2026-11-10 · PR review](DEC-2026-11-10-pr-procedure-argus.md) | current | Checking who reviews and merges, which findings block and when Argus runs (#773). |
+| [2026-11-05 · Harness monitor](DEC-2026-11-05-harness-monitor.md) | current | Changing the local usage report. Keep the M4 exception to a one-shot report without conversation content (#755). |

@@ -1,8 +1,8 @@
 # Current rules
 
-How Mercury works now. Read [principles.md](principles.md) first. The repository-wide working rules for agents are
-in `AGENTS.md` at the repository root; the working guides are in [02-guides](../02-guides/README.md).
+Start here for design constraints. Root `AGENTS.md` governs repository work.
+See [guides](../02-guides/README.md) for procedures and [decisions](../03-decisions/README.md) for reasons.
 
-| Document | Status | Content |
+| Document | Status | Read when |
 |---|---|---|
-| [principles.md](principles.md) | current | What Mercury is, architecture principles, decision questions, external projects, quality gates, KB |
+| [Principles](principles.md) | current | Deciding ownership, integration limits, review depth or what to retain in the KB. |
