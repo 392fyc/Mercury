@@ -54,6 +54,15 @@ See the [Codex command rules](https://learn.chatgpt.com/docs/agent-configuration
 
 ## Workflow
 
+Run every Git write through `powershell -File scripts/codex/git-safe.ps1` in all hosts.
+Use `add` with explicit files and `commit` after marking the staged snapshot.
+See [Commit Format](#commit-format) for multi-line messages and the first `push`.
+Step 3 distinguishes `sync`, `pull`, `merge` and `abort-sync`.
+From the main checkout only, use `fast-forward` for the trunk and `retire-worktree` for a
+released task, naming its branch, exact tip, merged PR and worktree path.
+Follow [the worktree cleanup checks](worktree-workflow.md#cleanup-after-merge-and-abandoned-work)
+before retirement.
+
 1. The integrating agent selects one task worktree and named branch from master
    for the Issue's delivery and assigns the code and KB paths in that checkout.
    Check for an existing task tree before creating one. A separate named branch
@@ -76,7 +85,8 @@ See the [Codex command rules](https://learn.chatgpt.com/docs/agent-configuration
    `scripts/codex/git-safe.ps1 commit`; changed staged content needs a fresh
    mark. The mark is a snapshot, not review evidence. Local commits may come
    before the independent review, but before `git-safe.ps1 push` the review
-   required by the task's risk and AGENTS.md must cover the complete
+   required by the task's risk and the task contract (see
+   `packs/core/docs/mercury-task-contract.md`, “Review and completion”) must cover the complete
    `base..head` being pushed, with material findings resolved; content changed
    after that review needs renewed review, except files under the review-exempt
    paths (Merge requirements below).

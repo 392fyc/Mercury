@@ -10,7 +10,7 @@ Pick a task, then check the authority for your answer. GitHub Issues track curre
 | Start a peer, send a `mercury-message` or confirm authorization | [Peer decision](03-decisions/DEC-2026-12-01-peer-agents.md) | User instructions and `packs/paseo/docs/mercury-dispatch.md` |
 | Assign or retire a workspace | [Worktrees](02-guides/worktree-workflow.md) | `AGENTS.md` and `scripts/codex/git-safe.ps1` |
 | Commit, review or merge | [Git flow](02-guides/git-flow.md) | `packs/git-safe/docs/pr-procedure.md`, guard and GitHub checks |
-| Import or update a dependency | [Import exceptions](02-guides/cherry-pick-carve-out.md) · [Drift](02-guides/upstream-drift-routine.md) | `AGENTS.md` import rules and upstream records |
+| Import or update a dependency | [Import protocol and exceptions](02-guides/cherry-pick-carve-out.md) · [Drift](02-guides/upstream-drift-routine.md) | `packs/README.md` (External integrations), import guide and upstream records |
 | Diagnose checks or lost instructions | [Scenario gate](02-guides/scenario-gate.md) · [Compaction](02-guides/context-continuity.md) | Host, project `.mercury/gate.json` and user settings |
 | Change the KB or trace references | [KB structure](02-guides/kb-structure.md) | `packs/kb/docs/kb-conventions.md` and [framework decision](03-decisions/DEC-2026-12-20-kb-framework.md) |
 | Evaluate agent lookup or monitoring | [Measurements](04-research/README.md) | Cited samples and `tools/harness_monitor/` |

@@ -18,7 +18,7 @@
 | 编号 | 规则 | 来源 |
 |---|---|---|
 | P1 | 本体只做宿主和外部项目做不到的事；能用原生能力或挂载外部项目的，不自研。 | DIRECTION 二 P1；[架构评估](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/issue-158-architecture-evaluation.md)（采纳薄核心取舍，旧组件清单和实验性接口不作现状依据） |
-| P2 | 外部项目的差异由 `packs/<pack>/build/` 吸收；转换层只做转换，不含业务逻辑，外部集成不超过 200 行。 | DIRECTION 二 P2、四；AGENTS.md |
+| P2 | 外部项目的差异由 `packs/<pack>/build/` 吸收；转换层只做转换，不含业务逻辑，外部集成不超过 200 行。 | DIRECTION 二 P2、四；`packs/README.md` 的 External integrations |
 | P3 | 每个 pack 可以单独拆除；模块间的依赖必须在依赖方的文档中写明。 | DIRECTION 二 P3 |
 | P4 | 设计必须在模型变强后依然成立；不做“假设模型做不到 X”的设计。 | DIRECTION 二 P5 |
 
@@ -32,7 +32,7 @@
 
 | 编号 | 规则 | 来源 |
 |---|---|---|
-| E1 | 挂载方式默认是钉住提交的 Git submodule（`sources/`，原样保存）；运行时专用的 `uvx git+SHA` 和钉住确切版本的 npm MCP 包是受治理的例外，须有宽松许可证、`upstream-manifest.json` 登记、pack 内 `UPSTREAM.md` 和漂移监控，禁止浮动版本。 | DIRECTION 四；AGENTS.md |
+| E1 | 挂载方式默认是钉住提交的 Git submodule（`sources/`，原样保存）；运行时专用的 `uvx git+SHA` 和钉住确切版本的 npm MCP 包是受治理的例外，须有宽松许可证、`upstream-manifest.json` 登记、pack 内 `UPSTREAM.md` 和漂移监控，禁止浮动版本。 | DIRECTION 四；`packs/README.md` 的 External integrations |
 | E2 | submodule 不自动追最新；升级在独立分支验证转换层兼容后再合入。 | DIRECTION 四 |
 | E3 | 决定挂载前评估：社区活跃度、接口稳定性、能否只取所需部分、维护持续性、自研与挂载的成本对比。 | DIRECTION 四 |
 
@@ -47,7 +47,7 @@
 | 编号 | 规则 | 来源 |
 |---|---|---|
 | Q1 | 门禁分三层：机械检查（退出码、测试、`kb_check`、`guard.ps1`）、代理自检，以及审查与合并层：独立审查和 Argus 对最终提交的建议都处理完后，负责整合和 Git 写入的代理按 PR 规程合并（#773）。新门禁优先放在机械层，不足时再上移。 | DIRECTION 八-4；`02-guides/git-flow.md` |
-| Q2 | 审查深度按风险选择；重要行为改动、跨仓写入、安全或权限变更、代理指令或规则变更须独立审查。 | DIRECTION 七；AGENTS.md |
+| Q2 | 审查深度按风险选择；重要行为改动、跨仓写入、安全或权限变更、代理指令或规则变更须独立审查。 | DIRECTION 七；`packs/core/docs/mercury-task-contract.md` 的 Review and completion |
 
 ## 知识库
 

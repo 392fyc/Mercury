@@ -1,14 +1,33 @@
 ---
-title: Cherry-pick carve-out — CLI-generated scaffolding (Category A / B)
-extends: AGENTS.md §"Upstream file imports"
+title: Upstream file imports and CLI exceptions
 issue: 517
 ---
 
-# Cherry-pick carve-out: CLI-generated scaffolding
+# Upstream file imports
 
-> 本指南是 AGENTS.md §"Upstream file imports" 的扩展细则,从入口文件迁出以瘦身每会话 auto-load 预算(#517 批 D)。AGENTS.md 保留操作摘要 + 指向本文件的指针。
+## Full import protocol
 
-Start with the upstream import rules in `AGENTS.md`. Use an exception below only when both the tool and its input match the listed conditions. Otherwise follow the full protocol.
+Before copying files from an external project, verify a permissive license (MIT,
+Apache-2.0, or equivalent) and the exact source SHA through
+`gh api repos/{owner}/{repo}/commits/{sha}`. Do not record an unverified SHA.
+The same commit must include these records as applicable to the imported files:
+
+1. `.mercury/state/upstream-manifest.json`: `path` (the source path under `packs/`, never the installed copy under `.mercury/packs/`), `scope` (`project` for repository files, `user` for global files), `upstream_repo`, `upstream_path`, `upstream_sha_at_import`, `upstream_license`, `import_pr`, `import_date`, `import_rationale`, and `last_drift_check` (initially `null`).
+2. Skill frontmatter: `upstream_source`, `upstream_sha`, `upstream_license`, `cherry_picked_in`, and `cherry_picked_at`.
+3. Scripts: a five-line attribution comment after the shebang with `UPSTREAM`, `SOURCE`, `SHA`, `DATE`, and `ISSUE`.
+4. Config/template files: a top-of-file attribution comment in the form `Based on <upstream> (LICENSE) SHA: <sha>` using the file's comment syntax.
+
+Run `scripts/upstream-drift-check.sh` for drift monitoring. See [the drift routine](upstream-drift-routine.md)
+for the follow-up.
+
+Upstreams evaluated and deliberately not imported are recorded in
+`.mercury/state/upstream-evaluations.json`, not in `upstream-manifest.json`.
+
+## When an exception applies
+
+Before importing CLI-generated scaffolding or registry items, check both the generator and its input below.
+Only listed tools with eligible sources qualify. Unlisted generators and copies from external projects
+through local paths follow the [full import protocol](#full-import-protocol).
 
 ## Category A — Pure scaffolding (one-shot project init)
 
@@ -61,7 +80,7 @@ CLI tools that fetch named items from a versioned registry. Each `add` invocatio
 
 The local-path arg form is intended for Mercury-internal registry items (e.g., a sibling Mercury repo path). It is NOT a back door for importing arbitrary external-project files via a local checkout.
 
-A local-path add **falls back to the full cherry-pick protocol (rules 1-6)** when ANY of these conditions hold. Resolve the source path with `git rev-parse --show-toplevel` for the Mercury repo root (or `realpath` on the path arg) before applying the test — symlinks, `..` traversal, and absolute paths are all normalized this way:
+A local-path add **falls back to the [full import protocol](#full-import-protocol)** when ANY of these conditions hold. Resolve the source path with `git rev-parse --show-toplevel` for the Mercury repo root (or `realpath` on the path arg) before applying the test — symlinks, `..` traversal, and absolute paths are all normalized this way:
 
 - The resolved path is **not** under the current Mercury repo working tree (i.e., does not have the `git rev-parse --show-toplevel` output as a prefix)
 - The resolved path is under a git submodule whose upstream points to a third-party repo (check via `git submodule status`; every project under `sources/` is such a submodule)
@@ -74,7 +93,7 @@ When in doubt, treat the local-path source as a file-lift cherry-pick (full prot
 
 ## Adding new generators to either category
 
-Extend the appropriate table via a separate PR. The PR must cite (a) generator's package source URL, (b) license, (c) whether it produces one-shot scaffolding (→ Category A) or per-item registry imports (→ Category B), (d) drift-tracking rationale. Any tool not listed should be treated as a regular cherry-pick (full protocol rules 1-6 apply) until categorized here.
+Extend the appropriate table via a separate PR. The PR must cite (a) generator's package source URL, (b) license, (c) whether it produces one-shot scaffolding (→ Category A) or per-item registry imports (→ Category B), (d) drift-tracking rationale. Any tool not listed should be treated as a regular cherry-pick under the [full import protocol](#full-import-protocol) until categorized here.
 
 ## Why the input matters
 

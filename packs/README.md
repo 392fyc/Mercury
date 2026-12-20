@@ -74,6 +74,17 @@ every project and cannot be combined with `enabled: false`.
 
 ## Installation
 
+`tools/mercury.py` is the single installer. Check Mercury itself with `python tools/mercury.py check --target .`.
+For the packs selected in `.mercury/config.json`, the installer copies content to `.mercury/packs/<pack>/`
+and generates the host entries described under [What is written](#what-is-written).
+Only the managed section at the top of `AGENTS.md` comes from `agents.md` fragments and linked repositories.
+The installer never edits the project's text below the end marker. Claude Code also loads the generated
+`.claude/rules/mercury-claude.md` from `claude.md` fragments under its default project settings.
+
+In Mercury, set concrete models and reasoning effort only in role frontmatter under `packs/core/roles/`
+and the project's `.codex/agents/main.toml` and `.codex/config.toml`. See the
+[orchestration decision](../docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md).
+
 ```
 python tools/mercury.py install --target <project> [--packs core,kb] [--source-commit <sha>] [--dry-run]
 python tools/mercury.py check   --target <project> [--source-commit <sha>]   # compare only; exit 1 on any difference
@@ -592,6 +603,7 @@ python tools/mercury.py source update <name> [--to <ref>]
   the checkout, updates `mercury.json`, and runs `build/generate.py --check` of every pack whose `build/` mentions the
   source. A mismatch is reported and stops the command with exit 1: the generators pin the commit themselves, so update
   the pin and regenerate by hand. It never regenerates or stages anything.
+  As with `add`, stage the explicit changed paths with `git-safe.ps1 add`.
 - All network and Git calls of these two commands go through one small class, `Ext`, so tests can replace it.
 
 The project selects packs in `<project>/.mercury/config.json`:
@@ -655,7 +667,7 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
 - These values are validated whenever they are present, so a bad value stops every run, not just the one that renders
   them.
 
-What is written:
+### What is written
 
 - Every file that Git tracks in `packs/<pack>/` (listed with `git ls-files` in the Mercury checkout, so untracked
   files are never installed; no git, or a source that is not a repository, is an error) except its top-level
@@ -787,4 +799,4 @@ Each external integration is a thin translation layer: it converts an interface 
      Phase 2 ADR `pixel-animation-workflow` section 7.2.1; the first user, `gpt-image-2`, was removed in #586).
   3. **npm-version-pinned MCP server, runtime only**: mounted by exact npm version (never `@latest`).
 - Modes 2 and 3 need a permissive license, provenance (an `.mercury/state/upstream-manifest.json` entry and a
-  `UPSTREAM.md`) and drift monitoring (`scripts/upstream-drift-check.sh`).
+  `packs/<pack>/UPSTREAM.md` or `packs/<pack>/build/UPSTREAM.md`) and drift monitoring (`scripts/upstream-drift-check.sh`).
