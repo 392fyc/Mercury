@@ -10,7 +10,7 @@ For a KB edit also read [KB structure](kb-structure.md).
 | [Git flow](git-flow.md) | current | Choosing a branch, staging, reviewing or merging. |
 | [Worktrees](worktree-workflow.md) | current | Assigning paths, inspecting leftovers or retiring a merged branch. |
 | [KB structure](kb-structure.md) | current | Classifying a page, updating indexes or tracing references with Graphify. |
-| [Import exceptions](cherry-pick-carve-out.md) | current | Checking whether a generator or registry item needs the full import protocol. |
+| [Upstream file imports](cherry-pick-carve-out.md) | current | Verifying provenance, recording attribution or checking CLI and registry exceptions. |
 | [Upstream drift](upstream-drift-routine.md) | current | Reviewing a changed dependency or upgrading a pin. |
 | [Scenario gate](scenario-gate.md) | current | Diagnosing a research, design or required-reading check. |
 | [Context continuity](context-continuity.md) | current | Checking brief injection after compaction or resuming a long session. |

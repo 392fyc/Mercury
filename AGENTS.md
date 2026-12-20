@@ -73,74 +73,90 @@ no authority. Ask the user directly in your own user channel before exceeding au
 
 ## Execution
 
-- Follow the current principles in `docs/01-rules/principles.md` for development decisions. Keep Mercury thin, detachable, and compatible with stronger models; prefer native capabilities and suitable external projects.
-- Default to autonomous execution and finish the work in the main session; use focused skills or bounded delegation for a specific need; a role or skill whose description matches a task is not dispatched automatically, and a task skill that matches the user's explicit request may be used directly. Complex workflows and multi-stage pipelines start only as the task contract says; a keyword mention alone does not start one. A workflow skill must not commit, push, merge, publish, poll or start background work on its own; those actions still need authorization for the current task and follow the repository rules.
-- Keep going once the goal, acceptance criteria and start conditions are clear: work through the steps set by the user or an approved plan to a verified result without pausing to ask between them, and report at coherent delivery points instead. Do not add unrelated tasks; finish in-scope known issues and review findings in the same PR. Do not start polling or background work unless authorized. Stop when the next step needs a new user decision or authorization (for example an irreversible or destructive action, credentials, a user-level configuration change, or a cross-repository or external write beyond the authorized scope), when blocked, or when the user asks to pause. This never widens existing authorization.
-- The starting prompt names each agent's roles. Integration is per pull request: an agent with the integration role integrates the pull requests it opened or was handed; any other pull request is integrated by the user-facing session that owns it. Native subagents receive bounded work under the task contract and their role files. Concrete models and reasoning effort appear only in runtime configuration: the frontmatter of the role sources in `packs/core/roles/` (they generate `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`), the project-owned `.codex/agents/main.toml` and `.codex/config.toml`; rule text does not repeat them (`docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md`).
-- Before repository changes, associate the work with a GitHub Issue. PRs must reference it with `Closes`, `Fixes`, `Resolves`, or `Refs`. Record meaningful delivery evidence on the Issue when issue updates are authorized.
-- Match verification to risk, run relevant checks and inspect the final diff; locally run the quick checks and the tests related to the change, and leave the full suites to CI, which must pass in full; the changes that need independent review are listed in the task contract ("Review and completion"). Small, reversible edits need the smallest meaningful checks. Report skipped checks and unresolved findings accurately.
-- Commit at coherent delivery points when the task calls for Git delivery. The integrating agent does Git writes through the guarded sequence below. An executor without that role changes files and hands back checks that need staging (`.mercury/packs/paseo/docs/mercury-dispatch.md`, rule 2).
-- Reply in clear, complete Simplified Chinese. Keep useful technical names unchanged; code, commit messages, and PR bodies follow their existing conventions.
+- Read and follow `docs/01-rules/principles.md` for development decisions. Keep features and packs independently detachable.
+- Work autonomously in the main session. Use focused skills or bounded native subagents under the task contract and
+  their role files as needed. A description match never dispatches either. You may use a directly requested task skill.
+  Complex workflows and multi-stage pipelines require an explicit request or established plan, never just a keyword.
+  Workflow skills must never commit, push, merge, publish, poll or start background work on their own.
+  Each action needs current task authorization and must follow repository rules.
+- Once the goal, criteria and prerequisites are clear, follow the user's steps or approved plan through verification.
+  Report at delivery points without asking between steps. Keep unrelated work out and finish known in-scope issues
+  and review findings in the same PR. Never poll or start background work without authorization.
+- Stop on user pause, a blocker or a new decision or permission needed. Stay within existing authority, including for
+  destructive or irreversible actions, credentials, user settings, cross-repository and external writes.
+- Keep concrete models and reasoning effort in runtime configuration only (see `packs/README.md`, Installation).
+- Associate changes with a GitHub Issue first. PRs must reference it per `docs/02-guides/issue-workflow.md`.
+  Record meaningful delivery evidence on the Issue when authorized.
+- Inspect the final diff. Match checks to risk, using the smallest meaningful checks for small reversible edits.
+  Run quick checks and related tests locally. Full suites must pass in CI. Follow “Review and completion” in the
+  task contract for independent review, including changes to agent instructions or rules.
+- Reply in clear, complete Simplified Chinese. Preserve technical names and existing code, commit and PR conventions.
 
 ## Project preferences
 
-- When adding a `.example` file, write how to use it in the README.
-- Green mock tests do not accept guard code; prove it in the real environment.
-- Do not hardcode deployment-specific tools, PR numbers or Issue numbers in shared files.
+- Document each new `.example` file's use in the README.
+- Prove guards in the real environment. Mocks alone cannot establish acceptance.
+- Never hardcode deployment-specific tools, PR numbers or Issue numbers in shared files.
 
 ## Git and local safety
 
-- Keep unrelated changes. Stage explicit files only. Do not reset, stash, rewrite history, force-push, or remove other work to simplify a task.
-- Name task branches `<type>/<purpose>[-<team>][-<agent>]` as `scripts/codex/guard.ps1` accepts them, for example `feature/TASK-703` (details in `docs/02-guides/git-flow.md`). Never commit or push directly to `develop`, `main`, or `master`. `master` is the single trunk and develop is frozen; merge into `master` through a PR under the merge rule in `docs/02-guides/git-flow.md` (PR Review and Merge), the Mercury form of `packs/git-safe/docs/pr-procedure.md` (#773). The integrating agent merges the PR it owns once the gates hold, without a separate go-ahead in chat. An open PR only passes to a successor through an explicit user handover under the procedure. Subagents never merge. Resolve review threads only where that procedure allows.
-- Perform every Git write through `powershell -File scripts/codex/git-safe.ps1`, including outside Codex: `add` (explicit files), `commit` (`-MessageFile <file>` for a multi-line message), `push` (the first push names the remote and branch: `push -u origin <branch>`), `sync` (merge `origin/master` into the task branch), `pull` (take commits that reached the task branch's own remote branch), `merge <branch>` (another task branch), `abort-sync` (abandon a merge those three left), `fast-forward` (the main checkout only), and `retire-worktree` (exact released task and merged PR, from the main checkout); `docs/02-guides/git-flow.md` (Workflow) says how each works. Read-only Git commands may be run directly as the task needs. Raw `git merge` and `git pull`, including `--abort`, stay forbidden. Before commit: stage intended files, inspect that staged diff and run the required checks, then run `powershell -File scripts/codex/guard.ps1 mark-review`; changed staged content needs a fresh mark, and the mark records a snapshot, not review evidence. Commits may be made locally before the independent review, but before push it must cover the complete `base..head` being pushed; content changed after it needs renewed review, except files under `params.review_exempt_paths` (`docs/02-guides/git-flow.md`, Merge requirements).
-- The main checkout on `master` is the human reference. Long-lived peers may have it as their working directory. Peers write only ignored agent files there: their own address file under `.mercury/agents/`, handoffs in the project's handoff directory, and message files under `.tmp/msg/` when using the Paseo CLI fallback. Task changes are made only in the task worktree under `.worktrees/`, which is removed after its PR merges. Read-only checks need no worktree. Inside a task worktree run checks there.
-- Preserve the sandbox and command rules. Request scoped access when needed. Use `.codex/rules/` and guarded scripts. This project registers no hooks in settings files; the only hooks are the read-only guard and the wait guard in the frontmatter of the generated Claude roles. Check current official documentation before changing runtime wiring.
-- On Windows, install software under `D:\Program Files`. Keep machine paths and local state out of portable templates.
-- Back up user-level configuration, hooks, or scripts before changing them and leave rollback instructions. Track that work in a Mercury Issue with commands, a diff summary, and verification evidence; user-level files do not use the Mercury PR delivery path.
-- Never publish credentials, tokens, private memory, or secret-matching text in commits, Issues, receipts, or migration inventories. Describe sensitive findings without copying their contents.
+- Follow `docs/02-guides/git-flow.md` for branch names, commands and PR gates. Use a guard-approved task branch.
+  Preserve unrelated changes. No reset, stash, history rewrite, force-push or removing other work.
+- Never commit or push directly to `develop`, `main` or `master`. Keep `develop` frozen. Merge only by PR into
+  `master`, the single trunk. Under “PR Review and Merge” and `packs/git-safe/docs/pr-procedure.md`, the integrating
+  agent merges its own PR once all gates hold, without asking again. An open PR requires explicit user handover
+  to change owners. Subagents never merge. Resolve threads only as the procedure allows.
+- Only the integrating agent writes Git, always via `powershell -File scripts/codex/git-safe.ps1` in every host.
+  Other executors change files and return checks needing staging. Direct read-only Git is allowed.
+  No raw `git merge` or `git pull`, including aborts.
+- For Git delivery, commit at coherent points. Stage explicit files, inspect the staged diff, run required checks,
+  then run `powershell -File scripts/codex/guard.ps1 mark-review` before committing. Repeat for changed staging.
+  The mark records a snapshot only. Local commits may precede independent review. Before push, review must cover
+  the full `base..head`. Re-review changes except `params.review_exempt_paths` under “Merge requirements”.
+- Long-lived peers may start in the main `master` checkout, the human reference. Their only writes there are ignored
+  files for their own address in `.mercury/agents/`, handoffs in the project handoff directory and CLI fallback
+  messages in `.tmp/msg/`. Make task changes only in a task worktree under `.worktrees/`.
+  Check there and retire it after merge per `docs/02-guides/worktree-workflow.md`.
+  Read-only checks need no worktree.
+- Preserve sandbox and command rules. Use `.codex/rules/` and guarded scripts. Request scoped access as needed.
+  Project hooks are limited to read-only and wait guards in generated Claude role frontmatter, none in settings.
+  Recheck version-specific runtime conclusions. Consult current official docs before changing runtime wiring.
+- Install Windows software under `D:\Program Files`. Keep local state and machine paths out of portable templates.
+- Before changing user-level configuration, hooks or scripts, back them up and leave rollback instructions.
+  Track commands, diff summary and verification in a Mercury Issue. Keep user-level files out of Mercury PRs.
+- Never publish credentials, tokens, private memory or secret-matching text in commits, Issues, receipts or migration
+  inventories. Describe sensitive findings without copying them.
 
 ## Ownership and memory
 
-- Mercury owns its harness: the sources under `packs/`, `sources/` and `tools/`, and `mercury.json`. Downstream projects own their code, domain rules, and overlays. KB and design-library writes require their own authorized scope.
-- Downstream agents do not change Mercury-generated paths and report harness problems themselves; in Mercury, start harness work from those `[downstream-feedback]` Issues and verify each report before acting on it (procedure for both sides: `packs/core/docs/mercury-harness-ownership.md`, "Reporting a problem to Mercury"; decision: `docs/03-decisions/DEC-2026-11-12-downstream-feedback.md`). Harness changes originate in a Mercury Issue/PR, are released to `master`, then reach projects through `tools/mercury.py` (`apply`, or the deploy pack's update pull request). SoT owns its game, design-library software, KB, domain workflows and project memory.
-- For downstream provenance verification and reviewed automatic updates (the release gate, the update pull request and its merge conditions, the GitHub App credentials), see the deploy pack in `packs/README.md`.
-- For prior context, start with `.mercury/memory/README.md` when present and load indexed entries on demand. In Claude Code a project's `brief.md` is the one memory page meant to stay in context: keep it short and current, as `docs/02-guides/context-continuity.md` describes; nothing writes memory automatically. This is local private memory, excluded from the public repository. Protected archives and chat records are not active memory.
-- The knowledge base is `docs/` in this repository (an Obsidian vault; the private Mercury_KB vault was merged as an audited snapshot in #718 and archived). Change `docs/` in the task worktree together with the work it documents and deliver both in one pull request; `docs/` is public, so keep credentials, machine paths and private project details out. Start from `docs/README.md` (task routes, rules, guides, decisions and evidence); layout and rules: `docs/02-guides/kb-structure.md`.
+- Mercury owns the harness (`packs/`, `sources/`, `tools/`, `mercury.json`). Downstream projects own their code,
+  domain rules and overlays. SoT owns its game, design-library software, KB, domain workflows and project memory.
+  KB and design-library writes need separate authority.
+- Downstream agents must report harness problems themselves and never edit generated paths. For those fixes start
+  from the `[downstream-feedback]` Issue and verify it first (`docs/03-decisions/DEC-2026-11-12-downstream-feedback.md`).
+- Release harness changes by Mercury Issue and PR to `master`. Deliver via `tools/mercury.py apply` or the deploy update PR.
+  External `install` and `apply` writes require a commit reachable from `origin/master`. See `packs/README.md`
+  for installation, pins and deploy (provenance, App credentials and merge gates).
+- For prior context use `.mercury/memory/README.md` when present and load indexed entries on demand. Keep `brief.md`
+  short and current as the only memory page kept in Claude Code context (`docs/02-guides/context-continuity.md`).
+  Nothing writes memory automatically. Keep memory private and local. Protected archives and chats are not active memory.
+- Start at `docs/README.md` and follow `docs/02-guides/kb-structure.md`. Update the public `docs/` vault in the
+  same worktree and PR. Exclude credentials, machine paths and private project details.
 
 ## External dependencies and imports
 
-- Before SDK/API code or package-version claims, verify vendor documentation through web search; verify package versions and publication status in the relevant registry. Cite the supporting sources. Source repositories alone are insufficient; mark unverified claims explicitly if verification is unavailable.
-- Repository layout: `sources/<project>/` holds external projects exactly as upstream (pinned Git submodules, never edited here). `packs/<pack>/` holds Mercury's installable content (skills, scripts, guides; `pack.json` declares the skills). `mercury.json` lists every pack and whether it is enabled; a disabled pack cannot be installed by any project. `tools/mercury.py` is the single installer: `python tools/mercury.py check|apply --target <project>` installs the packs the project selects in `.mercury/config.json` into `.mercury/packs/<pack>/` and writes `mercury-` prefixed skill entries to `.claude/skills/` and `.agents/skills/`. Role sources (`packs/core/roles/<role>.md`) generate `.claude/agents/mercury-<role>.md` and `.codex/agents/mercury-<role>.toml`; `rules/mercury-*.rules` files install to `.codex/rules/`; the pack fragments `agents.md` fill the managed section at the top of `AGENTS.md` (the part below the end marker is Mercury's own and is never modified by the installer), and the fragments `claude.md` become `.claude/rules/mercury-claude.md`, which Claude Code loads beside `AGENTS.md`. `linked_repos` in `.mercury/config.json` (each entry: `name`, `purpose`, `locate`, `use`, `rules`) is rendered into the managed section. A project's own roles and skills form its project area: declared in `.mercury/local.json`, read from the project's working tree, generated by the same renderers without the `mercury-` prefix, recorded in the lock's separate `local` section, whose manifest and sources an update pull request never changes (it only regenerates the outputs of unchanged sources); `install` or `apply` with `--adopt-local` takes over an existing file at such an output path. Mercury installs itself the same way (`python tools/mercury.py check --target .`). Other projects are installed with `python tools/mercury.py install --target <project> [--packs ...] [--source-commit <sha>] [--dry-run]`, which reads the packs from a recorded Mercury commit (never the working tree), checks the ignore rules of the target, and adopts a v1 template installation whose files are unmodified. `python tools/mercury.py source add|update` pins and updates external projects under `sources/` and records them in `mercury.json`; it never writes the Git index, so stage its output with `git-safe.ps1 add`. Edit the source under `packs/` and re-run `apply`; never hand-edit `.mercury/packs/` or the generated skill entries. Details: `packs/README.md`. **Release gate:** `install` and `apply` write an external project only from a Mercury commit reachable from `origin/master` (`--dry-run` and `check` annotate instead of refusing; self-install is unchanged). The optional `deploy` pack installs two rendered workflows that let a downstream project take released commits through one update pull request, merged by `tools/mercury_update.py` only under the conditions in `packs/README.md`.
-- External integrations stay under 200 lines of code, in any language. The limit covers both translation layers for external projects (generators, patches, overlays), which live in `packs/<pack>/build/` and are never installed, and the runtime integration wrappers a pack ships. Internal `scripts/` and `tools/` tooling is exempt from that limit. Features and packs must remain independently detachable.
-- Default to pinned Git submodules under `sources/`. Runtime-only `uvx git+SHA` and exact-version npm MCP packages are allowed with a permissive license, `.mercury/state/upstream-manifest.json` entry, `UPSTREAM.md` under the pack (`packs/<pack>/UPSTREAM.md` or `packs/<pack>/build/UPSTREAM.md`), and drift monitoring. Never use floating npm versions for these mounts.
-- In agent-context files, escape tool-call XML markers with `&lt;` and `&gt;` rather than writing literal tags. Run `scripts/toolcall-xml-lint.sh` for relevant changes.
-
-## Upstream file imports
-
-Before copying files from an external project, verify a permissive license (MIT,
-Apache-2.0, or equivalent) and the exact source SHA through
-`gh api repos/{owner}/{repo}/commits/{sha}`. Do not record an unverified SHA.
-The same commit must include these records as applicable to the imported files:
-
-1. `.mercury/state/upstream-manifest.json`: `path` (the source path under `packs/`, never the installed copy under `.mercury/packs/`), `scope` (`project` for repository files, `user` for global files), `upstream_repo`, `upstream_path`, `upstream_sha_at_import`, `upstream_license`, `import_pr`, `import_date`, `import_rationale`, and `last_drift_check` (initially `null`).
-2. Skill frontmatter: `upstream_source`, `upstream_sha`, `upstream_license`, `cherry_picked_in`, and `cherry_picked_at`.
-3. Scripts: a five-line attribution comment after the shebang with `UPSTREAM`, `SOURCE`, `SHA`, `DATE`, and `ISSUE`.
-4. Config/template files: a top-of-file attribution comment in the form `Based on <upstream> (LICENSE) SHA: <sha>` using the file's comment syntax.
-
-Run `scripts/upstream-drift-check.sh` for drift monitoring. Before applying this
-protocol to CLI-generated scaffolding or registry imports, read
-`docs/02-guides/cherry-pick-carve-out.md`: only the listed generators and
-eligible source paths qualify for its exceptions. Unlisted generators and
-external file copies through local paths follow the full import protocol.
-
-Upstreams evaluated and deliberately not imported are recorded in
-`.mercury/state/upstream-evaluations.json`, not in `upstream-manifest.json`.
-
-## References on demand
-
-- Task records: `docs/02-guides/issue-workflow.md`.
-- Git details: `docs/02-guides/git-flow.md`.
-- Hook history (deleted from `docs/`, kept at a fixed commit): [codex-hooks-adoption-2026-05.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/04-research/mercury/codex-hooks-adoption-2026-05.md).
-- Migration history (deleted from `docs/`, kept at a fixed commit): [issue-571-codex-migration-2026-08.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/04-research/mercury/issue-571-codex-migration-2026-08.md) and Issue #571. Recheck version-specific runtime conclusions.
+- Before SDK/API code or package-version claims, check official vendor docs via web search and verify package
+  versions and publication in the registry. Cite sources. A source repo alone is insufficient. Flag unverified claims.
+- Follow `packs/README.md` (“External integrations”). Keep external integrations under 200 lines in any language
+  (build layers and runtime wrappers, excluding internal `scripts/` and `tools/`).
+  Default to pinned submodules in `sources/`. Never edit upstream files there. Runtime-only `uvx git+SHA` and
+  exact-version npm MCP mounts require a permissive license, manifest entry, pack `UPSTREAM.md` and drift monitoring.
+  Never float npm versions.
+- Before copying external files, verify a permissive license and the exact SHA via `gh api repos/{owner}/{repo}/commits/{sha}`.
+  Never record an unverified SHA. Include all applicable records in the same commit. Follow
+  `docs/02-guides/cherry-pick-carve-out.md` for imports and drift. Read it before using CLI or registry exceptions.
+  Only listed tools with eligible inputs qualify. Unlisted tools and external local copies require the full protocol.
+  Record evaluated upstreams deliberately left out in `.mercury/state/upstream-evaluations.json`, never in the manifest.
+- Escape tool-call XML markers as `&lt;` and `&gt;` in agent context. Run `scripts/toolcall-xml-lint.sh` for relevant edits.
 
 <!-- MERCURY_AGENTS_MD_TAIL_SENTINEL -->
