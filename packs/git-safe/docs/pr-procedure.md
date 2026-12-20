@@ -24,6 +24,10 @@ remove these.
 
 ## PR description and scope
 
+Projects that select `kb` record actual changes, deviations from the Issue plan and a result for
+each acceptance criterion in task PRs, as described in the installed KB conventions.
+Automatic Mercury update PRs use the deploy workflow and its own verification procedure.
+
 Every pull request using this pack has exactly one `Open:` entry. Use either `Open: none`, or put `Open:` on its own line followed by one or more single-line bullets in this form:
 
 ```text
@@ -80,8 +84,8 @@ Checking fenced examples or looking up references is outside the local guard's t
    review-exempt files. This procedure cannot prevent a separately configured Argus automatic trigger. Any later commit
    that changes a file that is not review-exempt, and any merge commit since the Argus-reviewed head (a sync), needs
    an Argus review of the new head.
-   - **A small pull request may skip Argus** (Mercury #833, user decision of 2026-11-30): one that changes only the
-     progress page, indexes or typos, or only documentation without changing what any rule says. Its body says in
+   - **A small pull request may skip Argus** (Mercury #833, user decision of 2026-11-30): one that changes only
+     indexes or typos, or only documentation without changing what any rule says. Its body says in
      one sentence that Argus was skipped and why. A pull request that changes code, scripts, guards or CI workflows,
      or rule text (the instruction files such as `AGENTS.md`, `CLAUDE.md` and `.claude/rules/`, role files, pack
      documents) always runs Argus.

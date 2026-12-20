@@ -1,6 +1,6 @@
 # DEC-2026-11-10: PR procedure with Argus, merged by the integrating agent
 
-Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
+Decided by the user on 2026-11-10 (#773, Argus #56).
 
 ## Decision
 
@@ -17,8 +17,8 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
 3. The procedure requests an Argus review of the final head and after a repair that changes logic. The current
    Mercury deployment is on request, so a push does not itself start that review. A human reply is not itself a
    request for another review under this procedure; the trigger and timing of reply judging are unverified (see item
-   4). A small pull request (only the
-   progress page, indexes or typos, or documentation whose rules mean the same) may skip Argus and says why in its
+   4). A small pull request (only
+   indexes or typos, or documentation whose rules mean the same) may skip Argus and says why in its
    body; code, scripts, guards, CI workflows and rule text always get Argus (decided by the user on 2026-11-30, #833:
    every run costs budget, the documentation-only #837 drew no Argus finding, and rule text keeps the one reviewer
    from another model family).
@@ -39,8 +39,8 @@ Status: current. Decided by the user on 2026-11-10 (#773, Argus #56).
      pass in full.
    - Commits after a passing independent review that change only tests or documents that are not rule text need no
      new review, and the guard enforces it: `guard.ps1 pre-merge` accepts the earlier receipt when its head is an
-     ancestor of the current head and every changed file lies under `params.review_exempt_paths` (none by default; Mercury lists `tests/`,
-     `docs/00-progress/` and `docs/04-research/`) and is neither an instruction file nor a path with a dot-leading
+     ancestor of the current head and every changed file lies under `params.review_exempt_paths` (none by default; Mercury lists `tests/`
+     and `docs/04-research/`) and is neither an instruction file nor a path with a dot-leading
      segment. The user chose to relax the guard over a rule without a guard.
      Code, scripts, guards, CI workflows and rule text always get a review of the new head, and so does a head with a
      merge commit since the review (a sync), because a merge can drop the integration branch's changes without them

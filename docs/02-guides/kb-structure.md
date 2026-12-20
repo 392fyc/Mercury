@@ -1,50 +1,39 @@
 # KB 结构
 
-Mercury 的知识库是本仓库的 `docs/`，同时是一个 Obsidian vault。它在 #718 中由私有的 Mercury_KB vault 以审计后的当前快照并入；旧仓库保持私有并归档，保存完整历史和未公开的材料。2026-10-31 起（#736）它遵循 kb pack 的约定（`.mercury/packs/kb/docs/kb-conventions.md`），原 `.mercury/docs/` 的指南并入 `docs/02-guides/`；原方向文档中仍有效的部分收编进 `01-rules/principles.md`，其余过时内容已删除。
+从[任务入口](../README.md)查首读文件和权威来源。任务进度查 GitHub Issue，执行与验证按
+[任务记录](issue-workflow.md)追溯。框架的理由和适用边界见[决策](../03-decisions/DEC-2026-12-20-kb-framework.md)。
 
-| 路径 | 内容 |
-|------|------|
-| `docs/README.md` | 入口：现行规则 → 当前进度 → 决策登记；根目录只放这一个文件 |
-| `docs/00-progress/` | 当前进度：未完成的总 Issue 和下一步 |
-| `docs/01-rules/` | 现行规则；`principles.md` 收编自原 `DIRECTION.md` |
-| `docs/02-guides/` | 工作指南：Git、worktree、Issue、上游导入、本文件 |
-| `docs/03-decisions/` | 决策登记（`README.md`）与仍然有效的决策记录 |
-| `docs/04-research/` | 研究报告；`mercury/` 是 Mercury 专题系列，含 `articles/`、`incidents/` |
+## 给内容选位置
 
-## 维护规则
+| 读者的问题 | 正本 | 写法 |
+|---|---|---|
+| 必须遵守什么 | [规则](../01-rules/README.md) | 简短约束、范围、决策来源。共享规则改对应 pack 源文件。 |
+| 怎么操作和验证 | [指南](README.md) | 步骤、检查和失败后的处理。通过路径引用 pack 合同。 |
+| 为什么这样定 | [决策](../03-decisions/README.md) | 有效裁决、日期、用户原话及来源。简短退役可只用登记表一行。 |
+| 怎样复核结论 | [证据](../04-research/README.md) | 只留现行规则或决策引用、还能核查的材料。写清版本、方法、结果和限制。 |
 
-- **每个目录有索引**：目录的 `README.md` 说明用途和先读哪篇，并在带“Status/状态”列的表格里列出本目录每篇文档的状态，只有 `current`（现行）和 `draft`（草稿）两种。新增文档时同一 PR 加一行。
-- **随任务一起推进**：研究、决策和设计说明与它解释的代码改动在同一个任务 worktree 中修改、在同一个 PR 中交付。PR 描述写 `KB:` 行，列出更新或删除的文档，没有影响就写 `KB: no impact` 和理由；`guard.ps1 pre-merge` 会检查这一行。
-- **过时即删除**：改动规则、决策或进度时，在同一 PR 里更新 `01-rules/`、`00-progress/` 或 `03-decisions/README.md`，并删除因此过时或错误的文档、规则和登记行，连同指向它们的链接。不保留“已取代”或“历史”标记，也不设归档目录：代理靠搜索和链接找文档，看不到状态标记，留下的旧文会被当成现行内容读到。旧文需要引用时，用固定提交的永久链接（`https://github.com/392fyc/Mercury/blob/<sha>/<路径>`）；用户原话写进对应的 Issue 或 PR。
-- **检查**：`python -B .mercury/packs/kb/scripts/kb_check.py docs`，CI 在每个 PR 上运行。它检查每篇文档里的每个链接（包括 `[[wikilink]]`），指向已删除文件的链接会报错。
-- **读写方式**：代理直接读写当前工作树的 `docs/`。Obsidian 可以打开主 checkout 的 `docs/` 浏览已合并内容。在 Obsidian 中编辑时，关掉“设置 → 文件与链接 → `Use [[Wikilinks]]`”，让它写标准 Markdown 链接。
-- **公开边界**：本仓库公开。`docs/` 中不得出现凭据、本机绝对路径（用 `<repo-root>`、`<workspace>` 等占位）、家庭或私有基础设施细节、私有项目内容和个人信息。`docs/.obsidian/` 整体被 Git 忽略（插件 `data.json` 含 API 密钥）。
-- **引用写法**：`docs/` 内提到 `docs/` 以外的仓库文件时写代码格式的仓库相对路径（如 `AGENTS.md`、`packs/README.md`），不写 Markdown 链接，因为 Obsidian 只能打开 vault 内的文件；Mercury 自身其他文件用相对链接指向 `docs/<路径>`；会被安装到下游项目的 pack 文档写 “Mercury `docs/<路径>`”，避免与下游项目自己的 `docs/` 混淆。
-- **研究过程状态**：研究流程的机器状态写在被忽略的 `.research/state/`，不进入 `docs/`。
+任务中的调研和计划默认留在 Issue。合并文档时把结论和适用限制带到唯一正本，并引用原文的固定提交。
+交接件和过程日志仅按项目约定放在主工作区被忽略的 `.handoff/` 和 `.tmp/<task>/`。
+
+## 修改与检查
+
+1. 在任务工作树修改文档和对应实现。每个目录的 README 记录何时读、状态及子目录链接。
+   只有现行和草稿两种状态。删除过时内容、无用索引和所有失效链接，不在库内存档。
+2. 删除或移动前按完整文件名查全仓，包括根入口、隐藏配置、模板、测试、脚本和 pack。
+   对重复的 README 文件名再查目录路径。检查标题锚点和 `.mercury/gate.json` 的必读路径。
+3. `docs/` 是公开的 Obsidian vault。库内用相对 Markdown 链接，库外文件用仓库相对路径的代码文本。
+   其他仓库文件可用相对链接指向库内。下发的指南不能假定下游有 Mercury 的目录布局。
+   关闭 Obsidian 的 Use Wikilinks，勿提交 `.obsidian/`、凭据、机器路径或私人项目内容。
+4. 与 CI 一样执行以下命令。未引用证据只给提示，核查用途后由现行规则或决策引用，或删除并保留固定链接。
+   结构错误仍会失败。检查通过不能证明文字仍然正确。
+
+```sh
+python -B .mercury/packs/kb/scripts/kb_check.py docs --warn-uncited-evidence 04-research 01-rules 03-decisions
+```
 
 ## 用 Graphify 查代码和文档的关系
 
-Mercury 启用了可选的 `graphify` pack。Codex 和 Claude 都从 `mercury-graphify` 进入，入口源文件是
-`packs/graphify/skills/graphify/SKILL.md`。执行任务的代理在对应 checkout 刷新、查询和验证图谱，再交付
-源文件引用、浏览器图页或 Markdown 报告。项目根的 `.graphifyignore` 选择 Mercury 的代码、文档和测试，
-生成的 `graphify-out/` 按 checkout 隔离，由 Git 忽略。
-
-### Mercury 查询示例
-
-```sh
-graphify explain mercury-dispatch.md
-graphify path mercury-dispatch.md peer-start-prompt.md --undirected
-graphify section "Dispatching agents in Paseo" --max-chars 1200
-graphify explain cmd_msg_read
-```
-
-代理用这些查询找到派发指南关联的 pack 入口、两份文档的直接引用和读取消息的校验函数。网页交付物是
-`graphify-out/graph.html`，侧栏显示源文件。离线可看同目录的 `GRAPH_REPORT.md`。需要精确行号时，代理通过
-`explain` 或 `section` 从当前 checkout 查证。
-
-下游维护代理可以按 `packs/README.md` 的 “The Graphify pack” 选择安装，并维护自己的输入范围。Mercury 集中维护
-固定上游版本，见[上游检查与升级](upstream-drift-routine.md)。
-
-## 交接文档
-
-交接（handoff）文档是临时工作态，不进入 `docs/`。交接技能默认使用被忽略的 `<主 checkout>/.handoff/`。
+用 `mercury-graphify` 按 `packs/graphify/skills/graphify/SKILL.md` 核对输入范围、刷新并验证图谱。
+项目的 `.graphifyignore` 选择 docs、packs、scripts、tests 和 tools。图外入口仍需全文搜索。
+只读任务直接查源码。可用 `graphify explain cmd_msg_read` 查邻接关系，再到当前文件核实。
+下游按需选装该 pack，自己决定输入范围。版本维护见[上游检查](upstream-drift-routine.md)。

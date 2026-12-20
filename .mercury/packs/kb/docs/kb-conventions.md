@@ -1,92 +1,84 @@
-# Knowledge-base conventions (pack `kb`)
+# Knowledge-base conventions
 
-Installed by Mercury (pack `kb`) at `.mercury/packs/kb/docs/kb-conventions.md`; do not edit the installed copy.
-Mercury Issue #736.
+Start at the project's KB root README. It routes a task to the first document to read and names the
+authoritative file or system. Check the applicable rules, decisions and task evidence before editing.
+Track task progress in Issues. A project may keep its own milestone or progress page.
 
-A project knowledge base (KB) holds the project's current rules, its progress and its decisions, and the research
-and specifications behind them. It fails in two ways that writing more cannot fix: an agent cannot find what is
-current, and outdated text stays where it reads as current. Agents find KB text by search and by following links;
-neither sees a status label, so an outdated document that stays in the working tree is found and read like a current
-one. These conventions therefore give the KB one read path and keep only what is in force: outdated or wrong content
-is deleted. Git history, Issues and pull requests are the record of what came before. `scripts/kb_check.py` checks
-the parts a script can decide; review checks the rest.
+## What belongs in the KB
 
-## Layout
+Choose by the reader's question. Projects choose the directory names.
 
-- **One entry page**: the README at the KB root. It leads to three things first: the current rules, the current
-  progress and the decision register.
-- **The KB root holds only that README** and directories, so the entry page never has to list a document
-  that later goes out of date.
-- **An index in every directory**: each directory has a `README.md` that says what the directory is for, what to
-  read first, and lists every document in it in a table with a status column (`Status` or `状态`). Tables
-  without a status column, such as a "read first" list, are not indexes. Subdirectories are linked from it.
-- **Numbered directories** (`00-`, `01-`, ...) keep their order in file browsers; a number is used once per level.
-- **No archive.** A directory of old material is found by search like any other, so the KB has none (no
-  `NN-archive`, `_archive`, `archive` or `history` directory). Material that must stay citable without being a rule, such as a frozen review copy with its
-  checksum list, is cited by a permanent link to a fixed commit (`https://github.com/<owner>/<repo>/blob/<sha>/<path>`)
-  or attached to its Issue.
-
-The project chooses its directory names, which documents are authoritative, and the rules themselves.
-
-## Status
-
-Each document's status lives in one place: the status column of its directory index.
-
-| Status | 中文 | Meaning |
+| Class | Read it to learn | Maintain |
 |---|---|---|
-| `current` | 现行 | In force; a basis for work. |
-| `draft` | 草稿 | Being written in an open task; not a basis for work until merged as current. |
+| Rule | What must hold? | A short constraint, its scope and the decision behind it. Leave implementation details in code. |
+| Guide | How do I do this and verify it? | Steps, checks and recovery. Refer to the rule for policy. |
+| Decision | Why did we choose this? | Date, outcome, scope, user's words and source. Link the evidence behind the choice. |
+| Evidence | What observation supports the choice? | Method, inputs or version, observations, limits and how to recheck them. |
 
-There is no third status. A document, rule or register row that is outdated or wrong is deleted in the pull request
-that makes it so, together with every link to it.
+Keep evidence only while a current rule or decision cites it and it can still be checked. Review both
+conditions when the claim changes. An index listing alone supplies no rationale. Fold durable conclusions
+from plans, specifications, investigations and incidents into the relevant class, carry over their limits
+and cite the original at a fixed commit. Remove spent plans and outdated text with all obsolete links
+in the same PR. Keep task logs with the task.
 
-## Rules, decisions and specifications
+Maintain one register row per decision in force with a stable identifier, date, outcome and source.
+A short retirement can fit in a single row with the user's words and a permanent source link.
+Otherwise keep the words in the decision or its cited Issue or PR. When a decision is overturned,
+remove the old row and record, preserve required sources at fixed commits and never reuse its ID.
 
-- **Current rules** say only how things work now, briefly, in one place. Each rule cites the decision it comes
-  from. Reasons, discussion and quotations stay in the decision's source.
-- **The decision register** lists only decisions in force, one row each: number, date, what was decided, and its
-  source. When a new decision overturns one, delete the old row; the new row does not name the old number, which no
-  longer exists in the working tree. Numbers are never reused: a deleted row leaves its number unused.
-- **The user's words are kept** in the decision's source: the Issue or pull request where the decision was made
-  (quote them in its body), or a document that stays current. When the document that quoted them is deleted, point
-  the source at a permanent link to a fixed commit that still contains it.
-- **Specifications and milestone plans are change orders.** When one is merged, fold its conclusions into the current
-  rules and the progress page, register its decisions, and delete the specification.
-- Keep in the current rules what is expensive to rediscover or learned only after a mistake; leave out what the code
-  shows. Trim them when they grow.
+## Finding things
 
-## Links
+- Keep only the entry README and directories at the KB root. For each kind of work, give the task,
+  first read and authority. Link the rules, decision register and each direct subdirectory.
+- Each directory has a `README.md` with its purpose and starting points. Link its subdirectories and
+  list each local Markdown document in a table. Link the document in the first cell. Give it a
+  `Status` or `状态` column and one line on when to read it. Keep status only in this index.
+  `current` / `现行` is a basis for work. `draft` / `草稿` belongs to open work and cannot govern it.
+- Numbers are optional. Use a number only once per directory. Keep no archive or history directory.
+  Git history, Issues and PRs hold history. For past wording use links such as
+  `https://github.com/<owner>/<repo>/blob/<sha>/<path>`.
+- Use relative Markdown links inside the KB. In Obsidian disable **Use [[Wikilinks]]** for new links.
+  Check anchors and references from outside the KB when moving or removing a page.
 
-- Link KB documents with relative Markdown links (`[text](../01-rules/README.md)`), never from `/`. They work for
-  agents, on GitHub and in Obsidian. Obsidian writes `[[wikilinks]]` by default; turn off **Use [[Wikilinks]]** under Settings → Files
-  and links to make it write Markdown links.
-- A link to a deleted document is an error. `kb_check.py` checks every link in every KB document, wikilinks included.
+## Task record
 
-## Tasks
+Use the existing Issue and PR. A few sentences can cover a small task. No separate document or
+fixed set of headings is required.
 
-- A task starts from an Issue that states the goal, the acceptance criteria, what is out of scope and the KB
-  documents that govern it (`templates/issue-task.md`).
-- Before editing, read those documents. When the change alters a rule, a decision or progress, update the current
-  document and delete what it makes outdated, with the links to it, in the same pull request.
-- The pull request names its Issue and has one line starting with `KB:` that lists the KB documents it updated or
-  deleted, or says `KB: no impact` and why (`templates/pull_request_template.md`). With this pack selected, the
-  git-safe pack's `guard.ps1 pre-merge` refuses a pull request without both.
+1. In the **Issue**, explain why the problem matters, the goal and acceptance criteria, constraints,
+   exclusions, governing documents, short plan and key evidence. Cite decisive research or describe
+   the observation behind the change. Record plans and decisions for long work in Issue comments.
+2. In the **PR**, reference the Issue, describe actual changes and deviations, and give a command or
+   observation and result for each criterion. Note skipped tests and remaining uncertainty.
+   Without a PR, put these results in the Issue's closing comment.
+3. Update affected KB text and indexes with the change. Include a `KB:` line listing updated or deleted
+   documents or `KB: no impact` with a reason. With git-safe, pre-merge checks the Issue reference,
+   nonempty KB line and separate `Open:` entry. Review verifies the substance.
+   Mercury's automatic update PR follows the deploy workflow instead. Its source commit, changed files
+   and checks lead back to the upstream work.
+
+## Project ownership and updates
+
+Mercury updates these conventions, the checker and example templates under `.mercury/packs/kb/` and its
+managed instructions. Extend in project docs, outside the AGENTS.md markers, in the project's
+`.mercury/gate.json`, local skills and copied templates. Reference shared policy at its installed path.
+The installer leaves project KB content and project task templates alone.
+
+When adopting or updating templates, compare `templates/issue-task.md` with `.github/ISSUE_TEMPLATE/task.md`
+and `templates/pull_request_template.md` with `.github/pull_request_template.md`. Carry over the Issue prompts
+for purpose, constraints, plan and evidence and the PR prompts for changes, deviations and results by
+criterion. Preserve local fields and the Issue reference, `Open:` and `KB:` lines.
 
 ## Checks
 
-```
-python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>
-```
+Run `python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>` in CI. It checks UTF-8, README placement,
+indexes, statuses, directory links, numbering, archive names and local Markdown and wiki link targets.
+It skips code and HTML comments. It cannot validate anchors, outside references or factual accuracy.
+Exit codes are 0 for success, 1 for structural problems and 2 for invalid input.
 
-It reports, one line each: a directory without `README.md`; a document other than the README at the KB root; a
-document missing from its directory index; a status other than the two above; an archive directory (`NN-archive`,
-`_archive`, `archive`, `history`); a number repeated within a directory; a subdirectory its parent index does not
-link; a link in any KB document, Markdown or wikilink, whose target is missing (letter case of the file name
-included) or that starts with `/`; a KB document that is not UTF-8 text. Links inside code and HTML comments are not
-checked; a wikilink resolves from the KB root, then from its own directory, then by file name anywhere in the KB, as
-Obsidian finds it. Exit 0 means no problem, 1 problems, 2 an invalid KB root. Run it in CI on every pull request once
-the KB conforms.
-
-**Upgrading from the first version (#737)**, which allowed `superseded` and `history` and one `NN-archive`: delete the
-documents with those statuses and the archive directory, point what cited them at fixed-commit links, and register
-nothing in their place. `kb_check.py` fails until that is done.
+Optionally append `--warn-uncited-evidence EVIDENCE RULES DECISIONS`, naming three separate directory
+trees relative to the KB root, for example `04-research 01-rules 03-decisions`. This reports evidence
+pages without a direct local link from a current rule or decision document. Indexes, drafts as sources,
+external links and ambiguous bare wiki names do not establish a citation. Review register-only citations
+manually. Missing or overlapping trees produce a warning and skip only this check. Warnings alone
+exit 0. Use the default check for layouts mixing classes in one tree.

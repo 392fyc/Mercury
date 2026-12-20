@@ -53,7 +53,7 @@ python tools/harness_monitor/monitor.py
 
 ## 改规则
 
-`rules.py` 和 `monitor.py` 里的 `TOOLS` 共同决定计数的含义，`validation.json` 记录规则哈希、工具清单和每格结论。改动其中任何一个，旧的验证就失效：测试会失败，报告也会把所有格子标成未验证。`monitor.py` 改动后，下次运行会全量重算，旧版的 `stats.db` 也会自动重建。要先按 [验证记录](../../docs/04-research/mercury/harness-monitor-validation-2026-11.md) 的方法用新样本重新验证，再更新 `validation.json`。
+`rules.py` 和 `monitor.py` 里的 `TOOLS` 共同决定计数的含义，`validation.json` 记录规则哈希、工具清单和每格结论。改动其中任何一个，旧的验证就失效：测试会失败，报告也会把所有格子标成未验证。`monitor.py` 改动后，下次运行会全量重算，旧版的 `stats.db` 也会自动重建。要先按 [验证记录](../../docs/04-research/harness-monitor-validation-2026-11.md) 的方法用新样本重新验证，再更新 `validation.json`。
 
 出现新工具或模型习惯变化时，报告的“规则之外”会列出新工具，但已有类别悄悄变差是看不出来的，所以需要隔一段时间重新抽检。
 
@@ -62,6 +62,6 @@ python tools/harness_monitor/monitor.py
 没有其他代码依赖它。需要删除：
 
 - `tools/harness_monitor/`、`tests/tools/test_harness_monitor.py` 和本机状态目录。
-- 决策记录和验证记录，以及 `docs/03-decisions/README.md`、`docs/04-research/mercury/README.md` 里对应的索引行。
+- 决策记录和验证记录，以及 `docs/03-decisions/README.md`、`docs/04-research/README.md` 里对应的索引行。
 - `docs/01-rules/principles.md` 的 M4 和 M1 的括注。
-- `docs/02-guides/architecture.md` 里的提及，以及 `docs/00-progress/README.md` 里 #755 那一行（如还在）。
+- `docs/02-guides/architecture.md` 里的提及。

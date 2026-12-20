@@ -41,8 +41,8 @@ class KbCheckTests(unittest.TestCase):
     def append(self, name, text):
         self.write(name, (self.root / name).read_text(encoding="utf-8") + text)
 
-    def run_check(self):
-        result = subprocess.run([sys.executable, "-B", str(SCRIPT), str(self.root)], capture_output=True,
+    def run_check(self, *args):
+        result = subprocess.run([sys.executable, "-B", str(SCRIPT), str(self.root), *args], capture_output=True,
                                 text=True, encoding="utf-8", timeout=60)
         return result.returncode, result.stdout
 
@@ -55,6 +55,34 @@ class KbCheckTests(unittest.TestCase):
         code, out = self.run_check()
         self.assertEqual(code, 0, out)
         self.assertIn("kb-check: OK (2 document(s) in 3 director(ies))", out)
+
+    def test_uncited_evidence_is_opt_in_and_never_hides_a_broken_link(self):
+        self.append("README.md", "[decisions](decisions/README.md) [note](02-research/notes.md)\n")
+        self.write("decisions/README.md", "| Document | Status |\n|---|---|\n| [why](why.md) | current |\n")
+        self.write("decisions/why.md", "# Why\n")
+        self.write("01-rules/principles.md", "`[note](../02-research/notes.md)`\n")
+        flags = ("--warn-uncited-evidence", "02-research", "01-rules", "decisions")
+        self.assertNotIn("warning", self.run_check()[1])
+        code, out = self.run_check(*flags)
+        self.assertEqual(code, 0, out)
+        self.assertIn("warning: 02-research/notes.md", out)
+        self.assertIn("link it from", out)
+        self.write("decisions/README.md", "| Document | Status |\n|---|---|\n| [why](why.md) | draft |\n")
+        self.append("decisions/why.md", "See [[notes|evidence]].\n")
+        self.assertIn("warning: 02-research/notes.md", self.run_check(*flags)[1])
+        self.write("decisions/README.md", "| Document | Status |\n|---|---|\n| [why](why.md) | current |\n")
+        self.assertNotIn("warning", self.run_check(*flags)[1])
+        self.write("decisions/why.md", "[missing](missing.md)\n")
+        self.write("01-rules/principles.md", "[note](../02-research/notes.md#sample)\n")
+        code, out = self.run_check(*flags)
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing missing.md", out)
+        self.assertNotIn("warning", out)
+
+    def test_a_missing_evidence_directory_does_not_silently_disable_the_warning(self):
+        code, out = self.run_check("--warn-uncited-evidence", "missing", "01-rules", "02-research")
+        self.assertEqual(code, 0, out)
+        self.assertIn("warning: citation check skipped", out)
 
     def test_a_directory_without_readme_fails(self):
         self.write("04-research/a.md", "# A\n")

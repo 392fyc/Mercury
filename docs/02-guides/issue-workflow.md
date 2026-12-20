@@ -1,49 +1,34 @@
-# GitHub Issues Workflow
+# GitHub Issues workflow
 
-GitHub Issues is the single source of truth for all task tracking in Mercury.
+Use GitHub Issues for Mercury task state. Search for an existing Issue before opening one.
+Keep the trace together, from the reason for the work to its observed outcome.
 
-## Rules
+## From intention to result
 
-1. **Every task starts as an Issue** — no work without an Issue number
-2. **PRs must reference Issues** — accepted keywords, per `AGENTS.md`: `Closes #N` / `Fixes #N` / `Resolves #N` (auto-close) or `Refs #N` (manual close)
-3. **Agent progress updates** — post comments on the Issue at milestone completion
-4. **No agent-memory-only tasks** — if it's worth doing, it's worth an Issue
+| Location | Record | Check before moving on |
+|---|---|---|
+| Issue | Why the problem matters, the goal, observable acceptance criteria, conditions and exclusions, KB to read, expected impact, short plan and key evidence | Verify scope, authority and prerequisites. Cite sources for material assumptions. |
+| Issue comments | Milestones, plan updates and decisions during longer work | Identify what changed, why and what remains. Keep sensitive data out. |
+| Linked PR | Actual changes, departures from plan and the observation or test result for each criterion | Name skipped checks and limitations. Update affected KB text and links in the same PR. |
+| Closing comment if no PR | What was done, deviations, results per criterion and evidence location | Leave unresolved work open. |
 
-## Label Taxonomy
+Use a sentence when it suffices. A task needs no separate log or seven prescribed headings.
+Start with `.github/ISSUE_TEMPLATE/task.md` and `.github/pull_request_template.md`. Example:
 
-### Priority (mutually exclusive)
+> Issue — Agents find conflicting setup steps. Keep one authoritative procedure, with no user configuration
+> changes. Find both references, consolidate them and verify both entry links. The failure was reproduced
+> by following the two README paths.
+>
+> PR — Consolidated the steps in the guide as planned. Both entry links reach it and the KB checker passed.
 
-| Label | Color | Use when |
-|-------|-------|----------|
-| `P0` | #B60205 | Production down, data loss, security vulnerability |
-| `P1` | #D93F0B | Blocks current sprint, high-impact bug or feature |
-| `P2` | #FBCA04 | Important but not blocking, scheduled for next sprint |
-| `P3` | #0E8A16 | Nice to have, backlog |
+## Delivery
 
-### Type (one per issue)
-
-| Label | Color | Use when |
-|-------|-------|----------|
-| `bug` | #d73a4a | Something is broken |
-| `enhancement` | #a2eeef | New feature or improvement to existing |
-| `strategic` | #FF6600 | Long-term, high-impact initiative |
-| `workflow` | #5319e7 | Process and workflow improvements |
-| `research` | #1D76DB | Investigation or evaluation task |
-
-## Enforcement
-
-- `AGENTS.md` requires every PR to reference its Issue; check it during the independent review. (The current Mercury Argus deployment is documented as on-request; the PR procedure describes when the integrating agent requests review and how to handle later commits. Verify deployment settings before assuming another Argus installation behaves the same way.) The former `pr-create-guard.sh` hook was retired in #579.
-- `AGENTS.md` (Execution): associate the work with a GitHub Issue before repository changes
-- Agents post milestone comments via `gh issue comment`
-
-## Agent Workflow
-
-```bash
-1. Check for existing Issue (gh issue list)
-2. If none: create Issue (gh issue create --title "..." --label "..." --assignee ...)
-3. Create branch per git-flow rules (see [git-flow.md](git-flow.md))
-4. Work, commit, push
-5. Post progress comment: gh issue comment N --body "Phase X complete: ..."
-6. Create PR with Issue reference keyword (e.g., Closes #N) in the gh pr create command
-7. After merge: Issue auto-closes (if Closes) or manually close
-```
+1. Associate the work with an Issue before repository changes. Use one priority (P0 urgent, P1 blocking,
+   P2 scheduled, P3 backlog) and an applicable type such as bug, enhancement, strategic, workflow or research.
+2. Follow [Git flow](git-flow.md) for the branch, review, checks and merge. Reference the Issue in the PR
+   body with `Closes`, `Fixes`, `Resolves` or `Refs` followed by its number including the hash sign.
+3. Complete `KB:` and `Open:` as the template describes. Guard checks their format. Reviewers compare
+   the evidence with the Issue. Mercury's automatic update PRs instead use deploy's release, changed
+   paths and check results, described in `packs/README.md`.
+4. Verify the Issue state after merge. For a reference without automatic closure, record the result
+   and close only completed work within your authority. Keep lasting knowledge in the [KB](kb-structure.md).

@@ -5,14 +5,14 @@ Open:
      and add one bullet per item below this comment: "- item — Issue reference; out of scope because reason."
      In-scope issues and review findings stay in this PR. -->
 
+## Changes
+
+<!-- What did you do? Note deviations from the Issue plan and why. -->
+
 ## Acceptance evidence
 
-<!-- One line per acceptance criterion of the Issue: the command, observation or file that shows it holds. -->
+<!-- For each criterion give the command or observation and result. Note skipped checks and limits. -->
 -
 
-## KB
-
-<!-- Replace the line below. List the knowledge-base documents this pull request updated or deleted (delete what the
-     change makes outdated, with the links to it), or write "KB: no impact" and why. guard.ps1 pre-merge refuses a
-     pull request without a filled "KB:" line. -->
+<!-- List the KB documents updated or deleted, or write "KB: no impact" and why. -->
 KB:

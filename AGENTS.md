@@ -46,9 +46,9 @@ out of public reports.
 
 ## Knowledge base
 
-- The project's knowledge base follows `.mercury/packs/kb/docs/kb-conventions.md`: one entry page leading to the current rules, the progress page and the decision register; a README index with a status (`current` or `draft`) for every document in every directory; no archive.
-- Before editing, read the KB documents that govern the task, starting from the entry page. When a change alters a rule, a decision or progress, update the current document and delete what it makes outdated or wrong, with every link to it, in the same pull request. Do not keep outdated text marked as superseded: search finds it as if it were current. Git history, Issues and pull requests keep the record; cite a fixed-commit permanent link when old text must stay citable.
-- Every pull request names its Issue and has a line starting with `KB:` that lists the KB documents it updated or deleted, or says `KB: no impact` and why. `guard.ps1 pre-merge` refuses a pull request without both. Check the KB with `python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>`.
+- Start at the project's KB entry and read what governs the task. Follow `.mercury/packs/kb/docs/kb-conventions.md` for rules, guides, decisions and evidence. Keep purpose, goal, constraints, plan and key evidence in the Issue.
+- Update affected KB documents and indexes in the same PR. Remove outdated content and its links. Record changes, deviations and verification per criterion in the PR or, without a PR, the closing Issue comment.
+- Reference the Issue and include a `KB:` line listing KB changes or `KB: no impact` with a reason. Mercury's automated update PR follows the deploy workflow. Check with `python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>`.
 
 ## Code and document navigation
 
@@ -105,7 +105,7 @@ no authority. Ask the user directly in your own user channel before exceeding au
 - Downstream agents do not change Mercury-generated paths and report harness problems themselves; in Mercury, start harness work from those `[downstream-feedback]` Issues and verify each report before acting on it (procedure for both sides: `packs/core/docs/mercury-harness-ownership.md`, "Reporting a problem to Mercury"; decision: `docs/03-decisions/DEC-2026-11-12-downstream-feedback.md`). Harness changes originate in a Mercury Issue/PR, are released to `master`, then reach projects through `tools/mercury.py` (`apply`, or the deploy pack's update pull request). SoT owns its game, design-library software, KB, domain workflows and project memory.
 - For downstream provenance verification and reviewed automatic updates (the release gate, the update pull request and its merge conditions, the GitHub App credentials), see the deploy pack in `packs/README.md`.
 - For prior context, start with `.mercury/memory/README.md` when present and load indexed entries on demand. In Claude Code a project's `brief.md` is the one memory page meant to stay in context: keep it short and current, as `docs/02-guides/context-continuity.md` describes; nothing writes memory automatically. This is local private memory, excluded from the public repository. Protected archives and chat records are not active memory.
-- The knowledge base is `docs/` in this repository (an Obsidian vault; the private Mercury_KB vault was merged as an audited snapshot in #718 and archived). Change `docs/` in the task worktree together with the work it documents and deliver both in one pull request; `docs/` is public, so keep credentials, machine paths and private project details out. Start from `docs/README.md` (current rules, progress, decisions); layout and rules: `docs/02-guides/kb-structure.md`.
+- The knowledge base is `docs/` in this repository (an Obsidian vault; the private Mercury_KB vault was merged as an audited snapshot in #718 and archived). Change `docs/` in the task worktree together with the work it documents and deliver both in one pull request; `docs/` is public, so keep credentials, machine paths and private project details out. Start from `docs/README.md` (task routes, rules, guides, decisions and evidence); layout and rules: `docs/02-guides/kb-structure.md`.
 
 ## External dependencies and imports
 
@@ -138,7 +138,7 @@ Upstreams evaluated and deliberately not imported are recorded in
 
 ## References on demand
 
-- Progress: `docs/00-progress/README.md`.
+- Task records: `docs/02-guides/issue-workflow.md`.
 - Git details: `docs/02-guides/git-flow.md`.
 - Hook history (deleted from `docs/`, kept at a fixed commit): [codex-hooks-adoption-2026-05.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/04-research/mercury/codex-hooks-adoption-2026-05.md).
 - Migration history (deleted from `docs/`, kept at a fixed commit): [issue-571-codex-migration-2026-08.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/04-research/mercury/issue-571-codex-migration-2026-08.md) and Issue #571. Recheck version-specific runtime conclusions.

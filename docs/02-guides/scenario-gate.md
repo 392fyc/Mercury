@@ -2,8 +2,10 @@
 
 The user-level hook checks evidence when an agent delivers research, checks project rules when it delivers
 a design, and enforces required reading before a file change. Research can start in any directory. The
-project's ownership plays no part in these decisions (#779, #884). See the
-[trigger study](../04-research/mercury/scenario-gate-triggers-2026-11.md) for the measurements behind the phrases.
+project's ownership plays no part in these decisions (#779, #884). The [trigger study](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/scenario-gate-triggers-2026-11.md)
+found that 18 of 19 research hits and 17 of 19 design hits matched intent. The phrases were tuned
+on the same data. Among 60 misses, 9 requests still needed research and 6 needed design. Use the
+explicit prefixes below when needed. A missed trigger does not waive the underlying rule.
 
 ## The three scenarios
 

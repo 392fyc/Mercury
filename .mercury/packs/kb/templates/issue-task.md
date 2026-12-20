@@ -5,21 +5,18 @@ about: A bounded piece of work with acceptance criteria
 
 ## Goal
 
-<!-- One sentence: what is true when this is done. -->
+<!-- What problem matters, why now, and what will be true when this is done? -->
 
 ## Acceptance criteria
 
-<!-- Each one can be judged true or false. The pull request gives evidence for each. -->
+<!-- State observable outcomes. Report each result in the PR or closing comment. -->
 - [ ]
 
-## Out of scope
+## Scope and constraints
 
-<!-- What this task does not do. -->
+<!-- Preconditions, limits, exclusions, governing KB links and expected KB impact. -->
 
-## KB to read
+## Approach
 
-<!-- The current rules, decisions and progress that govern this task. Links into the knowledge base. -->
-
-## Expected KB impact
-
-<!-- Rules, decisions or progress this task will change, or "none". -->
+<!-- Give the short plan and its basis (observation, research or source link).
+     For longer work, record plan updates and decisions in Issue comments. -->

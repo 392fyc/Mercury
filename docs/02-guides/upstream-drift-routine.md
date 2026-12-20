@@ -44,10 +44,4 @@ DeerFlow 的研究技能按原文随 core 分发。在任务工作树运行 `pyt
 - **用户级组件**(OMC plugin、`~/.claude/scripts/` 模型 ID 等)漂移走 [#259](https://github.com/392fyc/Mercury/issues/259) user-level governance,不在本 repo PR 流程内 —— Tier-2 会标出,由用户在其全局环境执行更新。
 - **Argus 基座**(pr-agent 冻结)漂移归 [#498](https://github.com/392fyc/Mercury/issues/498) fork-rebase 专项,本机制只负责「标出落后」,不负责升级。
 
-## 首跑基线(2026-06-24 UTC,#508)
-
-> 时间戳用 UTC(`date -u`,与月度 GHA 一致);本次回写落 `last_drift_check=2026-06-24`。
-
-- Tier-1:21 artifacts → `CLEAN=9 · CHANGED=9 · SKIP=3`。CHANGED = obra/superpowers(systematic-debugging ×2 + subagent-driven-development ×4)、JuliusBrussee/caveman ×2、microsoft/playwright-mcp。
-- Tier-2:14 items → `0 ACTIVE-RISK · 2 ACTION-NEEDED · 6 ACCEPTABLE-DRIFT · 1 DORMANT-OK · 5 NOT-STALE`。详见 #508 + side-bug user-memory。
-- 9 个 CHANGED 的裁决:superpowers 上游重构(ledger 恢复模式等)→ 单独 [#509](https://github.com/392fyc/Mercury/issues/509) 追踪 back-port(P3);caveman/agency-agents → accept-as-owned(Mercury 自有改写);playwright 0.0.76 → 当时定为低优 re-pin,该 pack 后已停用并在 #833 中删除;grammy 1.44 原亦列为 npm 漂移项,该依赖已随 [#512](https://github.com/392fyc/Mercury/issues/512) 移除。本 PR 仅回写 `last_drift_check` 建立基线,不在 PR 内 reconcile 各 CHANGED(漂移现状 = 机制监控对象)。
+首次核对方法和样本见[首跑记录](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/02-guides/upstream-drift-routine.md#首跑基线2026-06-24-utc508)。判断当前漂移应重新运行检查并核对 manifest。

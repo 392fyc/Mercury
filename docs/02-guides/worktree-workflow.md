@@ -50,9 +50,7 @@ Integrator: PR -> review bot -> merge
         v
 Integrator: verify merged + clean (see Cleanup after merge)
         |
-        +-- merged, clean ---> git worktree remove <path> (no --force)
-        |                      + git branch -d (or -D with merged-PR evidence)
-        |                      + git fetch --prune origin (remote branch is removed by GitHub)
+        +-- merged, clean and released ---> audit and run git-safe.ps1 retire-worktree
         |
         +-- dirty / cannot verify merge ---> keep everything, report to the user
         |
@@ -342,19 +340,3 @@ master --> feature/TASK-a1b2c3d4-add-auth       (independent)                -> 
 | Dev agents must never switch branches ([`git-flow.md`](git-flow.md)) | Worktree is branch-locked at creation; the same branch cannot be checked out in multiple worktrees simultaneously |
 | All code enters master through PRs ([`git-flow.md`](git-flow.md)) | Each worktree branch becomes an independent PR |
 | Branches belong to the integrating agent ([`git-flow.md`](git-flow.md)) | The integrating agent creates the worktree and branch before dispatch, then stages and commits the executor's changes |
-
----
-
-## Decided and open questions
-
-Decided (Issue #663):
-
-1. Every worktree lives inside the repository, never outside it (no sibling
-   directories such as `Mercury-<short>`). Task worktrees are at `.worktrees/{taskId}`.
-
-Open (deferred):
-
-2. For tasks that share a dependency, should the dependent task inherit the
-   parent's worktree or get a fresh one from master? Fresh worktree is safer.
-3. How does the acceptance agent reference files — via worktree path or repo
-   root? Acceptance likely needs the repo root for blind review.

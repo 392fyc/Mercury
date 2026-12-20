@@ -1,17 +1,16 @@
 # Working guides
 
-How to do recurring work in this repository. Moved here from `.mercury/docs/guides/` in #736. Start with
-[git-flow.md](git-flow.md) and [worktree-workflow.md](worktree-workflow.md) for any change; read
-[kb-structure.md](kb-structure.md) before changing `docs/`.
+For changes start with [Git flow](git-flow.md) and [worktrees](worktree-workflow.md).
+For a KB edit also read [KB structure](kb-structure.md).
 
-| Document | Status | Content |
+| Document | Status | Read when |
 |---|---|---|
-| [git-flow.md](git-flow.md) | current | Branches, commits, PR review and merge rule |
-| [worktree-workflow.md](worktree-workflow.md) | current | Task worktrees: creation, isolation, cleanup |
-| [issue-workflow.md](issue-workflow.md) | current | Issue-first workflow and labels |
-| [kb-structure.md](kb-structure.md) | current | How Mercury's own `docs/` is laid out and maintained |
-| [architecture.md](architecture.md) | current | What the harness consists of today |
-| [scenario-gate.md](scenario-gate.md) | current | The user-level scenario gate: research, design and implement checks, what each proves, how a project declares its required reading |
-| [context-continuity.md](context-continuity.md) | current | Keeping rules in effect through compaction: compact window, briefs re-injected by the SessionStart hook |
-| [cherry-pick-carve-out.md](cherry-pick-carve-out.md) | current | Exceptions to the upstream import protocol for generated scaffolding |
-| [upstream-drift-routine.md](upstream-drift-routine.md) | current | Monthly upstream drift check |
+| [Architecture](architecture.md) | current | Locating the editable source for a pack, generated agent or instruction. |
+| [Issue workflow](issue-workflow.md) | current | Defining scope, recording a plan or closing work with evidence. |
+| [Git flow](git-flow.md) | current | Choosing a branch, staging, reviewing or merging. |
+| [Worktrees](worktree-workflow.md) | current | Assigning paths, inspecting leftovers or retiring a merged branch. |
+| [KB structure](kb-structure.md) | current | Classifying a page, updating indexes or tracing references with Graphify. |
+| [Import exceptions](cherry-pick-carve-out.md) | current | Checking whether a generator or registry item needs the full import protocol. |
+| [Upstream drift](upstream-drift-routine.md) | current | Reviewing a changed dependency or upgrading a pin. |
+| [Scenario gate](scenario-gate.md) | current | Diagnosing a research, design or required-reading check. |
+| [Context continuity](context-continuity.md) | current | Checking brief injection after compaction or resuming a long session. |

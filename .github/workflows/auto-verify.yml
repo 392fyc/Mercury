@@ -72,7 +72,7 @@ jobs:
       - name: Knowledge-base checker and Mercury's docs/ (#736)
         run: |
           python -B -m unittest discover -s tests/kb -p 'test_*.py'
-          python -B .mercury/packs/kb/scripts/kb_check.py docs
+          python -B .mercury/packs/kb/scripts/kb_check.py docs --warn-uncited-evidence 04-research 01-rules 03-decisions
 
   template-contract:
     name: Portable Harness contract
@@ -172,7 +172,7 @@ jobs:
       - name: Knowledge-base checker and Mercury's docs/ (#736)
         run: |
           python -B -m unittest discover -s tests/kb -p 'test_*.py'
-          python -B .mercury/packs/kb/scripts/kb_check.py docs
+          python -B .mercury/packs/kb/scripts/kb_check.py docs --warn-uncited-evidence 04-research 01-rules 03-decisions
       - name: The coverage checker reads Windows (CRLF) workflow files
         run: python -B -m unittest discover -s tests/ci -p 'test_*.py'
 

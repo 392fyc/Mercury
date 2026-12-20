@@ -550,7 +550,7 @@ class ReviewExemptPathsParam(Base):
         write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core"], "params": params}))
 
     def test_valid_lists_are_accepted(self):
-        for paths in ([], ["tests/"], ["tests/", "docs/00-progress/"]):
+        for paths in ([], ["tests/"], ["tests/", "docs/analysis/"]):
             with self.subTest(paths=paths):
                 self.set_params({"review_exempt_paths": paths})
                 code, out = self.apply()

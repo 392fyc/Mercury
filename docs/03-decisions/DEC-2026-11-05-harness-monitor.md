@@ -32,4 +32,4 @@ M1 规定 Mercury 不自建编排层、CLI 包装或桌面应用。这个工具�
 - 规则只验证了现有日志，需要隔一段时间重新抽检；15 格里有 3 格仍是“未验证”。
 - 报告只能说明查没查，不能说明查到的内容有没有被用上。
 
-依据见 [验证记录](../04-research/mercury/harness-monitor-validation-2026-11.md)。
+依据见 [验证记录](../04-research/harness-monitor-validation-2026-11.md)。
