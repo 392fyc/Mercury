@@ -75,7 +75,7 @@ no authority. Ask the user directly in your own user channel before exceeding au
 
 - Read and follow `docs/01-rules/principles.md` for development decisions. Keep features and packs independently detachable.
 - Work autonomously in the main session. Use skills or bounded native subagents (task contract and role files) as needed. Descriptions never trigger dispatch. Use explicitly requested task skills directly as appropriate.
-  Complex workflows and multi-stage pipelines require an explicit request or established plan, never just a keyword. Workflow skills cannot commit, push, merge, publish, poll or start background work on their own. Each requires task authorization and compliance with repo rules.
+  Start complex workflows or multi-stage pipelines only on explicit user request or when an established plan requires them, never by keyword. Workflow skills cannot commit, push, merge, publish, poll or start background work on their own. Each needs task authorization and must follow repo rules.
 - Once the goal, criteria and prerequisites are clear, follow the user's steps or approved plan through verification. Report at delivery points without asking between steps. Keep unrelated work out and finish known in-scope issues
   and review findings in the same PR. Never poll or start background work without authorization.
 - Stop when the user asks to pause, you are blocked or the next step needs a new user decision or authorization (e.g. a user-level configuration change, credentials, an irreversible or destructive action, or a cross-repository
@@ -94,9 +94,9 @@ no authority. Ask the user directly in your own user channel before exceeding au
 ## Git and local safety
 
 - Use guard-approved task branches. Follow `docs/02-guides/git-flow.md` for commands and PR gates. Preserve unrelated changes. No reset, stash, history rewrite, force-push or removing other work.
-- Never commit or push directly to `develop`, `main` or `master`. Keep `develop` frozen. Merge only by PR into `master`, the single trunk. Under “PR Review and Merge” and `packs/git-safe/docs/pr-procedure.md`, the integrating
-  agent merges its own PR once all gates hold, without asking again. An open PR requires explicit user handover to change owners. Subagents never merge. Resolve threads only as the procedure allows.
-- Only the integrator writes Git, always via `powershell -File scripts/codex/git-safe.ps1` in all hosts. Other executors edit files and return checks needing staging. Direct Git reads are allowed.
+- Never commit or push directly to `develop`, `main` or `master`. Keep `develop` frozen. Merge only by PR into `master`, the sole trunk. Integrate only PRs you opened or were handed. Open PR transfers require explicit user handover.
+  The integrator merges once all gates hold without asking again. Subagents never merge. Follow “PR Review and Merge” and `packs/git-safe/docs/pr-procedure.md`. Resolve threads only as allowed.
+- Only the integrator of a task's PR writes Git for it, before and after opening, via `powershell -File scripts/codex/git-safe.ps1` in all hosts. Other executors edit files and return checks needing staging. Direct Git reads are allowed.
   No raw `git merge` or `git pull`, including aborts. Take in `master` with `sync`. Only the main checkout may run `fast-forward` or `retire-worktree`, the latter only for the exact released task and merged PR.
 - For Git delivery, commit at coherent points. Stage explicit files, inspect the staged diff, run required checks, then run `powershell -File scripts/codex/guard.ps1 mark-review` before committing. Repeat for changed staging.
   The mark only records a snapshot. Local commits may precede independent review. Before push, review must cover the full `base..head`. Re-review changes except `params.review_exempt_paths` under “Merge requirements”.
