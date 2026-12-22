@@ -15,7 +15,8 @@ import mercury_quota as mq  # noqa: E402
 
 FAKE = """import json,sys
 data=json.load(open(sys.argv[1],encoding='utf-8'))
-print(json.dumps(data['inspect'] if 'inspect' in sys.argv else data['list']))
+one=[v for k,v in data.get('by_id',{}).items() if k in sys.argv]
+print(json.dumps((one or [data.get('inspect')])[0] if 'inspect' in sys.argv else data['list']))
 sys.exit(data.get('exit',0))"""
 
 
@@ -162,12 +163,20 @@ class QuotaTests(unittest.TestCase):
         bad = {**old, "report": {"status": "error"}, "fetchedAt": iso(0)}
         last = {"fetchedAt": iso(-0.25), "report": old["report"]}
         for got in (bad, {**bad, "lastSuccessful": last}, {**bad, "report": None}, {**old, "id": "antigravity:x"},
-                    {**old, "report": {"status": "available"}}, {k: v for k, v in old.items() if k != "report"}):
+                    {**old, "report": {"status": "available"}}, entry(source="antigravity"),
+                    entry(None, source="antigravity"), entry({}, source="antigravity"),
+                    entry(window(None), source="antigravity"), {k: v for k, v in old.items() if k != "report"}):
             code, out, err = self.show([old, other], "--refresh", "antigravity", inspect=got)
             self.assertEqual(code, 3, got)
             self.assertRegex(out, r"antigravity \(read 1\dm ago, refresh failed\)\n  Weekly: 97% used.*\[STOP\]")
             self.assertRegex(out, r"antigravity #2 \(.*\n  Weekly: 96% used.*\[STOP\]")
             self.assertIn("quota unknown", err)
+        good = {**entry(window(88), source="antigravity"), "id": "antigravity:other"}
+        code, out, _ = self.show([old, other], "--refresh", "antigravity", by_id={old["id"]: bad, good["id"]: good})
+        self.assertEqual((code, "97% used" in out, "88% used" in out, out.count("refresh failed")), (3, True, True, 1), out)
+        code, out, _ = self.show([old], "--refresh", "antigravity",
+                                 inspect=entry(window(None), window(0), source="antigravity"))  # one real number is enough
+        self.assertEqual((code, "0% used" in out, "refresh failed" in out), (0, True, False), out)
         none = {**old, "report": {"status": "not_fetched"}}
         code, out, _ = self.show([none], "--refresh", "antigravity", inspect=bad)
         self.assertEqual((code, "antigravity: unknown (error, refresh failed)" in out), (3, True), out)

@@ -111,8 +111,10 @@ def window_line(w, now, read):
 
 
 def has_reading(entry):
+    """At least one window states a share used. Without any number a refresh told nothing."""
     report = obj(entry.get("report"))
-    return report.get("status") == "available" and isinstance(report.get("windows"), list) and bool(report["windows"])
+    windows = report.get("windows") if isinstance(report.get("windows"), list) else []
+    return report.get("status") == "available" and any(number(obj(w).get("usedPct")) for w in windows)
 
 
 def report_lines(entry, now, failed=False):
