@@ -24,18 +24,23 @@ external facts against their sources. These rules take precedence over conflicti
 
 ## Written design and plan
 
-For a team task, name a non-author spec reviewer before brainstorming. Skip both documents only
-when no spec was requested, no multi-seat plan is needed and the user saw and accepted the
-complete actual edits in one message. A summary does not qualify.
+If no spec was requested and the user saw and accepted the complete actual edits in one message,
+skip the spec. A summary does not qualify. A single seat can then skip the plan too. When work
+needs several seats, still write the plan and assignment below, citing the accepted edits directly.
+For work beyond those edits, return to the normal approval process.
+
+When a team task needs a spec, name a non-author reviewer before brainstorming.
 
 1. Chat approval allows writing the spec. Record it as `draft` and send the written version to the
    reviewer seat. Stop here. Resolve required changes and get the revised text reviewed.
 2. Present the written spec and review together for user approval. Only an explicit advance
    instruction may make a clean review with no required changes sufficient. New requirements,
    substantive decisions not shown in chat or substantive revisions still need the user's approval.
-3. Mark the approved spec `current` before writing the plan. Register the plan as `draft`, get user
-   approval, then mark it `current`. Confirm implementation is authorized before starting.
-   Keep the native plan header and insert a block like this directly below it.
+3. Mark the approved spec `current` before writing the plan.
+
+Register each plan as `draft`, get user approval, then mark it `current`. Confirm implementation
+is authorized before starting. Keep the native plan header and insert the team assignment directly
+below it. Omit the spec review field when the spec was waived.
 
 > **Mercury assignment** (takes precedence over REQUIRED SUB-SKILL above).
 > Issue: project task link. Integrator: owning seat. Spec review: non-author seat.
