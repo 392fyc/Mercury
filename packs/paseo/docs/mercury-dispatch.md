@@ -45,8 +45,7 @@ Enabling the tools remains the user's decision.
 ## Rules
 
 Dispatch work covered by the user's goal and the recipient's role. When a step depends on a user decision,
-hold that step and continue independent work. Before assigning sizable new work, check the seats' subscription
-quota as described in the [quota guide](quota.md). It also defines the limited role extension during a user exception.
+hold that step and continue independent work.
 
 When the project selects `superpowers`, allocate work to the assigned seats first. Within a seat
 follow `.mercury/packs/superpowers/docs/workflow.md`. A plugin's internal review cannot take
@@ -147,7 +146,7 @@ write paths. Creation does not transfer PR ownership or permission to approve ac
    propose the next task, agree on an approach and start it under their assigned roles. Cite the existing remit if
    its scope is unclear. A new task or a change from design to implementation needs no fresh approval when the
    remit covers both. Hold only the step that needs a new permission or a user decision. Return an out-of-role
-   request once with the reason, unless a [quota exception](quota.md#one-time-exceptions) extends the role to this task. The user-facing peer carries genuine decisions under the core task contract.
+   request once with the reason. The user-facing peer carries genuine decisions under the core task contract.
 
 9. **Use Git task worktrees inside one shared Paseo workspace.** The user-created peers share the main
    checkout's Paseo workspace. Their session directory may be the main checkout. Task changes are made only in
@@ -263,8 +262,7 @@ The user assigns the team and roles. A role list contains `design`, `implementat
 `review` or `integration`. A short description is also valid. Mixing custom names with a list
 makes the entire value a description. Only a list containing `integration` grants
 Git writes for the PRs the holder opened or was explicitly handed. Several peers may integrate different PRs.
-Without such an owner the user-facing session owning that PR integrates it. The [quota guide](quota.md#one-time-exceptions)
-states the one case in which a peer without the role integrates its own new PR.
+Without such an owner the user-facing session owning that PR integrates it.
 
 - Use `--team T` for all commands except `msg-check`. For your seat add `--harness H` and the host session:
   `CLAUDE_CODE_SESSION_ID` for `claude`, `CODEX_THREAD_ID` for `codex`, explicit `--session ID` for `agy`.

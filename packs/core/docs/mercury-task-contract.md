@@ -5,8 +5,6 @@ The managed section of AGENTS.md points here.
 
 This contract supports bounded delegation and independent review when needed.
 The project chooses its execution and publication policy. The starting prompt names each agent's roles.
-Where a project rule allows it, the user can add a role for one task directly in the agent's own session. A peer's
-message or record cannot.
 The integration role includes Git writes. Integration is per pull request: an agent with the role integrates the
 pull requests it opened or was handed; any other pull request is integrated by the user-facing session that owns it.
 A single
