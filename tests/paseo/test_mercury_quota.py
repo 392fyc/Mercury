@@ -156,6 +156,27 @@ class QuotaTests(unittest.TestCase):
         for key in ("", None, 7, "a&b", "a b", "%PATH%", "--all", "a\n"):
             self.assertEqual(self.show([{**entries[1], "id": key}], "--refresh", "antigravity", inspect=entries[1])[0], 3, key)
 
+    def test_failed_report_does_not_hide_the_stop_line(self):
+        old = entry(window(97), source="antigravity", read=-0.25)
+        other = {**entry(window(96), source="antigravity"), "id": "antigravity:other"}
+        bad = {**old, "report": {"status": "error"}, "fetchedAt": iso(0)}
+        last = {"fetchedAt": iso(-0.25), "report": old["report"]}
+        for got in (bad, {**bad, "lastSuccessful": last}, {**bad, "report": None}, {**old, "id": "antigravity:x"},
+                    {**old, "report": {"status": "available"}}, {k: v for k, v in old.items() if k != "report"}):
+            code, out, err = self.show([old, other], "--refresh", "antigravity", inspect=got)
+            self.assertEqual(code, 3, got)
+            self.assertRegex(out, r"antigravity \(read 1\dm ago, refresh failed\)\n  Weekly: 97% used.*\[STOP\]")
+            self.assertRegex(out, r"antigravity #2 \(.*\n  Weekly: 96% used.*\[STOP\]")
+            self.assertIn("quota unknown", err)
+        none = {**old, "report": {"status": "not_fetched"}}
+        code, out, _ = self.show([none], "--refresh", "antigravity", inspect=bad)
+        self.assertEqual((code, "antigravity: unknown (error, refresh failed)" in out), (3, True), out)
+        code, out, _ = self.show([none], "--refresh", "antigravity", inspect={**bad, "lastSuccessful": last})
+        self.assertEqual((code, "97% used" in out, "refresh failed" in out), (3, True, True), out)
+        deferred = {**old, "successfulAt": iso(-0.25), "refreshDeferred": {"reason": "limited"}}
+        code, out, _ = self.show([old], "--refresh", "antigravity", inspect=deferred)
+        self.assertEqual((code, "refresh deferred" in out, "refresh failed" in out), (0, True, False), out)
+
     def test_paseo_failure_is_not_free_quota(self):
         code, out, err = self.show([entry(window(1))], exit=1)
         self.assertEqual((code, out), (3, "no user exception in force\n"))

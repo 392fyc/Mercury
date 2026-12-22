@@ -3,7 +3,7 @@
 
 Implements packs/paseo/docs/quota.md (Mercury Issue #896). It prints numbers only: the raw Paseo output carries
 account addresses, report IDs and icons, which never belong in a transcript. A missing, failed or outdated reading
-is shown as unknown, never as free quota. Exit codes: 0 shown, 2 usage error, 3 no usable list or a failed refresh.
+is shown as unknown or with its age and state, never as free quota. Exit codes: 0 shown, 2 usage error, 3 no usable list or a failed refresh.
 """
 import argparse
 import datetime as dt
@@ -110,6 +110,11 @@ def window_line(w, now, read):
     return text + (" [STOP]" if left < STOP else " [CLOSE]" if left <= CLOSE else "")
 
 
+def has_reading(entry):
+    report = obj(entry.get("report"))
+    return report.get("status") == "available" and isinstance(report.get("windows"), list) and bool(report["windows"])
+
+
 def report_lines(entry, now, failed=False):
     # `fetchedAt` is the latest attempt. While a provider limits requests, Paseo keeps serving the last success.
     report, read = obj(entry.get("report")), entry.get("successfulAt") or entry.get("fetchedAt")
@@ -117,7 +122,7 @@ def report_lines(entry, now, failed=False):
     if status != "available":
         last = obj(entry.get("lastSuccessful"))
         if obj(last.get("report")).get("status") != "available":
-            return [f": unknown ({status})"]
+            return [f": unknown ({status}{', refresh failed' if failed else ''})"]
         report, read, note = last["report"], last.get("fetchedAt"), f", latest attempt: {status}"
     note += ", refresh failed" if failed else ""
     read = when(read)
@@ -185,10 +190,13 @@ def main(argv=None):
                     except Unavailable:
                         got = None
                     got = got[0] if isinstance(got, list) and got else got
-                    if isinstance(got, dict) and got.get("sourceId") == args.refresh:
+                    same = isinstance(got, dict) and got.get("id") == key and got.get("sourceId") == args.refresh
+                    if same and has_reading(got):
                         entries[i] = got
-                    else:  # keep the dated reading, marked, and still show the other sources
-                        failed.add(i)
+                        continue
+                    failed.add(i)  # mark it, keep a dated reading and still show the other sources
+                    if same and not has_reading(e) and not has_reading(obj(e.get("lastSuccessful"))):
+                        entries[i] = got  # may carry a last success that the list lacked
     except Unavailable as e:
         print(f"quota unknown: {e}", file=sys.stderr)
         return 3
