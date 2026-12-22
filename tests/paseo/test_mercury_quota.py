@@ -64,6 +64,11 @@ class QuotaTests(unittest.TestCase):
         out = self.show([entry(window(40, reset=60), read=-24)])[1]
         self.assertIn("40% used, 50% of window elapsed, gap -10", out)
 
+    def test_unknown_reading_time_has_no_pace(self):
+        out = self.show([{**entry(window(40)), "fetchedAt": None}])[1]
+        self.assertIn("reading time unknown", out)
+        self.assertIn("40% used, resets", out)
+
     def test_window_id_is_not_printed(self):
         self.assertIn("  window: 5% used", self.show([entry({**window(5), "label": None, "id": "limit:person"})])[1])
 
@@ -144,8 +149,10 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(self.show(entries, "--refresh", "other")[0], 2)
         for got in ([], None, {}, entry(window(1))):  # nothing usable must not pass off the old reading as refreshed
             code, out, err = self.show(entries, "--refresh", "antigravity", inspect=got)
-            self.assertEqual((code, "used" in out), (3, False), got)
+            self.assertEqual(code, 3, got)
             self.assertIn("quota unknown", err)
+            self.assertRegex(out, r"antigravity \(read \d+m ago, refresh failed\)\n  Weekly: 2% used")
+            self.assertRegex(out, r"codex \(read \d+m ago\)\n  Weekly: 1% used")  # the other source stays visible
         for key in ("", None, 7, "a&b", "a b", "%PATH%", "--all", "a\n"):
             self.assertEqual(self.show([{**entries[1], "id": key}], "--refresh", "antigravity", inspect=entries[1])[0], 3, key)
 

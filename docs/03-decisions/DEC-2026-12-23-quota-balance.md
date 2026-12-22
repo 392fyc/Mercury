@@ -25,8 +25,8 @@ starts a process and upstream marks it as manual.
 
 These parts are agent choices, open to correction by trial: the 15-point difference that shifts new work, the 20% mark
 for closer checks, the one-hour age limit for a reading, the table of moments to query, the reservation entry in the
-exceptions file, and the reading that an exception file may shift work while integration needs the user's
-own statement of the exception and the extension in that seat's session. The last one follows from the
+exceptions file, and the reading that an exception file only changes which seat is preferred, while any work outside a seat's roles needs
+the user's own statement of the exception and the extension in that seat's session. The last one follows from the
 [peer decision](DEC-2026-12-01-peer-agents.md): a peer's record cannot grant authority.
 
 Moving only new work keeps one owner per pull request and independent review. The general reservation rule is the

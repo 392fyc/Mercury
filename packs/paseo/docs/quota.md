@@ -34,11 +34,14 @@ the request, next to the reading.
 | Moment | Who | Why |
 |---|---|---|
 | Before a new task is split over seats, and before sending a sizable request | The seat that assigns the work | Choose the seat, and put its reading with the time in the request |
-| Before accepting a sizable request or starting a new task, unless the request carries a reading less than an hour old without `[CLOSE]` or `[STOP]` | The seat that will do it | Refuse early instead of stopping halfway |
+| Before accepting a sizable request or starting a new task, unless the request carries a usable reading (see below) without `[CLOSE]` or `[STOP]` | The seat that will do it | Refuse early instead of stopping halfway |
 | Between stages of long work: before the next plan task, a group of subagents, a review round or a long test and repair cycle | The working seat | Stop at a clean point |
 | After a stage, once a window shows `[CLOSE]` (20% or less remaining) | The working seat | Learn what a stage costs |
 | After a limit warning from the host | The affected seat | Decide whether to save now |
 | After the user resets a limit | The seat that plans next | Older readings and gaps no longer apply |
+
+A usable reading is less than an hour old, is not marked as deferred or failed, and its window has not reset since, on schedule or by
+the user.
 
 Do not query on a timer, for every message, for short answers or read-only lookups, or from subagents.
 Their parent checks before starting them. Paseo caches automatic sources for some minutes, so a second query
@@ -46,8 +49,7 @@ right after the first shows nothing new.
 
 Antigravity is not refreshed automatically, because each refresh starts a separate `agy` process and Google
 publishes no safe polling interval. Run `--refresh antigravity` once, only right before giving that seat
-sizable work it may take, and only if there is no reading, or the shown one is over an hour old, shows `[CLOSE]`, or
-predates a reset. Otherwise use the dated reading. An ordinary query shows an Antigravity seat nothing new between its own stages, so it skips those
+sizable work it may take, and only if there is no usable reading or it shows `[CLOSE]`. Otherwise use the dated reading. An ordinary query shows an Antigravity seat nothing new between its own stages, so it skips those
 checks. Under `[CLOSE]`, give it one bounded stage per request, which puts the refresh before every stage.
 
 ## Stop before the limit
@@ -73,9 +75,8 @@ report the window, its reset time and what is unfinished. Then:
 4. If an exception is in force, prefer that seat. With several, take each one's earlier time of `reset_by` and `until`
    if it is still ahead, and fill the seat whose time comes first. Give the others work at the same time only if it is
    independent.
-5. Otherwise compare the weekly gaps. Count only readings under an hour old that are not marked as deferred or failed,
-   and treat the others as unknown. If an older Antigravity reading would make that seat the choice, refresh it once
-   and compare again. When the gaps differ by more than 15 points, prefer the lower gap. When they do
+5. Otherwise compare the weekly gaps. Count only usable readings and treat the others as unknown. If an older
+   Antigravity reading would make that seat the choice for sizable work, refresh it once and compare again. When the gaps differ by more than 15 points, prefer the lower gap. When they do
    not, assign as usual. A short window only decides whether to start now or later.
 6. Record the choice and the readings in one line of the task record. The user need not confirm it.
    If no seat is left, wait for the earliest reset or tell the user what is held.
@@ -105,11 +106,12 @@ The user may also reserve a subscription, for example to keep a scarce one for t
 same file with `reserve_for` naming that work. `until` is then optional, and without it the entry holds until the
 user ends it.
 
-While an exception is in force, the favored seat may take new bounded work outside its registered roles where it is
-capable: research, design, implementation and verification. It may also integrate the pull request it opens for that
-work, but only when the user stated both the exception and the extension directly in that seat's own session, before its
-first Git write. That statement is a temporary role for this task. The task itself still needs its usual authorization.
-The file is a peer's record, so it can shift work but never grants Git writes. Say so in the Issue. The registration does
+An exception by itself changes only which seat is preferred among those whose roles cover the work. When the user also
+allows an extension, the favored seat may take new bounded work outside its registered roles where it is capable:
+research, design, implementation and verification, and the integration of the pull request it opens for that work. This
+needs the user to state both the exception and the extension directly in that seat's own session, before the work starts.
+That statement is a temporary role for this task. The task itself still needs its usual authorization.
+The file is a peer's record, so it never adds a role or grants Git writes. Say so in the Issue. The registration does
 not change and the extension ends with that work. It does not cover taking over an open pull request or work in progress,
 reviewing its own work, new permissions, writes by a read-only role, paid API use or a role that a project rule or the
 user withholds from that seat.

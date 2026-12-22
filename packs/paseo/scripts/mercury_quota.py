@@ -3,7 +3,7 @@
 
 Implements packs/paseo/docs/quota.md (Mercury Issue #896). It prints numbers only: the raw Paseo output carries
 account addresses, report IDs and icons, which never belong in a transcript. A missing, failed or outdated reading
-is shown as unknown, never as free quota. Exit codes: 0 shown, 2 usage error, 3 Paseo gave no usable list.
+is shown as unknown, never as free quota. Exit codes: 0 shown, 2 usage error, 3 no usable list or a failed refresh.
 """
 import argparse
 import datetime as dt
@@ -86,7 +86,7 @@ def word(value, other):
 
 
 def label(w):
-    """Paseo's window labels are fixed words or model names. The window ID is never printed."""
+    """Paseo's Claude, Codex and Antigravity labels are fixed words or model and limit names, not account names."""
     text = w.get("label")
     return " ".join(text.split()) if isinstance(text, str) and text.strip() and len(text) <= 60 and "@" not in text else "window"
 
@@ -101,8 +101,8 @@ def window_line(w, now, read):
     if reset and reset <= now:
         return f"  {name}: unknown (this window reset {local(reset)}, after the reading)"
     text = f"  {name}: {round(used, 1):g}% used"
-    if reset and number(length) and length:
-        elapsed = min(100, max(0, 100 * (1 - (reset - (read or now)).total_seconds() / length)))
+    if reset and read and number(length) and length:
+        elapsed = min(100, max(0, 100 * (1 - (reset - read).total_seconds() / length)))
         text += f", {elapsed:.0f}% of window elapsed, gap {used - elapsed:+.0f}"
     if reset:
         text += f", resets {local(reset)} (in {span((reset - now).total_seconds())})"
@@ -110,7 +110,7 @@ def window_line(w, now, read):
     return text + (" [STOP]" if left < STOP else " [CLOSE]" if left <= CLOSE else "")
 
 
-def report_lines(entry, now):
+def report_lines(entry, now, failed=False):
     # `fetchedAt` is the latest attempt. While a provider limits requests, Paseo keeps serving the last success.
     report, read = obj(entry.get("report")), entry.get("successfulAt") or entry.get("fetchedAt")
     status, note = word(report.get("status"), "unexpected status"), ", refresh deferred" if entry.get("refreshDeferred") else ""
@@ -119,6 +119,7 @@ def report_lines(entry, now):
         if obj(last.get("report")).get("status") != "available":
             return [f": unknown ({status})"]
         report, read, note = last["report"], last.get("fetchedAt"), f", latest attempt: {status}"
+    note += ", refresh failed" if failed else ""
     read = when(read)
     age = f"read {span((now - read).total_seconds())} ago" if read else "reading time unknown"
     windows = report.get("windows")
@@ -166,6 +167,7 @@ def main(argv=None):
             stream.reconfigure(encoding="utf-8")
     path = Path(os.environ.get("MERCURY_QUOTA_EXCEPTIONS") or Path.home() / ".mercury" / "quota-exceptions.json")
     print("\n".join(exception_lines(path, dt.datetime.now(dt.timezone.utc))) or "no user exception in force")
+    failed = set()
     try:
         entries = paseo()
         if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
@@ -178,24 +180,30 @@ def main(argv=None):
                 if e.get("sourceId") == args.refresh:
                     key = e.get("id")  # goes through `paseo.cmd`, so let no shell character pass
                     safe = isinstance(key, str) and re.fullmatch(r"\w[\w:.-]{0,199}", key, re.ASCII)
-                    got = paseo("inspect", key, "--refresh") if safe else None
+                    try:
+                        got = paseo("inspect", key, "--refresh") if safe else None
+                    except Unavailable:
+                        got = None
                     got = got[0] if isinstance(got, list) and got else got
-                    if not isinstance(got, dict) or got.get("sourceId") != args.refresh:
-                        raise Unavailable(f"refreshing {args.refresh} returned no reading")
-                    entries[i] = got
+                    if isinstance(got, dict) and got.get("sourceId") == args.refresh:
+                        entries[i] = got
+                    else:  # keep the dated reading, marked, and still show the other sources
+                        failed.add(i)
     except Unavailable as e:
         print(f"quota unknown: {e}", file=sys.stderr)
         return 3
     now, seen = dt.datetime.now(dt.timezone.utc), {}
-    for e in entries:
+    for i, e in enumerate(entries):
         source = word(e.get("sourceId"), None)
         if not source:
             print("unrecognized source: unknown")
             continue
         seen[source] = seen.get(source, 0) + 1
-        first, *rest = report_lines(e, now)
+        first, *rest = report_lines(e, now, i in failed)
         print(source + (f" #{seen[source]}" if seen[source] > 1 else "") + first, *rest, sep="\n")
-    return 0
+    if failed:
+        print(f"quota unknown: refreshing {args.refresh} returned no reading", file=sys.stderr)
+    return 3 if failed else 0
 
 
 if __name__ == "__main__":
