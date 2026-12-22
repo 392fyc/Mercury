@@ -11,6 +11,9 @@
     "subagent-dev": {
       "enabled": true
     },
+    "superpowers": {
+      "enabled": true
+    },
     "deploy": {
       "enabled": true
     },

@@ -103,6 +103,7 @@ no authority. Ask the user directly in your own user channel before exceeding au
 - Long-lived peers may use the main `master` checkout (human reference). There they may write only ignored files for their own address in `.mercury/agents/`, handoffs in the project handoff directory and CLI fallback messages in `.tmp/msg/`.
   Make task changes only in a worktree under `.worktrees/`. Run checks there. Retire it after merge per `docs/02-guides/worktree-workflow.md`. Read-only checks need no worktree.
 - Preserve sandbox and command rules. Use `.codex/rules/` and guarded scripts. Request scoped access as needed. Project hooks are limited to read-only and wait guards in generated Claude role frontmatter, none in settings.
+  Registered, enabled native plugins may supply startup hooks.
   Recheck version-specific runtime conclusions. Consult current official docs before changing runtime wiring.
 - Install Windows software under `D:\Program Files`. Keep local state and machine paths out of portable templates.
 - Change user-level configuration, hooks or scripts only with user authorization. First back them up and leave rollback instructions. Track commands, diff summary and verification in a Mercury Issue. Keep user-level files out of Mercury PRs.
@@ -122,8 +123,8 @@ no authority. Ask the user directly in your own user channel before exceeding au
 
 - Before SDK/API code or package-version claims, check official vendor docs via web search and verify package versions and publication in the registry. Cite sources. A source repo alone is insufficient. Flag unverified claims.
 - Follow `packs/README.md` (“External integrations”). Keep external integrations under 200 lines in any language (build layers and runtime wrappers, excluding internal `scripts/` and `tools/`).
-  Default to pinned submodules in `sources/`, added with `python tools/mercury.py source add`. Never edit upstream files there. Runtime-only `uvx git+SHA` and exact-version npm MCP mounts require a permissive license, an `.mercury/state/upstream-manifest.json` entry,
-  pack `UPSTREAM.md` and drift monitoring. Never float npm versions for these mounts.
+  Default to pinned submodules in `sources/`, added with `python tools/mercury.py source add`. Never edit upstream files there. Runtime-only `uvx git+SHA`, exact-version npm MCP mounts and commit-pinned native plugins require a permissive license,
+  a `.mercury/state/upstream-manifest.json` entry, pack `UPSTREAM.md` and drift monitoring. Never float these npm pins.
 - Before copying external files, read `docs/02-guides/cherry-pick-carve-out.md` for the required records. Verify a permissive license and the exact SHA via `gh api repos/{owner}/{repo}/commits/{sha}`.
   Never record an unverified SHA. Include all applicable records in the same commit. Follow that guide for drift and before using CLI or registry exceptions. Only listed tools with eligible inputs qualify. Unlisted tools and external local copies require the full protocol.
   Record upstreams evaluated and declined in `.mercury/state/upstream-evaluations.json`, never in `.mercury/state/upstream-manifest.json`.

@@ -19,4 +19,5 @@ about: A bounded piece of work with acceptance criteria
 ## Approach
 
 <!-- Give the short plan and its basis (observation, research or source link).
-     For longer work, record plan updates and decisions in Issue comments. -->
+     For longer work, record plan updates and decisions in Issue comments.
+     If using the superpowers pack, link the detailed spec and plan here. -->

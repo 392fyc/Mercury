@@ -22,7 +22,7 @@ tools/mercury.py                the installer (`check`, `apply`, `install`) and 
 ```
 
 Packs: `core` (required: handoff, web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
-(mercury-subagent-driven-development),
+(mercury-subagent-driven-development, awaiting archive), `superpowers` (optional native plugin guidance),
 `deploy` (the two workflows that deliver released Mercury commits to a downstream project; see "The deploy pack"),
 `git-safe` (the controlled Git entry `scripts/git-safe.ps1` with its guard `scripts/guard.ps1`; see "The git-safe pack"),
 `kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack"),
@@ -554,6 +554,14 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
   commands to `.claude/settings.json`. Codex's prefix-rule behavior is described in the [Codex rules documentation](https://developers.openai.com/codex/rules).
 - A managed-section line that points agents created in Paseo to the dispatch rules.
 
+## The Superpowers pack
+
+Opt in by selecting `superpowers` in place of `subagent-dev`. The installer rejects both together.
+Mercury still uses the legacy adapter, pending a successful real-task trial and separate retirement.
+The new pack supplies a [pin and adoption guide](superpowers/UPSTREAM.md), inert Claude Code and Codex
+examples, and [team rules](superpowers/docs/workflow.md). Each project owns activation, host
+permissions, KB indexes, updates and removal. Applying the pack does not install or start the plugin.
+
 ## The Graphify pack
 
 Optional. The `graphify` pack adds `mercury-graphify` to Codex and Claude and gives the task agent responsibility for
@@ -798,5 +806,6 @@ Each external integration is a thin translation layer: it converts an interface 
   2. **`uvx git+SHA`, runtime only**: referenced as `uvx --from git+<repo>@<SHA>` (limited exception from the
      Phase 2 ADR `pixel-animation-workflow` section 7.2.1; the first user, `gpt-image-2`, was removed in #586).
   3. **npm-version-pinned MCP server, runtime only**: mounted by exact npm version (never `@latest`).
-- Modes 2 and 3 need a permissive license, provenance (an `.mercury/state/upstream-manifest.json` entry and a
+  4. **Host-native plugin**: pin the marketplace and plugin source to a verified commit. Only an adopted plugin may supply its documented startup hook.
+- Modes 2 through 4 need a permissive license, provenance (an `.mercury/state/upstream-manifest.json` entry and a
   `packs/<pack>/UPSTREAM.md` or `packs/<pack>/build/UPSTREAM.md`) and drift monitoring (`scripts/upstream-drift-check.sh`).

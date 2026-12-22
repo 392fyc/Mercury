@@ -13,6 +13,8 @@ Keep the trace together, from the reason for the work to its observed outcome.
 | Closing comment if no PR | What was done, deviations, results per criterion and evidence location | Leave unresolved work open. |
 
 Use a sentence when it suffices. A task needs no separate log or seven prescribed headings.
+Projects selecting the optional Superpowers pack link the detailed [spec and plan](../superpowers/README.md)
+from the Issue. Keep the short plan and progress in the Issue.
 Start with `.github/ISSUE_TEMPLATE/task.md` and `.github/pull_request_template.md`. Example:
 
 > Issue — Agents find conflicting setup steps. Keep one authoritative procedure, with no user configuration

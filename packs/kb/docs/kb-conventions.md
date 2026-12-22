@@ -48,6 +48,9 @@ fixed set of headings is required.
 1. In the **Issue**, explain why the problem matters, the goal and acceptance criteria, constraints,
    exclusions, governing documents, short plan and key evidence. Cite decisive research or describe
    the observation behind the change. Record plans and decisions for long work in Issue comments.
+   When the project selects `superpowers`, link the detailed spec and plan under `docs/superpowers/`
+   from that short record. Follow the approval order in `.mercury/packs/superpowers/docs/workflow.md`.
+   Index these working documents as drafts until approved. The four durable classes still apply.
 2. In the **PR**, reference the Issue, describe actual changes and deviations, and give a command or
    observation and result for each criterion. Note skipped tests and remaining uncertainty.
    Without a PR, put these results in the Issue's closing comment.

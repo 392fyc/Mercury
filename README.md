@@ -63,7 +63,7 @@ Mercury (lightweight core — only builds what no external project provides)
 └── sources/           external projects exactly as upstream (pinned git submodules — see External project mounts)
 ```
 
-`packs/` holds the packs `core`, `plan`, `subagent-dev`, `kb` and `paseo` (installed into this repository), `deploy` (the update and verify workflows for downstream projects; enabled, not installed here) and `git-safe` (the controlled Git entry; Mercury calls it through `scripts/codex/`, not installed here).
+Mercury selects `core`, `plan`, `subagent-dev`, `kb`, `graphify` and `paseo`. The optional [Superpowers pack](packs/superpowers/UPSTREAM.md) is off here. Do not select it with `subagent-dev`, which is awaiting archive. The `deploy` pack supplies downstream workflows and Mercury calls `git-safe` through `scripts/codex/` without installing it.
 
 Configuration lives at the repo root:
 
@@ -88,7 +88,7 @@ cd Mercury
 claude   # launch a Claude Code session at the repo root
 ```
 
-On session start, Claude Code auto-discovers every agent under `.claude/agents/` and every skill under `.claude/skills/`. Mercury registers no project-level Claude Code hooks in settings; `.claude/settings.json` only carries permission rules. The only hooks are the read-only write guard in the generated read-only `mercury-*` roles and the wait guard in every generated role. Codex reads `AGENTS.md`, `.codex/config.toml`, `.codex/agents/`, and `.codex/rules/`; Mercury does not register project-level Codex hooks. No build step is required.
+On session start, Claude Code auto-discovers every agent under `.claude/agents/` and every skill under `.claude/skills/`. Mercury registers no project-level Claude Code hooks in settings; `.claude/settings.json` only carries permission rules. The only hooks Mercury generates are the read-only write guard in the generated read-only `mercury-*` roles and the wait guard in every generated role. Codex reads `AGENTS.md`, `.codex/config.toml`, `.codex/agents/`, and `.codex/rules/`; Mercury does not register project-level Codex hooks. No build step is required.
 
 ### Typical first-session checklist
 
@@ -113,7 +113,7 @@ Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.c
 
 ## Hooks
 
-Mercury registers no project-level hooks in settings for Claude Code or Codex; the only hooks are the read-only write guard in the frontmatter of the generated read-only Claude `mercury-*` roles (`.mercury/packs/core/hooks/`, extendable with `params.guard_write_scripts` in `.mercury/config.json`) and the wait guard in every generated Claude role, which blocks a wait loop without a deadline (#706). Git safety is enforced by the permission rules in `.claude/settings.json`, `.codex/rules/`, and the guarded wrappers `scripts/codex/git-safe.ps1` and `scripts/codex/guard.ps1`. Memory location is supplied by a user-level `SessionStart` hook that only returns paths; see [Ecosystem](#ecosystem).
+Mercury registers no project-level hooks in settings for Claude Code or Codex; its generated hooks are the read-only write guard in the frontmatter of the generated read-only Claude `mercury-*` roles (`.mercury/packs/core/hooks/`, extendable with `params.guard_write_scripts` in `.mercury/config.json`) and the wait guard in every generated Claude role, which blocks a wait loop without a deadline (#706). A separately enabled native plugin can supply its own startup hook. Selecting the Superpowers pack alone does not register it. Git safety is enforced by the permission rules in `.claude/settings.json`, `.codex/rules/`, and the guarded wrappers `scripts/codex/git-safe.ps1` and `scripts/codex/guard.ps1`. Memory location is supplied by a user-level `SessionStart` hook that only returns paths; see [Ecosystem](#ecosystem).
 
 ## Paseo peer agents
 
