@@ -72,7 +72,9 @@ before retirement.
    PR) stays with the integrating agent. Routine work may be
    completed directly; bounded delegation is optional. Invoke a multi-stage
    pipeline only when the user explicitly calls for it or an established task
-   plan requires it.
+   plan requires it. For projects that select `superpowers`, the installed pack also
+   permits workflow selection within assigned tasks under project limits.
+   The integrating agent alone stages and commits, including for those workflows.
 2. Implement within the assigned scope and run relevant checks: locally the
    quick checks and the tests related to the change, the full suites in CI,
    which must pass in full (#833). A delegated

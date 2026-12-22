@@ -7,6 +7,7 @@ Pick a task, then check the authority for your answer. GitHub Issues track curre
 | Decide whether Mercury should own a capability | [Principles](01-rules/principles.md) | [Decisions](03-decisions/README.md) and user constraints |
 | Scope, track or close a task | [Issue workflow](02-guides/issue-workflow.md) | Issue, linked PR and Git |
 | Change a pack, role or generated instruction | [Architecture](02-guides/architecture.md) | `packs/`, `mercury.json`, `tools/mercury.py`, project `.mercury/config.json` |
+| Find an optional Superpowers spec or plan | [Working documents](superpowers/README.md) | Issue, approved document and project rules |
 | Start a peer, send a `mercury-message` or confirm authorization | [Peer decision](03-decisions/DEC-2026-12-01-peer-agents.md) | User instructions and `packs/paseo/docs/mercury-dispatch.md` |
 | Assign or retire a workspace | [Worktrees](02-guides/worktree-workflow.md) | `AGENTS.md` and `scripts/codex/git-safe.ps1` |
 | Commit, review or merge | [Git flow](02-guides/git-flow.md) | `packs/git-safe/docs/pr-procedure.md`, guard and GitHub checks |

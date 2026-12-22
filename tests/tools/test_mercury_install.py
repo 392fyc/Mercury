@@ -145,6 +145,52 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(self.snapshot()[CONFIG], s[CONFIG])  # the project's config is never rewritten
         self.assertEqual(self.install("--packs", "off")[0], 2)
 
+    def test_superpowers_preserves_unselected_instructions_and_project_settings(self):
+        for path in (".claude/settings.json", ".codex/config.toml", ".codex/rules/local.rules",
+                     ".gitignore", "docs/README.md"):
+            write(self.dst / path, "project owned\n")
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        before = self.snapshot()
+        master = json.loads((self.src / "mercury.json").read_text(encoding="utf-8"))
+        catalog = json.loads((ROOT / "mercury.json").read_text(encoding="utf-8"))
+        for name in ("superpowers", "subagent-dev"):
+            master["packs"][name] = catalog["packs"][name]
+        write(self.src / "mercury.json", json.dumps(master))
+        shutil.copytree(ROOT / "packs/superpowers", self.src / "packs/superpowers")
+        release = self.commit_all("offer native plugin guidance")
+        code, out = self.install("--source-commit", release, mode="apply")
+        self.assertEqual(code, 0, out)
+        after = self.snapshot()
+        self.assertEqual({k: v for k, v in after.items() if k != LOCK},
+                         {k: v for k, v in before.items() if k != LOCK})
+
+        def select(*names):
+            write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core", *names]}))
+            return self.install(mode="apply")
+
+        code, out = select("superpowers", "subagent-dev")
+        self.assertEqual(code, 2, out)
+        self.assertIn("cannot be selected together", out)
+        self.assertEqual(self.snapshot()[LOCK], after[LOCK])
+        code, out = select("superpowers")
+        self.assertEqual(code, 0, out)
+        installed = self.snapshot()
+        prefix = ".mercury/packs/superpowers/"
+        self.assertIn((prefix + "docs/workflow.md").encode(), installed["AGENTS.md"])
+        self.assertIn(prefix + "docs/workflow.md", installed)
+        self.assertIn(prefix + "examples/claude.settings.json", installed)
+        self.assertIn(prefix + "examples/codex.config.toml", installed)
+        self.assertLessEqual(len(installed["AGENTS.md"]), 24000)
+        self.assertEqual(self.install(mode="check")[0], 0)
+        for path in set(after) | set(installed):
+            if path not in (CONFIG, LOCK, "AGENTS.md") and not path.startswith(prefix):
+                self.assertEqual(installed[path], after[path], path)
+        write(self.dst / CONFIG, before[CONFIG])
+        code, out = self.install(mode="apply")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.snapshot(), after)
+
     def test_graphify_is_optional_and_removes_only_its_managed_files(self):
         old_commit = self.head()
         master = json.loads((self.src / "mercury.json").read_text(encoding="utf-8"))

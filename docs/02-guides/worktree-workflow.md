@@ -183,7 +183,9 @@ All of these must hold:
 2. The path is a registered worktree root (`git worktree list --porcelain`) that checks
    out exactly that branch, and it is provably clean: `git status --porcelain --ignored`
    shows no staged, unstaged or untracked files **and no ignored files** other than
-   regenerable caches (`__pycache__/`, `.pytest_cache/`, `*.pyc`). Plain
+   regenerable caches (`__pycache__/`, `.pytest_cache/`, `*.pyc`). Check plugin leftovers such as
+   `.superpowers/` and nested package checkouts such as `.pi/git/`. Preserve required evidence and
+   verify ownership before cleanup. Neither directory is an exempt cache. Plain
    `git worktree remove` also deletes ignored files (`.handoff/`, `.tmp/`, a local
    `.env`), which `git status` alone does not show. If `git status` fails (broken
    `.git` link, damaged index) the state is unknown and counts as not clean.

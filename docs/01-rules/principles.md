@@ -32,7 +32,7 @@
 
 | 编号 | 规则 | 来源 |
 |---|---|---|
-| E1 | 挂载方式默认是钉住提交的 Git submodule（`sources/`，原样保存）；运行时专用的 `uvx git+SHA` 和钉住确切版本的 npm MCP 包是受治理的例外，须有宽松许可证、`upstream-manifest.json` 登记、pack 内 `UPSTREAM.md` 和漂移监控，禁止浮动版本。 | DIRECTION 四；`packs/README.md` 的 External integrations |
+| E1 | 挂载方式默认是钉住提交的 Git submodule（`sources/`，原样保存）；运行时专用的 `uvx git+SHA`、钉住确切版本的 npm MCP 包和固定提交的宿主原生插件是受治理的例外，须有宽松许可证、`upstream-manifest.json` 登记、pack 内 `UPSTREAM.md` 和漂移监控，禁止浮动版本。 | DIRECTION 四、[#893](https://github.com/392fyc/Mercury/issues/893#issuecomment-7941288497)；`packs/README.md` 的 External integrations |
 | E2 | submodule 不自动追最新；升级在独立分支验证转换层兼容后再合入。 | DIRECTION 四 |
 | E3 | 决定挂载前评估：社区活跃度、接口稳定性、能否只取所需部分、维护持续性、自研与挂载的成本对比。 | DIRECTION 四 |
 
