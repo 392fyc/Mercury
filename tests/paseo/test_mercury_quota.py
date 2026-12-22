@@ -60,6 +60,13 @@ class QuotaTests(unittest.TestCase):
         for private in ("person", "secret-id", "svg"):
             self.assertNotIn(private, out)
 
+    def test_old_reading_is_compared_with_its_own_time(self):
+        out = self.show([entry(window(40, reset=60), read=-24)])[1]
+        self.assertIn("40% used, 50% of window elapsed, gap -10", out)
+
+    def test_window_id_is_not_printed(self):
+        self.assertIn("  window: 5% used", self.show([entry({**window(5), "label": None, "id": "limit:person"})])[1])
+
     def test_stop_line_is_below_five_percent(self):
         for used, mark in ((79, None), (80, "[CLOSE]"), (95, "[CLOSE]"), (95.1, "[STOP]"), (100, "[STOP]")):
             line = self.show([entry(window(used))])[1].splitlines()[-1]
@@ -139,7 +146,8 @@ class QuotaTests(unittest.TestCase):
             code, out, err = self.show(entries, "--refresh", "antigravity", inspect=got)
             self.assertEqual((code, "used" in out), (3, False), got)
             self.assertIn("quota unknown", err)
-        self.assertEqual(self.show([{**entries[1], "id": ""}], "--refresh", "antigravity", inspect=entries[1])[0], 3)
+        for key in ("", None, 7, "a&b", "a b", "%PATH%", "--all", "a\n"):
+            self.assertEqual(self.show([{**entries[1], "id": key}], "--refresh", "antigravity", inspect=entries[1])[0], 3, key)
 
     def test_paseo_failure_is_not_free_quota(self):
         code, out, err = self.show([entry(window(1))], exit=1)

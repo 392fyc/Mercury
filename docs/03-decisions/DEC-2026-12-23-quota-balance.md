@@ -14,7 +14,7 @@ Decided by the user on 2026-12-23 ([#896](https://github.com/392fyc/Mercury/issu
 - Resets differ: “这是claude特有的重置，其他codex和agy都会改变周重置时间”. Claude's offer keeps the weekly reset time.
   A Codex reset moves it only when the weekly allowance is itself restored ([OpenAI](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex)).
 - Gemini is kept mainly for game design in a downstream project, and this team's Gemini rests for now:
-  “gemini的使用反而是最需要小心的，gemini的创意很好，所以我更偏向用在SoT玩法设计上。本team的gemini可以暂时休眠。”
+  “gemini的使用反而是最需要小心的，gemini的创意很好，所以我更偏向用在……玩法设计上。本team的gemini可以暂时休眠。”
 - Pi credit is out of scope. Quota shared by all projects is accepted, and only the assignment of coming work is managed.
 
 ## Reasons and limits

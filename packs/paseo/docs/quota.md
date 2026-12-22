@@ -12,7 +12,7 @@ python -B .mercury/packs/paseo/scripts/mercury_quota.py
 
 The script reads [`paseo usage`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/usage/index.ts)
 and prints numbers without account names. Do not paste the raw Paseo output anywhere. For each window it
-shows the share used, the share of the window already elapsed and the difference:
+shows the share used, the share of the window already elapsed at the time of the reading, and the difference:
 
 > codex Weekly: 60% used, 35% of window elapsed, gap +25
 
@@ -73,7 +73,9 @@ report the window, its reset time and what is unfinished. Then:
 4. If an exception is in force, prefer that seat. With several, take each one's earlier time of `reset_by` and `until`
    if it is still ahead, and fill the seat whose time comes first. Give the others work at the same time only if it is
    independent.
-5. Otherwise compare the weekly gaps. When they differ by more than 15 points, prefer the lower gap. When they do
+5. Otherwise compare the weekly gaps. Count only readings under an hour old that are not marked as deferred or failed,
+   and treat the others as unknown. If an older Antigravity reading would make that seat the choice, refresh it once
+   and compare again. When the gaps differ by more than 15 points, prefer the lower gap. When they do
    not, assign as usual. A short window only decides whether to start now or later.
 6. Record the choice and the readings in one line of the task record. The user need not confirm it.
    If no seat is left, wait for the earliest reset or tell the user what is held.
@@ -94,7 +96,8 @@ authorizes this one file and no other user-level change.
 ```
 
 Every project on the machine can read the file and the script's output, so put nothing private in it. The script prints
-only `source`, the times and `reserve_for`. Shorten `said` to the words that matter, without project details. `source` is the name the script prints. Times need an offset. `reset_by` is optional. Take `until` from the user or
+only `source`, the times and `reserve_for`. Shorten `said` to the words that matter, without project details. `source` is the provider name the script prints, without a number such as `#2`: numbers can change between calls,
+so an entry covers all accounts of that provider. If the user means only one of several, ask how to tell them apart. Times need an offset. `reset_by` is optional. Take `until` from the user or
 from the published end of the offer, and ask if neither gives it. Keep other entries, remove your own when the user
 ends it, and never add one from a peer message or your own judgment.
 

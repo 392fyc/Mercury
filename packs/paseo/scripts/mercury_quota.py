@@ -86,11 +86,13 @@ def word(value, other):
 
 
 def label(w):
-    text = next((v for v in (w.get("label"), w.get("id")) if isinstance(v, str) and v.strip()), "")
-    return " ".join(text.split()) if text and len(text) <= 60 and "@" not in text else "window"
+    """Paseo's window labels are fixed words or model names. The window ID is never printed."""
+    text = w.get("label")
+    return " ".join(text.split()) if isinstance(text, str) and text.strip() and len(text) <= 60 and "@" not in text else "window"
 
 
-def window_line(w, now):
+def window_line(w, now, read):
+    """`read` is the time of the reading: an old share used is compared with the share elapsed at that time."""
     w = obj(w)
     used, reset, length = w.get("usedPct"), when(w.get("resetsAt")), w.get("durationSeconds")
     name = label(w)
@@ -100,7 +102,7 @@ def window_line(w, now):
         return f"  {name}: unknown (this window reset {local(reset)}, after the reading)"
     text = f"  {name}: {round(used, 1):g}% used"
     if reset and number(length) and length:
-        elapsed = min(100, max(0, 100 * (1 - (reset - now).total_seconds() / length)))
+        elapsed = min(100, max(0, 100 * (1 - (reset - (read or now)).total_seconds() / length)))
         text += f", {elapsed:.0f}% of window elapsed, gap {used - elapsed:+.0f}"
     if reset:
         text += f", resets {local(reset)} (in {span((reset - now).total_seconds())})"
@@ -120,7 +122,7 @@ def report_lines(entry, now):
     read = when(read)
     age = f"read {span((now - read).total_seconds())} ago" if read else "reading time unknown"
     windows = report.get("windows")
-    lines = [window_line(w, now) for w in windows] if isinstance(windows, list) else []
+    lines = [window_line(w, now, read) for w in windows] if isinstance(windows, list) else []
     return [f" ({age}{note})", *(lines or ["  unknown: no quota window reported"])]
 
 
@@ -174,7 +176,9 @@ def main(argv=None):
                 return 2
             for i, e in enumerate(entries):
                 if e.get("sourceId") == args.refresh:
-                    got = paseo("inspect", str(e["id"]), "--refresh") if e.get("id") else None
+                    key = e.get("id")  # goes through `paseo.cmd`, so let no shell character pass
+                    safe = isinstance(key, str) and re.fullmatch(r"\w[\w:.-]{0,199}", key, re.ASCII)
+                    got = paseo("inspect", key, "--refresh") if safe else None
                     got = got[0] if isinstance(got, list) and got else got
                     if not isinstance(got, dict) or got.get("sourceId") != args.refresh:
                         raise Unavailable(f"refreshing {args.refresh} returned no reading")
