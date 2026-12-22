@@ -12,6 +12,8 @@ Decided by the user on 2026-12-23 ([#896](https://github.com/392fyc/Mercury/issu
 - During such an exception: “这种情况下我允许小范围的职责扩展”.
 - The stop line is on trial at 5%: “任一限制剩余不足 10% 显得太多了，先试点5%。而且什么时候查询很重要”.
 - Resets differ: “这是claude特有的重置，其他codex和agy都会改变周重置时间”. Claude's offer keeps the weekly reset time.
+- A scarce subscription may be kept for the work it does best. Said of Gemini: “gemini的使用反而是最需要小心的”. Its low
+  usage is then intended, so the balance rule must not send it other work.
 - Pi credit is out of scope. Quota shared by all projects is accepted, and only the assignment of coming work is managed.
 
 ## Reasons and limits
@@ -21,8 +23,9 @@ rules. The filter exists because the raw output names the accounts. Antigravity 
 starts a process and upstream marks it as manual.
 
 These parts are agent choices, open to correction by trial: the 15-point difference that shifts new work, the 20% mark
-for closer checks, and the reading that an exception file may shift work while integration needs the user's
-own statement in that seat's session. The last one follows from the [peer decision](DEC-2026-12-01-peer-agents.md):
+for closer checks, the one-hour age limit for a reading, the table of moments to query, the reservation entry in the
+exceptions file, and the reading that an exception file may shift work while integration needs the user's
+own statement of the exception and the extension in that seat's session. The last one follows from the [peer decision](DEC-2026-12-01-peer-agents.md):
 a peer's record cannot grant authority.
 
 Moving only new work keeps one owner per pull request and independent review. A percentage does not predict what a

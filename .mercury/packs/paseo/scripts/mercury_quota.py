@@ -28,10 +28,10 @@ def paseo(*args):
         argv = json.loads(os.environ.get("MERCURY_PASEO_USAGE") or '["paseo", "usage"]')
         argv[0] = shutil.which(argv[0]) or argv[0]  # `paseo.cmd` on Windows
         r = subprocess.run([*argv, *args, "--json"], capture_output=True, text=True, encoding="utf-8", timeout=120)
-        data = json.loads(r.stdout)
+        data = None if r.returncode else json.loads(r.stdout)
     except (OSError, ValueError, TypeError, IndexError, subprocess.TimeoutExpired) as e:
         raise Unavailable(f"`paseo usage` could not be read ({type(e).__name__})")
-    if r.returncode or not isinstance(data, (list, dict)) or "error" in data:
+    if not isinstance(data, (list, dict)) or "error" in data:
         raise Unavailable("`paseo usage` reported an error")  # its text can name the account
     return data
 
@@ -86,7 +86,7 @@ def report_lines(entry, now):
 
 
 def exception_lines(path, now):
-    """One-time exceptions declared by the user. Expired ones are dropped, malformed ones are named and ignored."""
+    """Exceptions and reservations stated by the user. Expired ones are dropped, malformed ones named and ignored."""
     try:
         items = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -97,11 +97,17 @@ def exception_lines(path, now):
     for item in items if isinstance(items, list) else [None]:
         item = item if isinstance(item, dict) else {}
         until, reset_by = when(item.get("until")), when(item.get("reset_by"))
-        texts = [item.get(k) for k in ("source", "said", "recorded")]
-        if not until or ("reset_by" in item and not reset_by) or not all(isinstance(t, str) and t.strip() for t in texts):
+        reserve = "reserve_for" in item  # a reservation may have no end
+        texts = [item.get(k) for k in ("source", "said", "recorded", *(["reserve_for"] if reserve else []))]
+        dated = until or (reserve and "until" not in item)
+        if not dated or ("reset_by" in item and not reset_by) or not all(isinstance(t, str) and t.strip() for t in texts):
             lines.append("malformed exception ignored")
-        elif until > now:
-            source, said, recorded = (" ".join(t.split()) for t in texts)
+        elif not until or until > now:
+            source, said, recorded, *purpose = (" ".join(t.split()) for t in texts)
+            if reserve:
+                end = f" until {local(until)}" if until else ""
+                lines.append(f"RESERVED: {source} only for {purpose[0]}{end}. User: {said} [{recorded}]")
+                continue
             lines.append(f"EXCEPTION: favor {source} until {local(until)}. User: {said} [{recorded}]")
             if reset_by and reset_by > now:
                 lines.append(f"  the user can reset {source} until {local(reset_by)}; remind the user, never do it yourself")
@@ -117,6 +123,7 @@ def main(argv=None):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     path = Path(os.environ.get("MERCURY_QUOTA_EXCEPTIONS") or Path.home() / ".mercury" / "quota-exceptions.json")
+    print("\n".join(exception_lines(path, dt.datetime.now(dt.timezone.utc))) or "no user exception in force")
     try:
         entries = paseo()
         if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
@@ -127,14 +134,15 @@ def main(argv=None):
                 return 2
             for i, e in enumerate(entries):
                 if e.get("sourceId") == args.refresh:
-                    got = paseo("inspect", str(e.get("id")), "--refresh")
+                    got = paseo("inspect", str(e["id"]), "--refresh") if e.get("id") else None
                     got = got[0] if isinstance(got, list) and got else got
-                    entries[i] = got if isinstance(got, dict) else e
+                    if not isinstance(got, dict) or got.get("sourceId") != args.refresh:
+                        raise Unavailable(f"refreshing {args.refresh} returned no reading")
+                    entries[i] = got
     except Unavailable as e:
         print(f"quota unknown: {e}", file=sys.stderr)
         return 3
     now, seen = dt.datetime.now(dt.timezone.utc), {}
-    print("\n".join(exception_lines(path, now)) or "no user exception in force")
     for e in entries:
         source = str(e.get("sourceId"))
         seen[source] = seen.get(source, 0) + 1

@@ -94,12 +94,22 @@ class QuotaTests(unittest.TestCase):
         self.assertIn("77% used", out)
         self.assertNotIn("Weekly: 2% used", out)
         self.assertEqual(self.show(entries, "--refresh", "other")[0], 2)
+        for got in ([], None, {}, entry(window(1))):  # nothing usable must not pass off the old reading as refreshed
+            code, out, err = self.show(entries, "--refresh", "antigravity", inspect=got)
+            self.assertEqual((code, "used" in out), (3, False), got)
+            self.assertIn("quota unknown", err)
+        self.assertEqual(self.show([{**entries[1], "id": ""}], "--refresh", "antigravity", inspect=entries[1])[0], 3)
 
     def test_paseo_failure_is_not_free_quota(self):
-        for data in ({"exit": 1}, ):
-            code, out, err = self.show([entry(window(1))], **data)
-            self.assertEqual((code, out), (3, ""))
-            self.assertIn("quota unknown", err)
+        code, out, err = self.show([entry(window(1))], exit=1)
+        self.assertEqual((code, out), (3, "no user exception in force\n"))
+        self.assertIn("reported an error", err)
+        with mock.patch.dict(os.environ, {"MERCURY_PASEO_USAGE": json.dumps(
+                [sys.executable, "-c", "import sys; sys.exit('person@example.com')"])}):  # stderr only, no stdout
+            code, _, err = self.show([])
+        self.assertEqual(code, 3)
+        self.assertIn("reported an error", err)
+        self.assertNotIn("person", err)
         code, _, err = self.show({"error": {"message": "person@example.com"}})
         self.assertEqual(code, 3)
         self.assertNotIn("person", err)
@@ -119,8 +129,22 @@ class QuotaTests(unittest.TestCase):
             out = self.show([])[1]
             self.assertIn("malformed exception ignored", out)
             self.assertNotIn("favor", out)
+        self.exceptions.write_text(json.dumps([good]), encoding="utf-8")
+        self.assertIn("favor claude", self.show([], exit=1)[1])  # still shown when Paseo cannot be read
         self.exceptions.write_text("{", encoding="utf-8")
         self.assertIn("unreadable, ignored", self.show([])[1])
+
+    def test_reservation(self):
+        item = {"source": "antigravity", "reserve_for": "design work", "said": "keep it", "recorded": "today"}
+        for extra, text in (({}, "RESERVED: antigravity only for design work. User: keep it [today]"),
+                            ({"until": iso(5)}, "RESERVED: antigravity only for design work until "),
+                            ({"until": iso(-5)}, "no user exception in force"),
+                            ({"until": "later"}, "malformed exception ignored"),
+                            ({"reserve_for": ""}, "malformed exception ignored")):
+            self.exceptions.write_text(json.dumps([{**item, **extra}]), encoding="utf-8")
+            out = self.show([])[1]
+            self.assertIn(text, out)
+            self.assertNotIn("favor", out)
 
 
 if __name__ == "__main__":

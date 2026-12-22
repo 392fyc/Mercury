@@ -121,7 +121,8 @@ Worktree management follows these steps when the integrating agent dispatches a 
 ## Dispatch and cleanup
 
 The integrating agent is named in the starting prompt and integrates the pull requests it opened or was handed;
-any other pull request is integrated by the user-facing session that owns it. The integrating agent prepares the task before dispatch:
+any other pull request is integrated by the user-facing session that owns it. The
+[quota guide](../../packs/paseo/docs/quota.md#one-time-exceptions) defines the one bounded extension. The integrating agent prepares the task before dispatch:
 
 1. **Create the branch and worktree:**
 
