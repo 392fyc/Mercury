@@ -1,0 +1,127 @@
+import contextlib
+import datetime as dt
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packs" / "paseo" / "scripts"))
+import mercury_quota as mq  # noqa: E402
+
+FAKE = """import json,sys
+data=json.load(open(sys.argv[1],encoding='utf-8'))
+print(json.dumps(data['inspect'] if 'inspect' in sys.argv else data['list']))
+sys.exit(data.get('exit',0))"""
+
+
+def iso(hours):
+    return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=hours)).isoformat().replace("+00:00", "Z")
+
+
+def window(used, reset=84, days=7, label="Weekly"):
+    return {"id": "w", "label": label, "usedPct": used, "resetsAt": reset if reset is None else iso(reset),
+            "durationSeconds": days * 86400}
+
+
+def entry(*windows, source="codex", read=-0.1, **kw):
+    return {"id": source + ":secret-id", "sourceId": source, "account": {"label": "person@example.com"},
+            "icon": "<svg/>", "fetchedAt": iso(read), "report": {"status": "available", "windows": list(windows)}, **kw}
+
+
+class QuotaTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        (self.dir / "fake.py").write_text(FAKE, encoding="utf-8")
+        self.exceptions = self.dir / "exceptions.json"
+        env = mock.patch.dict(os.environ, {
+            "MERCURY_PASEO_USAGE": json.dumps([sys.executable, str(self.dir / "fake.py"), str(self.dir / "data.json")]),
+            "MERCURY_QUOTA_EXCEPTIONS": str(self.exceptions)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def show(self, entries, *args, **data):
+        (self.dir / "data.json").write_text(json.dumps({"list": entries, **data}), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = mq.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_pace_and_no_identity(self):
+        code, out, _ = self.show([entry(window(60))])
+        self.assertEqual(code, 0)
+        self.assertIn("Weekly: 60% used, 50% of window elapsed, gap +10, resets", out)
+        for private in ("person", "secret-id", "svg"):
+            self.assertNotIn(private, out)
+
+    def test_stop_line_is_below_five_percent(self):
+        for used, mark in ((79, None), (80, "[CLOSE]"), (95, "[CLOSE]"), (95.1, "[STOP]"), (100, "[STOP]")):
+            line = self.show([entry(window(used))])[1].splitlines()[-1]
+            self.assertEqual(line.rsplit(" ", 1)[-1] if line.endswith("]") else None, mark, line)
+
+    def test_missing_readings_are_unknown(self):
+        self.assertIn("codex: unknown (not_fetched)", self.show([entry(report={"status": "not_fetched"})])[1])
+        self.assertIn("Weekly: unknown (this window reset", self.show([entry(window(10, reset=-1), read=-2)])[1])
+        self.assertIn("Weekly: unknown", self.show([entry(window(None))])[1])
+        self.assertIn("no quota window reported", self.show([entry()])[1])
+
+    def test_failed_attempt_shows_dated_last_success(self):
+        last = {"fetchedAt": iso(-3), "report": {"status": "available", "windows": [window(40)]}}
+        out = self.show([entry(report={"status": "error", "error": "person@example.com"}, lastSuccessful=last)])[1]
+        self.assertIn("latest attempt: error", out)
+        self.assertRegex(out, r"read (3h|180m) ago")
+        self.assertIn("40% used", out)
+        self.assertNotIn("person", out)
+
+    def test_window_without_reset_has_no_pace(self):
+        self.assertTrue(self.show([entry(window(0, reset=None))])[1].endswith("  Weekly: 0% used\n"))
+
+    def test_second_account_is_numbered(self):
+        out = self.show([entry(window(1)), entry(window(2))])[1]
+        self.assertIn("codex (", out)
+        self.assertIn("codex #2 (", out)
+
+    def test_refresh_replaces_one_source(self):
+        entries = [entry(window(1)), entry(window(2), source="antigravity")]
+        code, out, _ = self.show(entries, "--refresh", "antigravity", inspect=entry(window(77), source="antigravity"))
+        self.assertEqual(code, 0)
+        self.assertIn("1% used", out)
+        self.assertIn("77% used", out)
+        self.assertNotIn("Weekly: 2% used", out)
+        self.assertEqual(self.show(entries, "--refresh", "other")[0], 2)
+
+    def test_paseo_failure_is_not_free_quota(self):
+        for data in ({"exit": 1}, ):
+            code, out, err = self.show([entry(window(1))], **data)
+            self.assertEqual((code, out), (3, ""))
+            self.assertIn("quota unknown", err)
+        code, _, err = self.show({"error": {"message": "person@example.com"}})
+        self.assertEqual(code, 3)
+        self.assertNotIn("person", err)
+        with mock.patch.dict(os.environ, {"MERCURY_PASEO_USAGE": '["no-such-paseo-cli"]'}):
+            self.assertEqual(self.show([])[0], 3)
+
+    def test_exceptions(self):
+        good = {"source": "claude", "until": iso(24), "reset_by": iso(5), "said": "use\nit up", "recorded": "today"}
+        self.exceptions.write_text(json.dumps([good, {**good, "source": "codex", "until": iso(-1)}]), encoding="utf-8")
+        out = self.show([])[1]
+        self.assertIn("EXCEPTION: favor claude until", out)
+        self.assertIn("User: use it up [today]", out)
+        self.assertIn("never do it yourself", out)
+        self.assertNotIn("codex", out)
+        for bad in ({**good, "until": "2099-01-01T00:00:00"}, {**good, "said": ""}, {**good, "reset_by": "soon"}, 1):
+            self.exceptions.write_text(json.dumps([bad]), encoding="utf-8")
+            out = self.show([])[1]
+            self.assertIn("malformed exception ignored", out)
+            self.assertNotIn("favor", out)
+        self.exceptions.write_text("{", encoding="utf-8")
+        self.assertIn("unreadable, ignored", self.show([])[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

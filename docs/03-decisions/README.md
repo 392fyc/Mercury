@@ -5,6 +5,7 @@ The file name identifies each decision. A short retirement can live in its row.
 
 | Decision | Status | When to read and what was decided |
 |---|---|---|
+| [2026-12-23 · Quota balance](DEC-2026-12-23-quota-balance.md) | current | Changing when peers read subscription limits, the stop line or how new work moves between seats (#896). |
 | [2026-12-20 · KB framework](DEC-2026-12-20-kb-framework.md) | current | Choosing where knowledge and task records belong. Route by task and keep progress in Issues (#888). |
 | [2026-12-01 · Peer agents](DEC-2026-12-01-peer-agents.md) | current | Checking team identity, direct delivery and why a peer cannot grant permission (#833, #882, #885). |
 | DEC-2026-12-01-dot-link-retirement | current | Before resuming dot-link, see the [retirement record](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/03-decisions/DEC-2026-12-01-dot-link-retirement.md). The user said “dot-link可以先退役，到时候重新做（把现在内容都删了）”. Scope covered the pack, tests and guide. Cloud key registration remained (#833). |

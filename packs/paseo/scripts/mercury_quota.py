@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Show subscription quota per account window, from `paseo usage`. Read-only.
+
+Implements packs/paseo/docs/quota.md (Mercury Issue #896). It prints numbers only: the raw Paseo output carries
+account addresses, report IDs and icons, which never belong in a transcript. A missing, failed or outdated reading
+is shown as unknown, never as free quota. Exit codes: 0 shown, 2 usage error, 3 Paseo gave no usable list.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+STOP = 5  # percent remaining below which a seat starts no new work (trial value, user decision 2026-12-23)
+CLOSE = 20  # percent remaining from which a seat checks before every stage
+
+
+class Unavailable(Exception):  # exit 3
+    pass
+
+
+def paseo(*args):
+    """Run `paseo usage ... --json`. MERCURY_PASEO_USAGE replaces `paseo usage` with a JSON argv."""
+    try:
+        argv = json.loads(os.environ.get("MERCURY_PASEO_USAGE") or '["paseo", "usage"]')
+        argv[0] = shutil.which(argv[0]) or argv[0]  # `paseo.cmd` on Windows
+        r = subprocess.run([*argv, *args, "--json"], capture_output=True, text=True, encoding="utf-8", timeout=120)
+        data = json.loads(r.stdout)
+    except (OSError, ValueError, TypeError, IndexError, subprocess.TimeoutExpired) as e:
+        raise Unavailable(f"`paseo usage` could not be read ({type(e).__name__})")
+    if r.returncode or not isinstance(data, (list, dict)) or "error" in data:
+        raise Unavailable("`paseo usage` reported an error")  # its text can name the account
+    return data
+
+
+def when(text):
+    """An ISO time with an offset, or None."""
+    try:
+        t = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return t if t.tzinfo else None
+    except (AttributeError, ValueError):
+        return None
+
+
+def local(t):
+    return t.astimezone().strftime("%m-%d %H:%M")
+
+
+def span(seconds):
+    minutes = max(0, int(seconds // 60))
+    return f"{minutes}m" if minutes < 120 else f"{minutes // 60}h" if minutes < 2880 else f"{minutes / 1440:.1f}d"
+
+
+def window_line(w, now):
+    used, reset, length = w.get("usedPct"), when(w.get("resetsAt")), w.get("durationSeconds")
+    name = str(w.get("label") or w.get("id"))
+    if not isinstance(used, (int, float)):
+        return f"  {name}: unknown"
+    if reset and reset <= now:
+        return f"  {name}: unknown (this window reset {local(reset)}, after the reading)"
+    text = f"  {name}: {used:.0f}% used"
+    if reset and isinstance(length, (int, float)) and length > 0:
+        elapsed = min(100, max(0, 100 * (1 - (reset - now).total_seconds() / length)))
+        text += f", {elapsed:.0f}% of window elapsed, gap {used - elapsed:+.0f}"
+    if reset:
+        text += f", resets {local(reset)} (in {span((reset - now).total_seconds())})"
+    left = 100 - used
+    return text + (" [STOP]" if left < STOP else " [CLOSE]" if left <= CLOSE else "")
+
+
+def report_lines(entry, now):
+    report, read = entry.get("report") or {}, entry.get("fetchedAt")
+    status, note = report.get("status"), ""
+    if status != "available":
+        last = entry.get("lastSuccessful") or {}
+        if (last.get("report") or {}).get("status") != "available":
+            return [f": unknown ({status})"]
+        report, read, note = last["report"], last.get("fetchedAt"), f", latest attempt: {status}"
+    read = when(read)
+    age = f"read {span((now - read).total_seconds())} ago" if read else "reading time unknown"
+    lines = [f" ({age}{note})"]
+    return lines + ([window_line(w, now) for w in report.get("windows") or []] or ["  no quota window reported"])
+
+
+def exception_lines(path, now):
+    """One-time exceptions declared by the user. Expired ones are dropped, malformed ones are named and ignored."""
+    try:
+        items = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError):
+        return ["exception file unreadable, ignored"]
+    lines = []
+    for item in items if isinstance(items, list) else [None]:
+        item = item if isinstance(item, dict) else {}
+        until, reset_by = when(item.get("until")), when(item.get("reset_by"))
+        texts = [item.get(k) for k in ("source", "said", "recorded")]
+        if not until or ("reset_by" in item and not reset_by) or not all(isinstance(t, str) and t.strip() for t in texts):
+            lines.append("malformed exception ignored")
+        elif until > now:
+            source, said, recorded = (" ".join(t.split()) for t in texts)
+            lines.append(f"EXCEPTION: favor {source} until {local(until)}. User: {said} [{recorded}]")
+            if reset_by and reset_by > now:
+                lines.append(f"  the user can reset {source} until {local(reset_by)}; remind the user, never do it yourself")
+    return lines
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Show subscription quota windows (see quota.md).")
+    p.add_argument("--refresh", metavar="SOURCE",
+                   help="fetch one source again, e.g. antigravity; only when quota.md calls for it")
+    args = p.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    path = Path(os.environ.get("MERCURY_QUOTA_EXCEPTIONS") or Path.home() / ".mercury" / "quota-exceptions.json")
+    try:
+        entries = paseo()
+        if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+            raise Unavailable("`paseo usage` returned an unexpected shape")
+        if args.refresh:
+            if args.refresh not in {e.get("sourceId") for e in entries}:
+                print(f"error: no source {args.refresh!r}", file=sys.stderr)
+                return 2
+            for i, e in enumerate(entries):
+                if e.get("sourceId") == args.refresh:
+                    got = paseo("inspect", str(e.get("id")), "--refresh")
+                    got = got[0] if isinstance(got, list) and got else got
+                    entries[i] = got if isinstance(got, dict) else e
+    except Unavailable as e:
+        print(f"quota unknown: {e}", file=sys.stderr)
+        return 3
+    now, seen = dt.datetime.now(dt.timezone.utc), {}
+    print("\n".join(exception_lines(path, now)) or "no user exception in force")
+    for e in entries:
+        source = str(e.get("sourceId"))
+        seen[source] = seen.get(source, 0) + 1
+        first, *rest = report_lines(e, now)
+        print(source + (f" #{seen[source]}" if seen[source] > 1 else "") + first, *rest, sep="\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

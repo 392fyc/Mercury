@@ -18,7 +18,8 @@ The [original decision text](https://github.com/392fyc/Mercury/blob/493041f20854
 ## Why delivery stays with the agents
 
 The user's starting prompt assigns roles. Only an explicit integration role grants a peer Git writes
-for its own or explicitly handed-over PRs. The user-facing session integrates other PRs it owns.
+for its own or explicitly handed-over PRs, apart from the bounded extension in the
+[quota decision](DEC-2026-12-23-quota-balance.md). The user-facing session integrates other PRs it owns.
 Shared workspaces keep a single address book while Git worktrees separate changes.
 A provider change can keep a Paseo ID, so the registered harness and session still matter.
 Changing harness requires an authorized handoff. A quiet runtime alone does not establish a pause.

@@ -45,7 +45,8 @@ Enabling the tools remains the user's decision.
 ## Rules
 
 Dispatch work covered by the user's goal and the recipient's role. When a step depends on a user decision,
-hold that step and continue independent work.
+hold that step and continue independent work. Before assigning sizable new work, check the seats' subscription
+quota as described in the [quota guide](quota.md). It also defines the limited role extension during a user exception.
 
 When the project selects `superpowers`, allocate work to the assigned seats first. Within a seat
 follow `.mercury/packs/superpowers/docs/workflow.md`. A plugin's internal review cannot take
@@ -262,7 +263,8 @@ The user assigns the team and roles. A role list contains `design`, `implementat
 `review` or `integration`. A short description is also valid. Mixing custom names with a list
 makes the entire value a description. Only a list containing `integration` grants
 Git writes for the PRs the holder opened or was explicitly handed. Several peers may integrate different PRs.
-Without such an owner the user-facing session owning that PR integrates it.
+Without such an owner the user-facing session owning that PR integrates it. The [quota guide](quota.md#one-time-exceptions)
+states the one case in which a peer without the role integrates its own new PR.
 
 - Use `--team T` for all commands except `msg-check`. For your seat add `--harness H` and the host session:
   `CLAUDE_CODE_SESSION_ID` for `claude`, `CODEX_THREAD_ID` for `codex`, explicit `--session ID` for `agy`.

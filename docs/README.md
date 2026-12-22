@@ -9,6 +9,7 @@ Pick a task, then check the authority for your answer. GitHub Issues track curre
 | Change a pack, role or generated instruction | [Architecture](02-guides/architecture.md) | `packs/`, `mercury.json`, `tools/mercury.py`, project `.mercury/config.json` |
 | Find an optional Superpowers spec or plan | [Working documents](superpowers/README.md) | Issue, approved document and project rules |
 | Start a peer, send a `mercury-message` or confirm authorization | [Peer decision](03-decisions/DEC-2026-12-01-peer-agents.md) | User instructions and `packs/paseo/docs/mercury-dispatch.md` |
+| Check subscription limits or balance work between peers | [Quota decision](03-decisions/DEC-2026-12-23-quota-balance.md) | `packs/paseo/docs/quota.md` and the user's exceptions |
 | Assign or retire a workspace | [Worktrees](02-guides/worktree-workflow.md) | `AGENTS.md` and `scripts/codex/git-safe.ps1` |
 | Commit, review or merge | [Git flow](02-guides/git-flow.md) | `packs/git-safe/docs/pr-procedure.md`, guard and GitHub checks |
 | Import or update a dependency | [Import protocol and exceptions](02-guides/cherry-pick-carve-out.md) · [Drift](02-guides/upstream-drift-routine.md) | `packs/README.md` (External integrations), import guide and upstream records |

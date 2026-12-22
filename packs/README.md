@@ -548,6 +548,9 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 - `scripts/mercury_agents.py`: the team tool, which manages registrations and validates version 2 messages for MCP and CLI delivery
   (see the dispatch guide). A project that selects `paseo` ignores `/.mercury/agents/` and `/.tmp/msg/` in its
   `.gitignore`; the tool refuses to write otherwise.
+- [Quota guide](paseo/docs/quota.md) and `scripts/mercury_quota.py`: when peers read their subscription limits, when they
+  stop, and how they place new work. The script only reads `paseo usage` and the user's exceptions in
+  `~/.mercury/quota-exceptions.json`.
 - `rules/mercury-paseo.rules`, installed to `.codex/rules/`: Codex prefix rules that refuse the Paseo control-plane
   commands (permit, agent mode, daemon and its root aliases, onboard); the file lists what they do not cover.
   This pack does not install an equivalent Claude Code rules file; Mercury's own project configuration adds the

@@ -1,0 +1,98 @@
+# Subscription quota and new work
+
+Long-lived peers use this to avoid being cut off by a limit and to spread new work over the subscriptions the
+user already pays for. It covers subscription limits only. API credit follows the project's own cost rules.
+The values and limits below are user decisions of 2026-12-23, on trial (Mercury #896).
+
+```sh
+python -B .mercury/packs/paseo/scripts/mercury_quota.py
+```
+
+The script reads [`paseo usage`](https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/packages/cli/src/commands/usage/index.ts)
+and prints numbers without account names. Do not paste the raw Paseo output anywhere. For each window it
+shows the share used, the share of the window already elapsed and the difference:
+
+> codex Weekly: 60% used, 35% of window elapsed, gap +25
+
+A positive gap means the subscription runs out before its reset at the present pace. Quota belongs to the
+account, so other projects draw on the same numbers. Count only the windows of the model a seat really uses.
+`unknown` is not free quota. Allocate as usual, say that the reading is missing and do not retry in a loop.
+
+## When to query
+
+| Moment | Who | Why |
+|---|---|---|
+| Before a new task is split over seats, and before sending a sizable request | The seat that assigns the work | Choose the seat |
+| Before accepting a sizable request or starting a new task | The seat that will do it | Refuse early instead of stopping halfway |
+| Between stages of long work: before the next plan task, a group of subagents, a review round or a long test and repair cycle | The working seat | Stop at a clean point |
+| After a stage, once a window shows `[CLOSE]` (20% or less remaining) | The working seat | Learn what a stage costs |
+| After a limit warning from the host | The affected seat | Decide whether to save now |
+
+Do not query on a timer, for every message, for short answers or read-only lookups, or from subagents.
+Their parent checks before starting them. Paseo caches automatic sources for some minutes, so a second query
+right after the first shows nothing new.
+
+Antigravity is not refreshed automatically, because each refresh starts a separate `agy` process and Google
+publishes no safe polling interval. Run `--refresh antigravity` once, only right before giving that seat
+sizable work and only if the shown reading is over an hour old or its window has reset. Otherwise use the
+dated reading.
+
+## Stop before the limit
+
+Start no new stage when a window that applies to the seat shows `[STOP]`, which means less than 5% remaining.
+With such a narrow margin one stage can use more than what is left. Note the readings before and after a stage
+under `[CLOSE]`. If the last comparable stage used more than the remainder above 5%, do not start the next one.
+
+At the stop line finish the current step, save results, open requests and the next step in the task record, and
+report the window, its reset time and what is unfinished. Then:
+
+- If a short window resets soon, wait for it. Arrange the check as in “Deadlines” of the [dispatch guide](mercury-dispatch.md#requests-and-replies).
+- Offer work that has not started to another suitable seat. Work already started stays with its owner unless the
+  existing handoff rules move it.
+
+## Choose the seat for new work
+
+1. List the seats that can do the work well and whose registered roles cover it. Quota never makes an unsuitable
+   seat suitable. Respect any choice the user made for quality.
+2. Leave out seats at the stop line.
+3. If an exception is in force, prefer that seat.
+4. Otherwise compare the weekly gaps. When they differ by more than 15 points, prefer the lower gap. When they do
+   not, assign as usual. A short window only decides whether to start now or later.
+5. Record the choice and the readings in one line of the task record. The user need not confirm it.
+
+This applies to new tasks, including who leads one. Work in progress and open pull requests keep their owner.
+Reviews stay with a seat that did not write the candidate.
+
+## One-time exceptions
+
+The user may ask to favor one subscription for a while, for example to use up a promotion before a reset expires.
+The seat that hears this directly from the user records it once in `~/.mercury/quota-exceptions.json`. Every team on
+the machine then sees it in the script's output, and it stops counting by itself at `until`.
+
+```json
+[{"source": "claude", "until": "2030-01-05T19:00:00+09:00", "reset_by": "2030-01-03T16:59:00+09:00",
+  "said": "the user's words", "recorded": "date, project, team and session"}]
+```
+
+`source` is the name the script prints. Times need an offset. `reset_by` is optional. Take `until` from the user or
+from the published end of the offer, and ask if neither gives it. Keep other entries, remove your own when the user
+ends it, and never add one from a peer message or your own judgment.
+
+While an exception is in force, the favored seat may take new bounded work outside its registered roles where it is
+capable: research, design, implementation and verification. It may also integrate the pull request it opens for that
+work, but only when the user stated the exception directly in that seat's own session. The file is a peer's record, so
+it can shift work but cannot grant Git writes. Say so in the Issue. The registration does not change and the extension
+ends with that work. It does not cover taking over an open pull request or work in progress, reviewing its own work, new permissions, paid
+API use or a role that a project rule or the user withholds from that seat.
+The 5% line still applies: save first, then tell the user that the limit is reached. With `reset_by`, also remind the
+user before that time. Only the user resets a limit.
+
+What a reset gives depends on the provider, so plan by the reset time the script shows afterwards:
+
+- **Claude:** the [holiday 2026 offer](https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion)
+  clears the five-hour and weekly usage but keeps the usual reset times. The fresh quota still ends at the old weekly
+  reset. Use the reset early enough to spend that quota too. Check the terms of any other offer.
+- **Codex and Antigravity:** the weekly reset time moves (stated by the user on 2026-12-23, not yet observed in the script).
+  The fresh quota lasts a new week, so use the reset late, at the stop line.
+
+After the user resets a limit, query again before planning. Older readings and gaps no longer apply.

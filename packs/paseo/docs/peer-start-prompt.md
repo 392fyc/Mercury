@@ -49,7 +49,7 @@ Your session may start in the main checkout. Write ordinary task changes only in
 paths. The write scope is <allowed paths>. Use the installer for generated paths. Put handoff files in the
 project's ignored handoff directory and any CLI message files in the ignored .tmp/msg/ directory.
 
-Do Git writes only if you hold the integration role and the task authorizes them. Use <controlled Git entry>.
+Do Git writes only if you hold the integration role, or meet the quota guide's exception, and the task authorizes them. Use <controlled Git entry>.
 Hand back checks that require Git writes outside your role. Keep the real index. Neither GitHub writes,
 credential reads nor user configuration changes are authorized by this prompt. Follow <additional limits>.
 
