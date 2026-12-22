@@ -24,6 +24,8 @@ Check for existing installations, other users of the same marketplace name and c
 
 ### Claude Code
 
+Pinning the [marketplace by commit](https://code.claude.com/docs/en/plugins/marketplace-reference)
+requires Claude Code 2.1.324 or later on every machine.
 Merge [the settings example](examples/claude.settings.json) into `.claude/settings.json` after
 resolving [helper permissions](#helper-permissions). From the trusted project, add the market if
 missing and install on each machine. [Enabling alone](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)
@@ -43,7 +45,8 @@ user plugin registries and cache even with project scope.
 ### Codex
 
 In the Windows pilot (0.179.0), missing marketplace data prevented loading the project declaration.
-First register the pin from outside the project, then install. These commands change user settings.
+First register the pin from outside the project, then install. Both commands change user settings.
+`codex plugin add` enables the plugin for the whole user account.
 
 ```sh
 codex plugin marketplace add obra/superpowers --ref 522986dabe61efd8bee711a6ffe30df679cf6195
@@ -65,19 +68,23 @@ version or script. Do not grant general shell access. The visual server is outsi
 
 Use [Claude permissions](https://code.claude.com/docs/en/permissions) from the JSON example and
 adapt [the Codex example](examples/codex.rules.example) in a project-owned `.codex/rules/*.rules`.
-Review all arguments and restrict optional output paths to the assigned workspace. For
-`task-done`, replace `<PLAN>`, `<NUMBER>`, `<BASE>` and the example test argv with the actual
-plan path, task number, starting SHA and approved check. Never allow an arbitrary command tail.
+The examples allow each pinned helper with its native arguments. Review the arguments and
+restrict optional output paths to the assigned workspace.
 
 **Supervision is required.** [task-done](https://github.com/obra/superpowers/blob/522986dabe61efd8bee711a6ffe30df679cf6195/skills/executing-plans/scripts/task-done#L20-L45)
-executes its remaining arguments as a command. An outer prefix check can miss a forbidden inner
-command. [Codex allow rules](https://developers.openai.com/codex/rules/) can run outside the sandbox
-and can match extra arguments. Keep manual approval wherever a prefix grants excessive access.
-Check the command against project and host restrictions before each run. A denial still applies
-inside the helper. On handback compare the ledger, actual test output, logs and commit range.
+executes the command after `--`. Allowing this script effectively permits arbitrary commands
+through it. A host checking the outer command can miss a forbidden inner command.
+[Codex allow rules](https://developers.openai.com/codex/rules/) can run outside the sandbox.
+The examples accept this risk under supervision. Projects can restrict them further.
+Before each run verify that the check is in the plan and allowed by both host and project.
+Never route a denied command through the helper. On handback compare the ledger, actual
+test output, logs and commit range.
 
 Test normal and denied cases in an isolated task worktree, including Windows command parsing
-and the real controlled Git entry. A static policy match does not establish runtime access.
+and the real controlled Git entry. In the [Windows pilot](https://github.com/392fyc/Mercury/issues/893#issuecomment-7940092568),
+Codex allowed both Git forms in `execpolicy check`. All 11 calls without `--` succeeded, but
+the one `git add -- <paths>` failed. The cause is unconfirmed. The pilot did not exercise
+`task-done` on Windows. Test its normal `--` form with an approved check before enabling.
 Never relax Git safety or grant raw Git writes to make the examples work.
 
 ## Upgrade and removal
@@ -93,3 +100,12 @@ tracked settings. Compare with the backup, preserve unrelated edits and check le
 and cache entries. Remove the marketplace only if unused. Restore user settings under the original
 authorization. Deselect the pack and apply again. Keep project documents and preserve any
 outstanding evidence before retiring ignored workspaces.
+
+Use only the commands for the installation being retired. Check for other users before each removal.
+
+```sh
+claude plugin uninstall superpowers@superpowers-dev --scope project
+claude plugin marketplace remove superpowers-dev
+codex plugin remove superpowers@superpowers-dev
+codex plugin marketplace remove superpowers-dev
+```

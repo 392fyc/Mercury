@@ -26,8 +26,10 @@ external facts against their sources. These rules take precedence over conflicti
 
 If no spec was requested and the user saw and accepted the complete actual edits in one message,
 skip the spec. A summary does not qualify. A single seat can then skip the plan too. When work
-needs several seats, still write the plan and assignment below, citing the accepted edits directly.
-For work beyond those edits, return to the normal approval process.
+needs several seats, still write the plan and assignment below. Include the accepted edits or
+link to the exact text where all assignees can read it. For work beyond those edits, return to
+the normal approval process. Assignment boundaries, Git limits and independent review of
+the full range before push still apply.
 
 When a team task needs a spec, name a non-author reviewer before brainstorming.
 

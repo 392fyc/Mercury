@@ -6,7 +6,7 @@
     "upstream_path": ".claude-plugin/plugin.json",
     "upstream_sha_at_import": "522986dabe61efd8bee711a6ffe30df679cf6195",
     "upstream_license": "MIT",
-    "import_pr": null,
+    "import_pr": 895,
     "import_date": "2026-12-22",
     "import_rationale": "Track the native plugin release manifest for the opt-in Superpowers pack (#893), independently of the subagent-dev build input.",
     "last_drift_check": null

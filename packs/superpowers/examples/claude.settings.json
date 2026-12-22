@@ -21,7 +21,7 @@
       "Bash(bash <PLUGIN_ROOT>/skills/subagent-driven-development/scripts/task-brief *)",
       "Bash(bash <PLUGIN_ROOT>/skills/subagent-driven-development/scripts/review-package *)",
       "Bash(bash <PLUGIN_ROOT>/skills/executing-plans/scripts/task-start *)",
-      "Bash(bash <PLUGIN_ROOT>/skills/executing-plans/scripts/task-done <PLAN> <NUMBER> <BASE> -- python -m unittest discover -s tests)"
+      "Bash(bash <PLUGIN_ROOT>/skills/executing-plans/scripts/task-done *)"
     ]
   }
 }

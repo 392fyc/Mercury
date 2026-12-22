@@ -1,5 +1,7 @@
 # superpowers 适配层：上游来源
 
+本包待归档。真实任务试用通过前保留，不能与原生 `superpowers` 包同时启用。
+
 - 上游仓库：[obra/superpowers](https://github.com/obra/superpowers)，路径 `skills/subagent-driven-development/`。
 - 子模块：`sources/superpowers`，钉住提交 `d884ae04edebef577e82ff7c4e143debd0bbec99`（v6.1.1，2026-07-02）。
 - 许可证：MIT（Copyright 2025 Jesse Vincent）。
