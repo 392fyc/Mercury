@@ -28,7 +28,7 @@ reading in the request and stops at a clean point on a host warning.
 | Moment | Who | Why |
 |---|---|---|
 | Before a new task is split over seats, and before sending a sizable request | The seat that assigns the work | Choose the seat, and put its reading with the time in the request |
-| Before accepting a sizable request or starting a new task, unless the request carries a reading less than an hour old | The seat that will do it | Refuse early instead of stopping halfway |
+| Before accepting a sizable request or starting a new task, unless the request carries a reading less than an hour old without `[CLOSE]` or `[STOP]` | The seat that will do it | Refuse early instead of stopping halfway |
 | Between stages of long work: before the next plan task, a group of subagents, a review round or a long test and repair cycle | The working seat | Stop at a clean point |
 | After a stage, once a window shows `[CLOSE]` (20% or less remaining) | The working seat | Learn what a stage costs |
 | After a limit warning from the host | The affected seat | Decide whether to save now |
@@ -61,7 +61,7 @@ report the window, its reset time and what is unfinished. Then:
 
 1. List the seats that can do the work well and whose registered roles cover it. Quota never makes an unsuitable
    seat suitable. Respect any choice the user made for quality.
-2. Leave out seats at the stop line, and seats on a `RESERVED` subscription unless the work is what it is reserved for.
+2. Leave out seats at the stop line, unless only a short window is there and it resets soon enough to wait. Leave out seats on a `RESERVED` subscription unless the work is what it is reserved for.
    A low gap there is intended and is no reason to give it other work.
 3. If an exception is in force, prefer that seat. With several, fill the one whose `reset_by` or `until` comes first and
    give the others independent work at the same time.
@@ -76,7 +76,8 @@ Reviews stay with a seat that did not write the candidate.
 
 The user may ask to favor one subscription for a while, for example to use up a promotion before a reset expires.
 The seat that hears this directly from the user records it once in `~/.mercury/quota-exceptions.json`. Every team on
-the machine then sees it in the script's output, and it stops counting by itself at `until`.
+the machine then sees it in the script's output, and it stops counting by itself at `until`. The user's statement
+authorizes this one file and no other user-level change.
 
 ```json
 [{"source": "claude", "until": "2030-01-05T19:00:00+09:00", "reset_by": "2030-01-03T16:59:00+09:00",

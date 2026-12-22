@@ -16,10 +16,23 @@ from pathlib import Path
 
 STOP = 5  # percent remaining below which a seat starts no new work (trial value, user decision 2026-12-23)
 CLOSE = 20  # percent remaining from which a seat checks before every stage
+TIMEOUT = 60  # seconds for one Paseo call
 
 
 class Unavailable(Exception):  # exit 3
     pass
+
+
+def run(argv):
+    """Exit code and stdout. On a timeout end the whole tree: `paseo.cmd` starts a child that keeps the pipe open."""
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL) as p:
+        try:
+            return p.communicate(timeout=TIMEOUT)[0], p.returncode
+        except subprocess.TimeoutExpired:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+            p.kill()
+            raise
 
 
 def paseo(*args):
@@ -27,8 +40,8 @@ def paseo(*args):
     try:
         argv = json.loads(os.environ.get("MERCURY_PASEO_USAGE") or '["paseo", "usage"]')
         argv[0] = shutil.which(argv[0]) or argv[0]  # `paseo.cmd` on Windows
-        r = subprocess.run([*argv, *args, "--json"], capture_output=True, text=True, encoding="utf-8", timeout=120)
-        data = None if r.returncode else json.loads(r.stdout)
+        out, code = run([*argv, *args, "--json"])
+        data = None if code else json.loads(out.decode("utf-8"))
     except (OSError, ValueError, TypeError, IndexError, subprocess.TimeoutExpired) as e:
         raise Unavailable(f"`paseo usage` could not be read ({type(e).__name__})")
     if not isinstance(data, (list, dict)) or "error" in data:
@@ -37,11 +50,11 @@ def paseo(*args):
 
 
 def when(text):
-    """An ISO time with an offset, or None."""
+    """An ISO time with an offset that this machine can show in local time, or None."""
     try:
         t = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
-        return t if t.tzinfo else None
-    except (AttributeError, ValueError):
+        return t if t.tzinfo and local(t) else None
+    except (AttributeError, ValueError, OverflowError, OSError):
         return None
 
 
@@ -72,8 +85,9 @@ def window_line(w, now):
 
 
 def report_lines(entry, now):
-    report, read = entry.get("report") or {}, entry.get("fetchedAt")
-    status, note = report.get("status"), ""
+    # `fetchedAt` is the latest attempt. While a provider limits requests, Paseo keeps serving the last success.
+    report, read = entry.get("report") or {}, entry.get("successfulAt") or entry.get("fetchedAt")
+    status, note = report.get("status"), ", refresh deferred" if entry.get("refreshDeferred") else ""
     if status != "available":
         last = entry.get("lastSuccessful") or {}
         if (last.get("report") or {}).get("status") != "available":
@@ -88,7 +102,7 @@ def report_lines(entry, now):
 def exception_lines(path, now):
     """Exceptions and reservations stated by the user. Expired ones are dropped, malformed ones named and ignored."""
     try:
-        items = json.loads(path.read_text(encoding="utf-8"))
+        items = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return []
     except (OSError, ValueError):
@@ -107,8 +121,8 @@ def exception_lines(path, now):
             if reserve:
                 end = f" until {local(until)}" if until else ""
                 lines.append(f"RESERVED: {source} only for {purpose[0]}{end}. User: {said} [{recorded}]")
-                continue
-            lines.append(f"EXCEPTION: favor {source} until {local(until)}. User: {said} [{recorded}]")
+            else:
+                lines.append(f"EXCEPTION: favor {source} until {local(until)}. User: {said} [{recorded}]")
             if reset_by and reset_by > now:
                 lines.append(f"  the user can reset {source} until {local(reset_by)}; remind the user, never do it yourself")
     return lines

@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -78,6 +79,21 @@ class QuotaTests(unittest.TestCase):
         self.assertIn("40% used", out)
         self.assertNotIn("person", out)
 
+    def test_deferred_refresh_shows_age_of_last_success(self):
+        out = self.show([entry(window(78), read=0, successfulAt=iso(-3), refreshDeferred={"reason": "person@example.com"})])[1]
+        self.assertRegex(out, r"read (3h|180m) ago, refresh deferred")
+        self.assertNotIn("person", out)
+
+    def test_timeout_ends_the_process_tree(self):
+        slow = [sys.executable, "-c", "import subprocess,sys; subprocess.run([sys.executable,'-c','import time; time.sleep(20)'])"]
+        with mock.patch.dict(os.environ, {"MERCURY_PASEO_USAGE": json.dumps(slow)}), mock.patch.object(mq, "TIMEOUT", 1):
+            start = time.monotonic()
+            code, _, err = self.show([])
+        self.assertEqual(code, 3)
+        self.assertIn("TimeoutExpired", err)
+        if os.name == "nt":  # elsewhere `paseo` is one process
+            self.assertLess(time.monotonic() - start, 12)
+
     def test_window_without_reset_has_no_pace(self):
         self.assertTrue(self.show([entry(window(0, reset=None))])[1].endswith("  Weekly: 0% used\n"))
 
@@ -124,7 +140,9 @@ class QuotaTests(unittest.TestCase):
         self.assertIn("User: use it up [today]", out)
         self.assertIn("never do it yourself", out)
         self.assertNotIn("codex", out)
-        for bad in ({**good, "until": "2099-01-01T00:00:00"}, {**good, "said": ""}, {**good, "reset_by": "soon"}, 1):
+        self.exceptions.write_text(json.dumps([good]), encoding="utf-8-sig")  # as Windows PowerShell 5.1 writes it
+        self.assertIn("favor claude", self.show([])[1])
+        for bad in ({**good, "until": "2099-01-01T00:00:00"}, {**good, "until": "9999-12-31T23:59:59-12:00"}, {**good, "said": ""}, {**good, "reset_by": "soon"}, 1):
             self.exceptions.write_text(json.dumps([bad]), encoding="utf-8")
             out = self.show([])[1]
             self.assertIn("malformed exception ignored", out)
@@ -145,6 +163,8 @@ class QuotaTests(unittest.TestCase):
             out = self.show([])[1]
             self.assertIn(text, out)
             self.assertNotIn("favor", out)
+        self.exceptions.write_text(json.dumps([{**item, "reset_by": iso(5)}]), encoding="utf-8")
+        self.assertIn("the user can reset antigravity until", self.show([])[1])
 
 
 if __name__ == "__main__":
