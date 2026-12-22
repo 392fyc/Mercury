@@ -147,7 +147,7 @@ write paths. Creation does not transfer PR ownership or permission to approve ac
    propose the next task, agree on an approach and start it under their assigned roles. Cite the existing remit if
    its scope is unclear. A new task or a change from design to implementation needs no fresh approval when the
    remit covers both. Hold only the step that needs a new permission or a user decision. Return an out-of-role
-   request once with the reason. The user-facing peer carries genuine decisions under the core task contract.
+   request once with the reason, unless a [quota exception](quota.md#one-time-exceptions) extends the role to this task. The user-facing peer carries genuine decisions under the core task contract.
 
 9. **Use Git task worktrees inside one shared Paseo workspace.** The user-created peers share the main
    checkout's Paseo workspace. Their session directory may be the main checkout. Task changes are made only in

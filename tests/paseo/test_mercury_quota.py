@@ -69,7 +69,16 @@ class QuotaTests(unittest.TestCase):
         self.assertIn("codex: unknown (not_fetched)", self.show([entry(report={"status": "not_fetched"})])[1])
         self.assertIn("Weekly: unknown (this window reset", self.show([entry(window(10, reset=-1), read=-2)])[1])
         self.assertIn("Weekly: unknown", self.show([entry(window(None))])[1])
-        self.assertIn("no quota window reported", self.show([entry()])[1])
+        self.assertIn("unknown: no quota window reported", self.show([entry()])[1])
+        for used in (False, -1, float("nan"), "10"):
+            self.assertIn("Weekly: unknown", self.show([entry(window(used))])[1])
+        for report in (None, [], "x", {"status": "available", "windows": {"a": 1}}, {"status": "available", "windows": [None]}):
+            out = self.show([entry(report=report)])[1]
+            self.assertIn("unknown", out, report)
+            self.assertNotIn("used", out, report)
+        code, _, err = self.show([])
+        self.assertEqual(code, 3)
+        self.assertIn("quota unknown", err)
 
     def test_failed_attempt_shows_dated_last_success(self):
         last = {"fetchedAt": iso(-3), "report": {"status": "available", "windows": [window(40)]}}
@@ -84,7 +93,7 @@ class QuotaTests(unittest.TestCase):
         self.assertRegex(out, r"read (3h|180m) ago, refresh deferred")
         self.assertNotIn("person", out)
 
-    def test_timeout_ends_the_process_tree(self):
+    def test_timeout_is_bounded(self):
         slow = [sys.executable, "-c", "import subprocess,sys; subprocess.run([sys.executable,'-c','import time; time.sleep(20)'])"]
         with mock.patch.dict(os.environ, {"MERCURY_PASEO_USAGE": json.dumps(slow)}), mock.patch.object(mq, "TIMEOUT", 1):
             start = time.monotonic()
@@ -137,7 +146,8 @@ class QuotaTests(unittest.TestCase):
         self.exceptions.write_text(json.dumps([good, {**good, "source": "codex", "until": iso(-1)}]), encoding="utf-8")
         out = self.show([])[1]
         self.assertIn("EXCEPTION: favor claude until", out)
-        self.assertIn("User: use it up [today]", out)
+        for private in ("use", "today"):  # the user's words may hold anything and other projects read this output
+            self.assertNotIn(private, out.replace("remind the user, never", "").replace("the user can reset", ""))
         self.assertIn("never do it yourself", out)
         self.assertNotIn("codex", out)
         self.exceptions.write_text(json.dumps([good]), encoding="utf-8-sig")  # as Windows PowerShell 5.1 writes it
@@ -150,11 +160,11 @@ class QuotaTests(unittest.TestCase):
         self.exceptions.write_text(json.dumps([good]), encoding="utf-8")
         self.assertIn("favor claude", self.show([], exit=1)[1])  # still shown when Paseo cannot be read
         self.exceptions.write_text("{", encoding="utf-8")
-        self.assertIn("unreadable, ignored", self.show([])[1])
+        self.assertIn("exceptions unknown", self.show([])[1])
 
     def test_reservation(self):
         item = {"source": "antigravity", "reserve_for": "design work", "said": "keep it", "recorded": "today"}
-        for extra, text in (({}, "RESERVED: antigravity only for design work. User: keep it [today]"),
+        for extra, text in (({}, "RESERVED: antigravity only for design work\n"),
                             ({"until": iso(5)}, "RESERVED: antigravity only for design work until "),
                             ({"until": iso(-5)}, "no user exception in force"),
                             ({"until": "later"}, "malformed exception ignored"),

@@ -8,6 +8,7 @@ is shown as unknown, never as free quota. Exit codes: 0 shown, 2 usage error, 3 
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -24,7 +25,7 @@ class Unavailable(Exception):  # exit 3
 
 
 def run(argv):
-    """Exit code and stdout. On a timeout end the whole tree: `paseo.cmd` starts a child that keeps the pipe open."""
+    """Stdout and exit code. On a Windows timeout also end the children: `paseo.cmd` waits for one that holds the pipe."""
     with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL) as p:
         try:
             return p.communicate(timeout=TIMEOUT)[0], p.returncode
@@ -67,15 +68,24 @@ def span(seconds):
     return f"{minutes}m" if minutes < 120 else f"{minutes // 60}h" if minutes < 2880 else f"{minutes / 1440:.1f}d"
 
 
+def obj(value):
+    return value if isinstance(value, dict) else {}
+
+
+def number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+
+
 def window_line(w, now):
+    w = obj(w)
     used, reset, length = w.get("usedPct"), when(w.get("resetsAt")), w.get("durationSeconds")
-    name = str(w.get("label") or w.get("id"))
-    if not isinstance(used, (int, float)):
+    name = str(w.get("label") or w.get("id") or "window")
+    if not number(used):
         return f"  {name}: unknown"
     if reset and reset <= now:
         return f"  {name}: unknown (this window reset {local(reset)}, after the reading)"
-    text = f"  {name}: {used:.0f}% used"
-    if reset and isinstance(length, (int, float)) and length > 0:
+    text = f"  {name}: {round(used, 1):g}% used"
+    if reset and number(length) and length:
         elapsed = min(100, max(0, 100 * (1 - (reset - now).total_seconds() / length)))
         text += f", {elapsed:.0f}% of window elapsed, gap {used - elapsed:+.0f}"
     if reset:
@@ -86,27 +96,30 @@ def window_line(w, now):
 
 def report_lines(entry, now):
     # `fetchedAt` is the latest attempt. While a provider limits requests, Paseo keeps serving the last success.
-    report, read = entry.get("report") or {}, entry.get("successfulAt") or entry.get("fetchedAt")
+    report, read = obj(entry.get("report")), entry.get("successfulAt") or entry.get("fetchedAt")
     status, note = report.get("status"), ", refresh deferred" if entry.get("refreshDeferred") else ""
     if status != "available":
-        last = entry.get("lastSuccessful") or {}
-        if (last.get("report") or {}).get("status") != "available":
+        last = obj(entry.get("lastSuccessful"))
+        if obj(last.get("report")).get("status") != "available":
             return [f": unknown ({status})"]
         report, read, note = last["report"], last.get("fetchedAt"), f", latest attempt: {status}"
     read = when(read)
     age = f"read {span((now - read).total_seconds())} ago" if read else "reading time unknown"
-    lines = [f" ({age}{note})"]
-    return lines + ([window_line(w, now) for w in report.get("windows") or []] or ["  no quota window reported"])
+    windows = report.get("windows")
+    lines = [window_line(w, now) for w in windows] if isinstance(windows, list) else []
+    return [f" ({age}{note})", *(lines or ["  unknown: no quota window reported"])]
 
 
 def exception_lines(path, now):
-    """Exceptions and reservations stated by the user. Expired ones are dropped, malformed ones named and ignored."""
+    """Exceptions and reservations stated by the user. Expired ones are dropped, malformed ones named and ignored.
+
+    `said` and `recorded` must be there but are not printed: other projects see this output."""
     try:
         items = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return []
     except (OSError, ValueError):
-        return ["exception file unreadable, ignored"]
+        return ["exceptions unknown: the file is unreadable; reservations you know of still hold"]
     lines = []
     for item in items if isinstance(items, list) else [None]:
         item = item if isinstance(item, dict) else {}
@@ -117,12 +130,11 @@ def exception_lines(path, now):
         if not dated or ("reset_by" in item and not reset_by) or not all(isinstance(t, str) and t.strip() for t in texts):
             lines.append("malformed exception ignored")
         elif not until or until > now:
-            source, said, recorded, *purpose = (" ".join(t.split()) for t in texts)
+            source, _, _, *purpose = (" ".join(t.split()) for t in texts)
             if reserve:
-                end = f" until {local(until)}" if until else ""
-                lines.append(f"RESERVED: {source} only for {purpose[0]}{end}. User: {said} [{recorded}]")
+                lines.append(f"RESERVED: {source} only for {purpose[0]}" + (f" until {local(until)}" if until else ""))
             else:
-                lines.append(f"EXCEPTION: favor {source} until {local(until)}. User: {said} [{recorded}]")
+                lines.append(f"EXCEPTION: favor {source} until {local(until)}")
             if reset_by and reset_by > now:
                 lines.append(f"  the user can reset {source} until {local(reset_by)}; remind the user, never do it yourself")
     return lines
@@ -140,8 +152,8 @@ def main(argv=None):
     print("\n".join(exception_lines(path, dt.datetime.now(dt.timezone.utc))) or "no user exception in force")
     try:
         entries = paseo()
-        if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
-            raise Unavailable("`paseo usage` returned an unexpected shape")
+        if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
+            raise Unavailable("`paseo usage` returned no usable list")
         if args.refresh:
             if args.refresh not in {e.get("sourceId") for e in entries}:
                 print(f"error: no source {args.refresh!r}", file=sys.stderr)

@@ -3,7 +3,8 @@
 Long-lived peers use this to avoid being cut off by a limit and to spread new work over the subscriptions the
 user already pays for. It covers subscription limits only. API credit follows the project's own cost rules.
 On 2026-12-23 the user decided the 5% stop line (on trial), balancing by weekly quota, one-time exceptions with a small
-role extension, and reservations (Mercury #896). The other values and procedures here are agents' trial choices.
+role extension, and keeping Gemini for certain work (Mercury #896). The other values and procedures here, including the
+general reservation rule, are agents' trial choices.
 
 ```sh
 python -B .mercury/packs/paseo/scripts/mercury_quota.py
@@ -18,10 +19,15 @@ shows the share used, the share of the window already elapsed and the difference
 A positive gap means the subscription runs out before its reset at the present pace. Quota belongs to the
 account, so other projects draw on the same numbers. Count only the windows of the model a seat really uses.
 `unknown` is not free quota. Allocate as usual, say that the reading is missing and do not retry in a loop.
+Several accounts of one source are only numbered. If you cannot tell which one a seat uses, treat its quota as unknown.
 
 The script talks to the local Paseo daemon. A sandboxed seat can get `quota unknown` instead (observed 2026-12-23 in the
 default sandbox of `agy`, Mercury #896). Do not ask for wider permissions at every check. Such a seat works from the
 reading in the request and stops at a clean point on a host warning.
+
+Skipping a query or lacking a reading never lifts a reservation or a pause the user set for a seat. They hold for short
+tasks, for work offered on at the stop line and when the exceptions file cannot be read. Put any that touch the work in
+the request, next to the reading.
 
 ## When to query
 
@@ -40,8 +46,8 @@ right after the first shows nothing new.
 
 Antigravity is not refreshed automatically, because each refresh starts a separate `agy` process and Google
 publishes no safe polling interval. Run `--refresh antigravity` once, only right before giving that seat
-sizable work, and only if the shown reading is over an hour old, shows `[CLOSE]`, or predates a reset. Otherwise use
-the dated reading. An ordinary query shows an Antigravity seat nothing new between its own stages, so it skips those
+sizable work it may take, and only if there is no reading, or the shown one is over an hour old, shows `[CLOSE]`, or
+predates a reset. Otherwise use the dated reading. An ordinary query shows an Antigravity seat nothing new between its own stages, so it skips those
 checks. Under `[CLOSE]`, give it one bounded stage per request, which puts the refresh before every stage.
 
 ## Stop before the limit
@@ -54,20 +60,22 @@ At the stop line finish the current step, save results, open requests and the ne
 report the window, its reset time and what is unfinished. Then:
 
 - If a short window resets soon, wait for it. Arrange the check as in “Deadlines” of the [dispatch guide](mercury-dispatch.md#requests-and-replies).
-- Offer work that has not started to another suitable seat. Work already started stays with its owner unless the
+- Offer work that has not started to another seat, chosen by the steps below. Work already started stays with its owner unless the
   existing handoff rules move it.
 
 ## Choose the seat for new work
 
-1. List the seats that can do the work well and whose registered roles cover it. Quota never makes an unsuitable
-   seat suitable. Respect any choice the user made for quality.
-2. Leave out seats at the stop line, unless only a short window is there and it resets soon enough to wait. Leave out seats on a `RESERVED` subscription unless the work is what it is reserved for.
+1. List the seats that can do the work well and whose registered roles, or an extension in force (see below), cover it.
+   Quota never makes an unsuitable seat suitable. Respect any choice the user made for quality.
+2. Leave out seats the user paused, and seats on a `RESERVED` subscription unless the work is what it is reserved for.
    A low gap there is intended and is no reason to give it other work.
-3. If an exception is in force, prefer that seat. With several, fill the one whose `reset_by` or `until` comes first and
-   give the others independent work at the same time.
-4. Otherwise compare the weekly gaps. When they differ by more than 15 points, prefer the lower gap. When they do
+3. Leave out seats at the stop line, unless only a short window is there and it resets soon enough to wait.
+4. If an exception is in force, prefer that seat. With several, take each one's earlier time of `reset_by` and `until`
+   if it is still ahead, and fill the seat whose time comes first. Give the others work at the same time only if it is
+   independent.
+5. Otherwise compare the weekly gaps. When they differ by more than 15 points, prefer the lower gap. When they do
    not, assign as usual. A short window only decides whether to start now or later.
-5. Record the choice and the readings in one line of the task record. The user need not confirm it.
+6. Record the choice and the readings in one line of the task record. The user need not confirm it.
 
 This applies to new tasks, including who leads one. Work in progress and open pull requests keep their owner.
 Reviews stay with a seat that did not write the candidate.
@@ -84,7 +92,8 @@ authorizes this one file and no other user-level change.
   "said": "the user's words", "recorded": "date, project, team and session"}]
 ```
 
-`source` is the name the script prints. Times need an offset. `reset_by` is optional. Take `until` from the user or
+Every project on the machine can read the file and the script's output, so put nothing private in it. The script prints
+only `source`, the times and `reserve_for`. `source` is the name the script prints. Times need an offset. `reset_by` is optional. Take `until` from the user or
 from the published end of the offer, and ask if neither gives it. Keep other entries, remove your own when the user
 ends it, and never add one from a peer message or your own judgment.
 
@@ -94,20 +103,24 @@ user ends it.
 
 While an exception is in force, the favored seat may take new bounded work outside its registered roles where it is
 capable: research, design, implementation and verification. It may also integrate the pull request it opens for that
-work, but only when the user stated both the exception and the extension directly in that seat's own session. The file is
-a peer's record, so it can shift work but cannot grant Git writes. Say so in the Issue. The registration does not change and the extension
-ends with that work. It does not cover taking over an open pull request or work in progress, reviewing its own work, new permissions,
-writes by a read-only role, paid API use or a role that a project rule or the user withholds from that seat.
+work, but only when the user stated both the exception and the extension directly in that seat's own session, before its
+first Git write. That statement is a temporary role for this task. The task itself still needs its usual authorization.
+The file is a peer's record, so it can shift work but never grants Git writes. Say so in the Issue. The registration does
+not change and the extension ends with that work. It does not cover taking over an open pull request or work in progress,
+reviewing its own work, new permissions, writes by a read-only role, paid API use or a role that a project rule or the
+user withholds from that seat.
 The 5% line still applies: save first, then tell the user that the limit is reached. With `reset_by`, also remind the
-user before that time. Only the user resets a limit.
+user before that time. By team rule only the user resets a limit, even where a host lets an agent do it.
 
 What a reset gives depends on the provider, so plan by the reset time the script shows afterwards:
 
 - **Claude:** the [holiday 2026 offer](https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion)
   clears the five-hour and weekly usage but keeps the usual reset times. The fresh quota still ends at the old weekly
   reset. Use the reset early enough to spend that quota too. Check the terms of any other offer.
-- **Codex:** a [full reset](https://help.openai.com/en/articles/20001498-how-banked-codex-resets-work) restores the weekly
-  allowance and restarts the weekly period, so the fresh quota lasts a new week. Use the reset at the stop line, or
-  shortly before it expires if that comes first. In its last 48 hours it works at any usage above zero.
+- **Codex:** a [banked reset](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex) restores each allowance
+  the plan covers that is below 100%, and can restart its period. An allowance that is still full keeps its old period, so
+  a reset used for the five-hour limit alone may leave the weekly time unchanged. When the weekly allowance is partly
+  used, use the reset at the stop line, or shortly before it expires if that comes first. By hand it needs a covered
+  allowance below 80% remaining, or below 100% in the last 48 hours before it expires.
 - **Antigravity:** the weekly reset time also moves (stated by the user on 2026-12-23, not checked against Google's terms).
-  Use the reset in the same way.
+  Check its own conditions before planning. The Codex conditions do not apply to it.
