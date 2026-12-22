@@ -10,6 +10,7 @@ import datetime as dt
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -73,13 +74,26 @@ def obj(value):
 
 
 def number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+    except OverflowError:  # an integer too large for a float
+        return False
+
+
+def word(value, other):
+    """A source or status name such as `not_fetched`, else `other`: unexpected content is never printed."""
+    return value if isinstance(value, str) and re.fullmatch(r"[A-Za-z][\w-]{0,39}", value, re.ASCII) else other
+
+
+def label(w):
+    text = next((v for v in (w.get("label"), w.get("id")) if isinstance(v, str) and v.strip()), "")
+    return " ".join(text.split()) if text and len(text) <= 60 and "@" not in text else "window"
 
 
 def window_line(w, now):
     w = obj(w)
     used, reset, length = w.get("usedPct"), when(w.get("resetsAt")), w.get("durationSeconds")
-    name = str(w.get("label") or w.get("id") or "window")
+    name = label(w)
     if not number(used):
         return f"  {name}: unknown"
     if reset and reset <= now:
@@ -97,7 +111,7 @@ def window_line(w, now):
 def report_lines(entry, now):
     # `fetchedAt` is the latest attempt. While a provider limits requests, Paseo keeps serving the last success.
     report, read = obj(entry.get("report")), entry.get("successfulAt") or entry.get("fetchedAt")
-    status, note = report.get("status"), ", refresh deferred" if entry.get("refreshDeferred") else ""
+    status, note = word(report.get("status"), "unexpected status"), ", refresh deferred" if entry.get("refreshDeferred") else ""
     if status != "available":
         last = obj(entry.get("lastSuccessful"))
         if obj(last.get("report")).get("status") != "available":
@@ -128,7 +142,7 @@ def exception_lines(path, now):
         texts = [item.get(k) for k in ("source", "said", "recorded", *(["reserve_for"] if reserve else []))]
         dated = until or (reserve and "until" not in item)
         if not dated or ("reset_by" in item and not reset_by) or not all(isinstance(t, str) and t.strip() for t in texts):
-            lines.append("malformed exception ignored")
+            lines.append("malformed exception ignored; reservations you know of still hold")
         elif not until or until > now:
             source, _, _, *purpose = (" ".join(t.split()) for t in texts)
             if reserve:
@@ -155,7 +169,7 @@ def main(argv=None):
         if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
             raise Unavailable("`paseo usage` returned no usable list")
         if args.refresh:
-            if args.refresh not in {e.get("sourceId") for e in entries}:
+            if args.refresh not in [e.get("sourceId") for e in entries]:
                 print(f"error: no source {args.refresh!r}", file=sys.stderr)
                 return 2
             for i, e in enumerate(entries):
@@ -170,7 +184,10 @@ def main(argv=None):
         return 3
     now, seen = dt.datetime.now(dt.timezone.utc), {}
     for e in entries:
-        source = str(e.get("sourceId"))
+        source = word(e.get("sourceId"), None)
+        if not source:
+            print("unrecognized source: unknown")
+            continue
         seen[source] = seen.get(source, 0) + 1
         first, *rest = report_lines(e, now)
         print(source + (f" #{seen[source]}" if seen[source] > 1 else "") + first, *rest, sep="\n")

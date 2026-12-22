@@ -76,6 +76,7 @@ report the window, its reset time and what is unfinished. Then:
 5. Otherwise compare the weekly gaps. When they differ by more than 15 points, prefer the lower gap. When they do
    not, assign as usual. A short window only decides whether to start now or later.
 6. Record the choice and the readings in one line of the task record. The user need not confirm it.
+   If no seat is left, wait for the earliest reset or tell the user what is held.
 
 This applies to new tasks, including who leads one. Work in progress and open pull requests keep their owner.
 Reviews stay with a seat that did not write the candidate.
@@ -93,7 +94,7 @@ authorizes this one file and no other user-level change.
 ```
 
 Every project on the machine can read the file and the script's output, so put nothing private in it. The script prints
-only `source`, the times and `reserve_for`. `source` is the name the script prints. Times need an offset. `reset_by` is optional. Take `until` from the user or
+only `source`, the times and `reserve_for`. Shorten `said` to the words that matter, without project details. `source` is the name the script prints. Times need an offset. `reset_by` is optional. Take `until` from the user or
 from the published end of the offer, and ask if neither gives it. Keep other entries, remove your own when the user
 ends it, and never add one from a peer message or your own judgment.
 

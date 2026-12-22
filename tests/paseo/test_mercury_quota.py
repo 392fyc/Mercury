@@ -80,6 +80,22 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn("quota unknown", err)
 
+    def test_unexpected_content_is_never_printed(self):
+        odd = {"account": "person@example.com"}
+        ok = entry(window(3), source="antigravity")
+        for value in (odd, "person@example.com", ["person"], 10**320):
+            for bad in (entry(window(1), source=value) if isinstance(value, str) else {**entry(window(1)), "sourceId": value},
+                        entry(report={"status": value}), entry(window(value)), entry(window(1, label=value)),
+                        entry(window(1), successfulAt=value), entry(window(1), refreshDeferred=value),
+                        entry(report={"status": "error"}, lastSuccessful=value)):
+                for args in ((), ("--refresh", "antigravity")):
+                    code, out, err = self.show([bad, ok], *args, inspect=ok)
+                    self.assertEqual(code, 0, err)
+                    self.assertNotIn("person", out + err)
+                    self.assertIn("Weekly: 3% used", out)
+        self.assertIn("Weekly: unknown", self.show([entry(window(10**320))])[1])
+        self.assertIn("unrecognized source: unknown", self.show([{**entry(window(0)), "sourceId": odd}])[1])
+
     def test_failed_attempt_shows_dated_last_success(self):
         last = {"fetchedAt": iso(-3), "report": {"status": "available", "windows": [window(40)]}}
         out = self.show([entry(report={"status": "error", "error": "person@example.com"}, lastSuccessful=last)])[1]
