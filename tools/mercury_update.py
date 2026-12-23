@@ -306,6 +306,7 @@ def lock_of(raw, what):
     try:
         doc, _ = inst.parse_json(raw, what, "lock.json")
         files, sections = inst.parse_lock(doc)
+        inst.parse_settings_lock(doc)
     except inst.BuildError as err:
         raise Stop(f"{what}: {err}") from None
     return doc, files, sections
@@ -321,13 +322,13 @@ def local_of(doc):
 
 
 def raw_changes(target, old, new):
-    """[(path, new mode)] for every path that differs between two commits; mode '000000' means deleted."""
+    """[(path, old mode, new mode)] for every path that differs between two commits; mode '000000' means deleted."""
     parts = git(target, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", old, new).split("\0")
     out, i = [], 0
     while i < len(parts):
         if parts[i].startswith(":"):
             fields = parts[i][1:].split()
-            out.append((parts[i + 1], fields[1]))
+            out.append((parts[i + 1], fields[0], fields[1]))
             i += 2
         else:
             i += 1
@@ -378,6 +379,68 @@ def ancestor(mercury, older, newer):
     raise Stop(f"commit {older[:12]} or {newer[:12]} is not known to the Mercury checkout")
 
 
+SETTINGS_PATHS = set(inst.MANAGED_SETTINGS) | {inst.IGNORE_REL}
+
+
+def base_ignored(target, mb, rels):
+    """CI cannot see private copies on other machines. Only use the project's baseline rules."""
+    if not rels:
+        return set()
+    with tempfile.TemporaryDirectory(prefix="mercury-ignore-") as tmp:
+        root = Path(tmp)
+        git(root, "init", "-q", "--template=")
+        for path in {Path(".gitignore")} | {Path(name).parent / ".gitignore" for name in rels}:
+            data = show(target, mb, path.as_posix())
+            if data is not None:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_bytes(data)
+        rc, out, _ = execute(["git", "-C", str(root), "-c", f"core.excludesFile={os.devnull}",
+                              "check-ignore", "--no-index", "--", *sorted(rels)])
+        if rc not in (0, 1):
+            raise Unsafe("could not check the base project's ignore rules")
+        return set(out.decode("utf-8").splitlines())
+
+
+def settings_problems(target, mercury, mb, head, old_doc, new_doc, changes):
+    """Derive the only permitted edits from the release and base, never from the proposed lock."""
+    src = inst.CommitSource(mercury, new_doc["source_commit"])
+    config = show(target, mb, CONFIG_REL)
+    if config is None:
+        return [f"missing {CONFIG_REL} at the merge base"]
+    try:
+        master, _ = inst.load_master(src)
+        selected, _, _ = inst.parse_config(config, master)
+        for pack in selected:
+            src.tracked(pack)  # prime the commit reader for pack.json
+        declared = inst.declared_settings(src, selected)
+        recorded = inst.parse_settings_lock(old_doc or {})
+        plan = inst.plan_settings(lambda path: show(target, mb, path), declared, recorded)
+    except inst.BuildError as err:
+        return [f"cannot replay managed settings: {err}"]
+    if plan.conflicts:
+        return plan.conflicts
+
+    problems = []
+    if new_doc.get("settings", {}) != plan.lock:
+        problems.append(f"{LOCK_REL}: settings do not match the release applied to the base")
+    changed = {path: (old, new) for path, old, new in changes if path in SETTINGS_PATHS}
+    created = set()
+    for path in sorted(changed.keys() | plan.files.keys()):
+        # Git's raw diff already proves that every other path in this set is unchanged.
+        if path not in changed or path not in plan.files or show(target, head, path) != plan.files[path]:
+            problems.append(f"{path}: differs from the replayed settings change")
+            continue
+        before, after = changed[path]
+        if before == "000000" and path != inst.IGNORE_REL:
+            created.add(path)
+        expected = "000000" if plan.files[path] is None else ("100644" if before == "000000" else before)
+        if before not in ("000000", "100644", "100755") or after != expected:
+            problems.append(f"{path}: unexpected settings file mode")
+    for path in sorted(base_ignored(target, mb, created)):
+        problems.append(f"{path}: ignored by the base project; preserve private copies and run the installer locally")
+    return problems
+
+
 def validate_update(target, mercury, base, head):
     """Managed paths only, and provenance. Returns the new lock document; raises Stop listing every problem found."""
     mb = git(target, "merge-base", f"origin/{base}", head)
@@ -420,7 +483,7 @@ def validate_update(target, mercury, base, head):
     if not regenerated and new_local != old_local:
         problems.append(f"{LOCK_REL}: the local section (project area) may only record outputs regenerated from unchanged "
                         "sources in an update pull request")
-    for path, mode in changes:
+    for path, _before, mode in changes:
         if path == CONFIG_REL:
             problems.append(f"{CONFIG_REL} must not change in an update pull request")
         elif path in regenerated and mode != "000000":
@@ -428,6 +491,8 @@ def validate_update(target, mercury, base, head):
         elif inst.fold(path) == inst.fold(LOCAL_REL) or inst.fold(path).startswith(LOCAL_DIR + "/") \
                 or inst.fold(path) in local_paths:
             problems.append(f"{path}: belongs to the project area, which an update pull request must not change")
+        elif path in SETTINGS_PATHS:
+            pass  # exact replay below, only after release and ancestry validation
         elif path in ENTRY_FILES:
             why = entry_problem(path, show(target, mb, path), show(target, head, path), new_sections, old_sections)
             if why:
@@ -438,7 +503,7 @@ def validate_update(target, mercury, base, head):
             problems.append(f"{path}: is no longer shipped (not in the new lock), so it may only be deleted, not changed")
         if mode not in ("000000", "100644", "100755"):
             problems.append(f"{path}: not a regular file (mode {mode})")
-    changed = {path for path, _mode in changes}
+    changed = {path for path, _before, _mode in changes}
     for name in inst.LEGACY_SECTION_FILES:
         if name in old_sections and name not in new_sections and name not in changed:
             # Unchanged file, but the new lock stops recording its section: once merged nothing would remove it any more.
@@ -465,6 +530,8 @@ def validate_update(target, mercury, base, head):
                     problems.append("source_repo changed")
         except Stop as err:
             problems.append(str(err))
+    if not problems:
+        problems.extend(settings_problems(target, mercury, mb, head, old_doc, new_doc, changes))
     if problems:
         raise Stop("the update fails validation:\n  " + "\n  ".join(problems))
     return new_doc
@@ -528,6 +595,9 @@ def pr_text(target, mercury, base, new, old):
     v1 = set(inst.parse_v1(json.loads(v1_raw))) | {V1_LOCK_REL} if v1_raw else set()
     names = {"A": "Added", "M": "Updated", "D": "Deleted", "T": "Type changed"}
     changes = git(target, "diff", "--name-status", "--no-renames", f"origin/{base}", "HEAD").splitlines()
+    if any(row.partition("\t")[2] in SETTINGS_PATHS for row in changes):
+        lines += ["Host settings and ignore rules are checked by replaying the released installer settings "
+                  "against the merge base. Other project settings must stay unchanged.", ""]
     lines.append(f"Files changed in this project ({len(changes)}):")
     lines.append("")
     for row in changes[:100]:
