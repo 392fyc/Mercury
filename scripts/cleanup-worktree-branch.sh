@@ -557,13 +557,17 @@ done <<< "$WT_PATHS"
 #     original Phase 7 guard (dirty worktree → preserve branch so the user can inspect).
 #
 # Squash/rebase merges leave the branch tip outside the base history, so `git branch -d` refuses.
-# Then, and only then, ask GitHub: if the tip is contained in the head commit of a merged PR from
-# this same repository, the branch can go. `git update-ref -d` gets that tip, so Git compares and deletes in
-# one step and keeps a branch that gained a commit in between; `git branch -D` would delete it (#900).
+# Then, and only then, GitHub's answer counts: if the tip is contained in the head commit of a merged PR
+# from this same repository, the branch can go. `git update-ref -d` gets that tip, so Git compares and deletes
+# in one step and keeps a branch that gained a commit in between; `git branch -D` would delete it (#900).
+# Only `git branch -d` checks that no worktree uses the branch. So GitHub is asked before it, and the deletion
+# follows its refusal at once.
 
 # Returns 0 when the local branch is gone (or would be, in dry-run).
 delete_local_branch() {
   local ctx="$1" out tip oid
+  tip=$(git rev-parse --verify -q "refs/heads/$BRANCH")
+  oid=$(merged_pr_head_containing_tip "$tip")
   # English output: the reason for a refusal decides what follows.
   if out=$(LC_ALL=C run git branch -d -- "$BRANCH" 2>&1); then
     printf '%s\n' "$out"
@@ -574,8 +578,7 @@ delete_local_branch() {
     warn "git branch -d $BRANCH failed ($ctx) — branch kept"
     return 1
   fi
-  tip=$(git rev-parse --verify -q "refs/heads/$BRANCH")
-  if oid=$(merged_pr_head_containing_tip "$tip"); then
+  if [ -n "$oid" ]; then
     echo "branch $BRANCH tip is contained in merged PR head $oid — deleting it at $tip" >&2
     if run git update-ref --no-deref -d "refs/heads/$BRANCH" "$tip"; then
       # Unlike git branch, update-ref leaves the branch's configuration; without any, this fails and that is fine.

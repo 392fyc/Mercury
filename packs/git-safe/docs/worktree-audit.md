@@ -69,8 +69,8 @@ PRs into the integration branch for `RETIRE-CANDIDATE`. The protected names abov
 The command also verifies the local tip and clean, registered,
 unlocked paths in the task worktree root. It uses non-force worktree removal and ordinary branch deletion.
 If Git refuses ordinary branch deletion only because the branch is not fully merged, as after a squash or rebase
-merge, it repeats the exact merge check. Git then compares the tip and deletes the branch in one step
-(`git update-ref -d`), so a branch that gained a commit is kept; the branch's configuration is removed too. Any other
+merge, the command deletes it right away with `git update-ref -d`. Git compares the tip in that same step, so a
+branch that gained a commit is kept; the branch's configuration is removed too. Any other
 refusal, such as a worktree that is rebasing or bisecting the branch, keeps the branch. The command keeps worktrees with submodule repository data for the
 project's verified, separately scoped submodule procedure. The retirement command never deletes remote branches
 or task temporary directories. The audit only lists `.tmp/` directories; their owners follow the project's

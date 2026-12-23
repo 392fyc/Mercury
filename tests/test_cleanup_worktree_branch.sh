@@ -546,6 +546,35 @@ test_squash_merged_is_deleted() {
   cleanup_sandbox "$sb"
 }
 
+# ---------- test: a worktree that takes the branch while GitHub is asked keeps it ----------
+TOTAL=$((TOTAL + 1))
+test_branch_taken_during_lookup_is_kept() {
+  local sb stub tip
+  sb=$(mk_sandbox) || { fail "setup failed"; return; }
+  make_unmerged_branch "$sb" || { fail "setup failed"; cleanup_sandbox "$sb"; return; }
+  tip=$(git -C "$sb" rev-parse feat/test)
+  stub=$(mk_gh_stub "$tip" 0)
+  # The second question to GitHub is the one before the deletion: a worktree checks the branch out meanwhile.
+  cat > "$stub/gh" <<FAKEGH
+#!/usr/bin/env bash
+echo asked >> "$stub/args"
+[ "\$(grep -c asked "$stub/args")" -eq 2 ] && git -C "$sb" worktree add -q "$sb/.worktrees/taken" feat/test >/dev/null 2>&1
+cat "$stub/out"
+FAKEGH
+  (
+    cd "$sb" || exit 1
+    out=$(PATH="$stub:$PATH" bash "$SCRIPT" feat/test main 2>&1)
+    [ -e .worktrees/taken/.git ] || { echo "no worktree took the branch; $out"; exit 1; }
+    git show-ref --verify --quiet refs/heads/feat/test || { echo "deleted while a worktree uses it; $out"; exit 1; }
+    echo "$out" | grep -q "branch kept" || { echo "no warning; $out"; exit 1; }
+  )
+  if [ $? -eq 0 ]; then pass "squash merge: a branch that a worktree takes during the GitHub check is kept"
+  else fail "squash merge: a branch that a worktree takes during the GitHub check is kept"
+  fi
+  rm -rf "$stub"
+  cleanup_sandbox "$sb"
+}
+
 # ---------- test: a commit that arrives between the merge check and the deletion is kept ----------
 TOTAL=$((TOTAL + 1))
 test_late_commit_is_kept() {
@@ -939,6 +968,7 @@ test_force_preswitch_fail_still_deletes_branch
 test_force_wtlist_fail_still_deletes_branch
 test_force_keeps_dirty_worktree
 test_squash_merged_is_deleted
+test_branch_taken_during_lookup_is_kept
 test_late_commit_is_kept
 test_unverified_merge_keeps_branch
 test_gh_unavailable_keeps_branch

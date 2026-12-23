@@ -675,8 +675,7 @@ switch ($Action) {
         # For example a worktree that is rebasing or bisecting the branch, which the audit sees only as detached.
         throw "Git refused to delete the branch for the reason above. Keep the branch."
       }
-      # Squash/rebase: repeat the PR check, then let Git compare the tip and delete the branch in one step.
-      Confirm-Retirement
+      # Squash/rebase: Git has just found no worktree that uses the branch. Now it compares the tip and deletes in one step.
       Invoke-Git -GitArgs @("-C", $repoRoot, "update-ref", "--no-deref", "-d", "refs/heads/$branch", $head)
       Write-Output "Deleted branch $branch (was $head)."
       # Unlike git branch, update-ref leaves the branch's configuration; without any, this fails and that is fine.
@@ -783,7 +782,7 @@ switch ($Action) {
     Invoke-Guard -GuardAction "pre-stage"
     Assert-ReadyToSync
     Invoke-Git -GitArgs @("-C", $repoRoot, "fetch", "--no-tags", "origin", "+refs/heads/${trunk}:$trunkRef")
-    $target = (git -C $repoRoot rev-parse $trunkRef).Trim()
+    $target = (git -C $repoRoot rev-parse --verify $trunkRef).Trim()
     & git -C $repoRoot merge-base --is-ancestor $target HEAD
     if ($LASTEXITCODE -eq 0) {
       Write-Output "sync=up-to-date"
@@ -810,7 +809,7 @@ switch ($Action) {
     }
     Invoke-Git -GitArgs @("-C", $repoRoot, "fetch", "--no-tags", "--no-recurse-submodules", "origin", "+refs/heads/${branch}:$remoteRef")
     $before = (git -C $repoRoot rev-parse HEAD).Trim()
-    $target = (git -C $repoRoot rev-parse $remoteRef).Trim()
+    $target = (git -C $repoRoot rev-parse --verify $remoteRef).Trim()
     & git -C $repoRoot merge-base --is-ancestor $target HEAD
     if ($LASTEXITCODE -eq 0) {
       Write-Output "pull=up-to-date"
@@ -874,7 +873,7 @@ switch ($Action) {
         throw "There is no local branch '$name'. For a branch on origin, name it origin/$name. Nothing was changed."
       }
     }
-    $target = (git -C $repoRoot rev-parse $ref).Trim()
+    $target = (git -C $repoRoot rev-parse --verify $ref).Trim()
     & git -C $repoRoot merge-base --is-ancestor $target HEAD
     if ($LASTEXITCODE -eq 0) {
       Write-Output "merge=up-to-date"
@@ -929,7 +928,7 @@ switch ($Action) {
     Assert-NoOperationInProgress -Command "fast-forward"
     Invoke-Git -GitArgs @("-C", $repoRoot, "fetch", "--no-tags", "--no-recurse-submodules", "origin", "+refs/heads/${trunk}:$trunkRef")
     $before = (git -C $repoRoot rev-parse HEAD).Trim()
-    $target = (git -C $repoRoot rev-parse $trunkRef).Trim()
+    $target = (git -C $repoRoot rev-parse --verify $trunkRef).Trim()
     if ($before -eq $target) {
       Write-Output "fast-forward=up-to-date"
       Write-Output "head=$before"

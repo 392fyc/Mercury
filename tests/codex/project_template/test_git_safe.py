@@ -37,9 +37,9 @@ def make_repo(path):
 
 
 @contextmanager
-def ref_moved_before_fast_forward(repo, ref):
-    """Put a git first on PATH that moves ref one commit on right before `merge --ff-only`, as a fetch in another
-    worktree could, and then runs the real git. Yields that later commit."""
+def ref_moved_before(step, repo, ref):
+    """Put a git first on PATH that moves ref one commit on right before the command with `step` in it, as a fetch or a
+    commit in another worktree could, and then runs the real git. Yields that later commit."""
     git(repo, "fetch", "-q", "origin")
     later = git(repo, "commit-tree", "-p", ref, "-m", "later", f"{ref}^{{tree}}").strip()
     real = shutil.which("git")
@@ -47,10 +47,10 @@ def ref_moved_before_fast_forward(repo, ref):
     with tempfile.TemporaryDirectory() as folder:
         if os.name == "nt":
             (Path(folder) / "git.cmd").write_text(
-                f'@echo off\necho %* | findstr /C:"merge --ff-only" >nul && {move}\n"{real}" %*\n')
+                f'@echo off\necho %* | findstr /C:"{step}" >nul && {move}\n"{real}" %*\n')
         else:
             fake = Path(folder) / "git"
-            fake.write_text(f'#!/bin/sh\ncase "$*" in *"merge --ff-only"*) {move} ;; esac\nexec "{real}" "$@"\n')
+            fake.write_text(f'#!/bin/sh\ncase "$*" in *"{step}"*) {move} ;; esac\nexec "{real}" "$@"\n')
             fake.chmod(0o755)
         with patch.dict(os.environ, {"PATH": folder + os.pathsep + os.environ["PATH"]}):
             yield later
@@ -274,6 +274,14 @@ class GitSafeSyncTest(unittest.TestCase):
                 code, out = self.sync()
                 self.assertNotEqual(code, 0, out)
                 self.assertIn("not a JSON object", out)
+
+    def test_merges_the_fetched_commit_when_the_tracking_ref_moves(self):
+        self.land_on_master("theirs.txt", "theirs\n")
+        target = git(self.trunk, "rev-parse", "HEAD").strip()
+        with ref_moved_before("merge --no-ff", self.repo, "refs/remotes/origin/master") as later:
+            code, out = self.sync()
+        self.assertEqual(git(self.repo, "rev-parse", "origin/master").strip(), later, out)  # it did move in between
+        self.assertEqual((code, git(self.repo, "rev-parse", "MERGE_HEAD").strip()), (0, target), out)
 
     def test_a_clean_merge_is_staged_then_concluded_with_git_safe_commit(self):
         self.commit_on_branch("mine.txt", "mine\n")
@@ -554,14 +562,18 @@ class GitSafePullTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("pull=up-to-date", out)
 
-    def test_a_fast_forward_takes_the_fetched_commit_when_the_tracking_ref_moves(self):
+    def test_takes_the_fetched_commit_when_the_tracking_ref_moves(self):
         self.publish()
-        peer = self.peer_pushes("theirs.txt", "theirs\n")
         ref = f"refs/remotes/origin/{self.BRANCH}"
-        with ref_moved_before_fast_forward(self.repo, ref) as later:
-            code, out = self.pull()
-        self.assertEqual(git(self.repo, "rev-parse", ref).strip(), later, out)  # the ref did move in between
-        self.assertEqual((code, self.head()), (0, peer), out)
+        for step, taken in (("merge --ff-only", "HEAD"), ("merge --no-ff", "MERGE_HEAD")):
+            with self.subTest(step):
+                if taken == "MERGE_HEAD":  # commits on both sides
+                    self.commit_on_branch("mine.txt", "mine\n")
+                peer = self.peer_pushes(f"{taken}.txt", "theirs\n")
+                with ref_moved_before(step, self.repo, ref) as later:
+                    code, out = self.pull()
+                self.assertEqual(git(self.repo, "rev-parse", ref).strip(), later, out)  # it did move in between
+                self.assertEqual((code, git(self.repo, "rev-parse", taken).strip()), (0, peer), out)
 
     def test_local_commits_ahead_of_the_remote_are_up_to_date(self):
         self.publish()
@@ -718,6 +730,13 @@ class GitSafeMergeTest(unittest.TestCase):
         code, out = self.merge(self.HELPER)
         self.assertEqual(code, 0, out)
         self.assertIn("merge=up-to-date", out)
+
+    def test_merges_the_resolved_commit_when_the_branch_moves(self):
+        tip = self.local_helper("helper.txt", "helper\n")
+        with ref_moved_before("merge --no-ff", self.repo, f"refs/heads/{self.HELPER}") as later:
+            code, out = self.merge(self.HELPER)
+        self.assertEqual(git(self.repo, "rev-parse", self.HELPER).strip(), later, out)  # it did move in between
+        self.assertEqual((code, git(self.repo, "rev-parse", "MERGE_HEAD").strip()), (0, tip), out)
 
     def test_a_branch_on_origin_is_fetched_and_merged(self):
         git(self.trunk, "checkout", "-q", "-b", self.HELPER)
@@ -885,7 +904,7 @@ class GitSafeFastForwardTest(unittest.TestCase):
 
     def test_takes_the_fetched_commit_when_the_tracking_ref_moves(self):
         target = self.land("theirs.txt", "theirs\n")
-        with ref_moved_before_fast_forward(self.repo, "refs/remotes/origin/main") as later:
+        with ref_moved_before("merge --ff-only", self.repo, "refs/remotes/origin/main") as later:
             code, out = self.ff()
         self.assertEqual(git(self.repo, "rev-parse", "refs/remotes/origin/main").strip(), later, out)  # it did move
         self.assertEqual((code, self.head()), (0, target), out)

@@ -496,7 +496,8 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   refuses a local file that sits where a folder is needed or the reverse.
 - **Abandoning.** `abort-sync` abandons only a merge that `sync`, `pull` or `merge` started: the script records the
   merged commit and the write time of `MERGE_HEAD` in the Git directory when it starts one and compares both with the
-  merge in progress. A merge started any other way is left alone, also one of the same commit redone by hand.
+  merge in progress. A merge started any other way is left alone, also one of the same commit redone by hand. A record
+  left by an older release holds the commit only and cannot tell those two apart.
 - **Integration branch.** `sync` merges `origin/<params.integration_branch>`; `pre-merge` with `-NativeReviewReceipt`
   requires the PR to target it or the repository's default branch, which it asks GitHub for when the two differ
   (Issue #793; `docs/pr-procedure.md` says how such a release is made); it is protected like `develop`, `main` and
