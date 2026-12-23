@@ -76,7 +76,9 @@ every project and cannot be combined with `enabled: false`.
   Only the exact keys, value shapes and ignore lines in `tools/mercury.py` are allowed. Superpowers
   supplies this declaration. It owns the pinned marketplace and enabled plugin in the Claude and
   Codex project settings, the two Claude environment switches and one Pi package. The installer
-  preserves other keys, comments and ordering. Editing Codex TOML requires Python 3.11 or later.
+  preserves other keys, comments and ordering. `install`, `apply` and `check` read the Codex TOML and need
+  Python 3.11 or later. Add a new managed key at the end of its file's list: anywhere else, updating a PR
+  that is still open writes the keys in another order than one fresh edit, and the update check refuses it.
   Use ordinary table headers and single-line keys for changes. Matching inline values are adopted
   as written. If an inline table needs an edit, convert it to ordinary tables before retrying.
   The lock's separate `settings` field records those values and which files the installer created.
@@ -136,8 +138,9 @@ An excluded parent or a nested ignore rule can still prevent tracking of a new f
 worktrees. Preserve local-only settings outside those files before retrying. Run first adoption in
 the main checkout if Git reports its separate metadata directory instead of the worktree path.
 Include tracked settings and the root ignore file in a sparse checkout before installing.
-If a host or the user saves one of the shared files (`AGENTS.md`, `CLAUDE.md`, `.gitignore` or a settings
-file) during the run, the command stops and leaves that file alone. Run it again.
+Before replacing or deleting a shared file (`AGENTS.md`, `CLAUDE.md`, `.gitignore` or a settings file), the
+installer compares it with what planning read. If someone saved it in between, the command stops and leaves
+that file alone. Run it again. After an interrupted first run, a later removal can leave an empty file behind.
 
 Before any write (and in `check`), every other managed path, `.mercury/config.json`, the lock, `AGENTS.md` and `CLAUDE.md` is
 passed through `git check-ignore` of the target. An ignored path stops the run (exit 2) because the file would never be

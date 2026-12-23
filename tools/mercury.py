@@ -1396,10 +1396,10 @@ def nl_of(text):
     return "\r\n" if i > 0 and text[i - 1] == "\r" else "\n"
 
 
-def read_entry(path, name):
+def read_entry(path, name, before):
     if is_link(path) or not path.is_file():
         raise BuildError(f"{name}: exists but is not a regular file")
-    raw = path.read_bytes()
+    before[name] = raw = path.read_bytes()
     if raw.startswith(b"\xef\xbb\xbf"):
         raise BuildError(f"{name}: starts with a byte order mark; remove it so the section can sit above the content")
     try:
@@ -1408,17 +1408,19 @@ def read_entry(path, name):
         raise BuildError(f"{name}: not valid UTF-8")
 
 
-def plan_sections(target, want, lock_sections):
-    """([(entry, kind, new bytes, where)], [conflicts]); reads only. kind: create | insert | update; where says it in words."""
+def plan_sections(target, want, lock_sections, before):
+    """([(entry, kind, new bytes, where)], [conflicts]); reads only. kind: create | insert | update; where says it in words.
+    `before` receives the bytes read from each entry, None for a missing one."""
     actions, conflicts = [], []
     for name, block in want.items():
         if os.path.lexists(tmp_name(target / name)):
             raise BuildError(f"{name}: the temporary name {tmp_name(target / name).name} already exists; remove it and run again")
         d, rec, p = digest(block.encode("utf-8")), lock_sections.get(name), target / name
         if not os.path.lexists(p):
+            before[name] = None
             actions.append((name, "create", (block + "\n").encode("utf-8"), "new file that holds only the managed section"))
             continue
-        text = read_entry(p, name)
+        text = read_entry(p, name, before)
         span = find_block(text, name)
         if span is None:
             if rec is not None:
@@ -1449,7 +1451,7 @@ def plan_sections(target, want, lock_sections):
     return actions, conflicts
 
 
-def plan_legacy_sections(target, lock_sections):
+def plan_legacy_sections(target, lock_sections, before):
     """([(entry, 'remove', new bytes, where)], [conflicts]) for the managed sections earlier releases wrote into the
     legacy entry files. Only a block the lock records, with its recorded hash, is removed; the file itself always stays."""
     actions, conflicts = [], []
@@ -1459,7 +1461,7 @@ def plan_legacy_sections(target, lock_sections):
             continue
         if os.path.lexists(tmp_name(p)):
             raise BuildError(f"{name}: the temporary name {tmp_name(p).name} already exists; remove it and run again")
-        text = read_entry(p, name)
+        text = read_entry(p, name, before)
         span = find_block(text, name)
         if span is None:
             continue  # the markers are already gone: nothing of Mercury's is left to remove
@@ -1792,7 +1794,7 @@ def edit_ignore(text, old, new, what):
 
 class SettingsPlan:
     def __init__(self):
-        self.files, self.actions, self.lock, self.conflicts = {}, [], {}, []
+        self.files, self.before, self.actions, self.lock, self.conflicts = {}, {}, [], {}, []
 
 
 def plan_settings(read, declared, recorded):
@@ -1831,7 +1833,7 @@ def plan_settings(read, declared, recorded):
             if not want:
                 created.discard(rel)
             if before != data:
-                result.files[rel] = data
+                result.files[rel], result.before[rel] = data, before
                 result.actions.append((rel, "delete" if data is None else "create" if before is None else "update"))
             elif prev != want:
                 result.actions.append((rel, "adopt"))
@@ -2249,8 +2251,9 @@ def plan(src, target, selected, chash, extras, external, same, adopt_local=False
     for entry in list(SECTION_FILES.values()) + list(LEGACY_SECTION_FILES):
         check_inside(target, entry, "target")
     sections = build_sections(frags, extras["linked_repos"])
-    section_actions, section_conflicts = plan_sections(target, sections, lock_sections)
-    legacy_actions, legacy_conflicts = plan_legacy_sections(target, lock_sections)
+    before = dict(settings.before)
+    section_actions, section_conflicts = plan_sections(target, sections, lock_sections, before)
+    legacy_actions, legacy_conflicts = plan_legacy_sections(target, lock_sections, before)
     section_actions += legacy_actions
     section_conflicts += legacy_conflicts
     for rel in list(want) + list(lock) + list(v1 or {}):
@@ -2333,7 +2336,7 @@ def plan(src, target, selected, chash, extras, external, same, adopt_local=False
     lp = target / LOCK_REL
     lock_same = lp.is_file() and lp.read_bytes().decode("utf-8").replace("\r\n", "\n") == lock_text
     P = Plan()
-    P.settings = settings
+    P.settings, P.before = settings, before
     P.want, P.writes, P.deletes, P.conflicts = want, writes, deletes, conflicts
     P.lock_text, P.lock_same, P.section_actions = lock_text, lock_same, section_actions
     P.legacy_entries = [name for name in LEGACY_SECTION_FILES if name in lock_sections]
@@ -2560,17 +2563,11 @@ def dry_report(P, target, hit):
     print("mercury: dry run, " + (f"{problems} problem(s), an install would stop with nothing written" if problems else "no conflicts"))
 
 
-def shared_files(target):
-    """The bytes of every file Mercury shares with the project, None for a missing one."""
-    names = {*SECTION_FILES.values(), *LEGACY_SECTION_FILES, IGNORE_REL, *MANAGED_SETTINGS}
-    return {name: (target / name).read_bytes() if (target / name).is_file() else None for name in names}
-
-
 def stop_if_changed(target, before, names):
-    """A host or the user can save a shared file during the run. Never replace that with the planned copy."""
-    now = shared_files(target)
+    """A host or the user can save a shared file during the run. Never replace that with a copy planned from other bytes."""
     for name in names:
-        if now[name] != before[name]:
+        path = target / name
+        if (path.read_bytes() if path.is_file() else None) != before[name]:
             raise BuildError(f"{name} changed while this command was running and was left alone; run the command again")
 
 
@@ -2586,7 +2583,6 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
                              "or preview with --dry-run")
         print(f"mercury: source commit {src.commit}" + ("" if published else " (NOT on origin/master: preview only, nothing can be written)"))
     selected, chash, extras, cfg_raw = prepare_config(src, target, master, packs_arg, may_create, params_arg)
-    before = shared_files(target)  # read first, so that any later save shows
     P = plan(src, target, selected, chash, extras, external, same, adopt_local, installing=apply or dry)
     P.config_create = cfg_raw
     hit = ignored_paths(target, managed_paths(P)) if external else []
@@ -2606,7 +2602,7 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
             print(line, file=sys.stderr)
         print("mercury: stopped, nothing written; resolve the conflicts above", file=sys.stderr)
         return 1
-    stop_if_changed(target, before, [*(name for name, *_ in P.section_actions), *P.settings.files])  # nothing written yet
+    stop_if_changed(target, P.before, [*(name for name, *_ in P.section_actions), *P.settings.files])  # nothing written yet
     # Deletes first: a case-only rename must remove the old spelling before the new one is written.
     for rel in P.deletes:
         (target / rel).unlink()
@@ -2631,14 +2627,14 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
             p.write_bytes(P.local_want[rel])
         set_exe(p, False)
     for name, _kind, data, _where in P.section_actions:
-        stop_if_changed(target, before, [name])
+        stop_if_changed(target, P.before, [name])
         atomic_write(target, name, data)
     if P.config_create is not None:
         (target / CONFIG_REL).parent.mkdir(parents=True, exist_ok=True)
         atomic_write(target, CONFIG_REL, P.config_create)
     settings_written = settings_deleted = 0
     for rel, data in P.settings.files.items():
-        stop_if_changed(target, before, [rel])
+        stop_if_changed(target, P.before, [rel])
         if data is None:
             (target / rel).unlink()
             settings_deleted += 1

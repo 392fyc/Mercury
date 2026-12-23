@@ -430,32 +430,39 @@ class ExternalTarget(unittest.TestCase):
         from unittest.mock import patch
 
         self.settings_release()
-        tool = load_tool()
-        start = {"AGENTS.md": "# Old\n", ".claude/settings.json": '{"permissions":{"deny":["Old"]}}'}
-        # Another program saves the file after planning, or later while the pack files are written.
-        for step, rel in [("plan", ".claude/settings.json"), ("set_exe", ".claude/settings.json"), ("set_exe", "AGENTS.md")]:
-            with self.subTest(step=step, rel=rel):
-                self.dst = self.dst.with_name(f"{step}-{Path(rel).stem}")
+        tool, claude = load_tool(), ".claude/settings.json"
+        old = {"AGENTS.md": b"# Old\n", claude: b'{"permissions":{"deny":["Old"]}}'}
+        new = {rel: data.replace(b"Old", b"New") for rel, data in old.items()}
+        # Another program saves the file just before and just after one step of the run.
+        for n, (step, rel, first, last) in enumerate([
+                ("plan", claude, old, new),  # saved after planning
+                ("plan", claude, new, old),  # planning read a change that was then undone
+                ("plan", "AGENTS.md", new, old),
+                ("set_exe", claude, old, new),  # saved while the pack files are written
+                ("set_exe", "AGENTS.md", old, new)]):
+            with self.subTest(step=step, rel=rel, last=last[rel]):
+                self.dst = self.dst.with_name(f"project-{n}")
                 init_repo(self.dst)
-                for name, text in start.items():
-                    write(self.dst / name, text)
-                before, saved, original = self.snapshot(), start[rel].replace("Old", "New").encode(), getattr(tool, step)
+                for name, data in old.items():
+                    write(self.dst / name, data)
+                before, original = self.snapshot(), getattr(tool, step)
 
                 def save(*args, **kwargs):
+                    write(self.dst / rel, first[rel])
                     result = original(*args, **kwargs)
-                    write(self.dst / rel, saved)
+                    write(self.dst / rel, last[rel])
                     return result
 
                 with patch.object(tool, step, save), contextlib.redirect_stderr(io.StringIO()) as err:
                     code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
                 self.assertEqual(code, 2)
                 self.assertIn(f"{rel} changed", err.getvalue())
-                self.assertEqual((self.dst / rel).read_bytes(), saved)
+                self.assertEqual((self.dst / rel).read_bytes(), last[rel])
                 if step == "plan":
-                    self.assertEqual(self.snapshot(), {**before, rel: saved})
+                    self.assertEqual(self.snapshot(), {**before, rel: last[rel]})
                 code, out = self.install("--packs", "core,extra")
                 self.assertEqual(code, 0, out)
-                self.assertIn(b"New", (self.dst / rel).read_bytes())
+                self.assertIn(b"New" if last is new else b"Old", (self.dst / rel).read_bytes())
 
     def test_ignore_rules_are_judged_as_written(self):
         self.settings_release()
