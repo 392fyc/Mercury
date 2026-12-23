@@ -8,7 +8,7 @@
     "upstream_license": "MIT",
     "import_pr": 895,
     "import_date": "2026-12-22",
-    "import_rationale": "Track the native plugin release manifest for the opt-in Superpowers pack (#893), independently of the subagent-dev build input.",
+    "import_rationale": "Track the native plugin release manifest for the required Superpowers workflow (#893).",
     "last_drift_check": null
   },
   {
@@ -46,58 +46,6 @@
     "import_date": "2026-12-02",
     "import_rationale": "Distribute DeerFlow's copyright and license notice with the research method.",
     "last_drift_check": null
-  },
-  {
-    "path": "packs/subagent-dev/skills/mercury-subagent-driven-development/SKILL.md",
-    "scope": "project",
-    "upstream_repo": "obra/superpowers",
-    "upstream_path": "skills/subagent-driven-development/SKILL.md",
-    "upstream_sha_at_import": "d884ae04edebef577e82ff7c4e143debd0bbec99",
-    "accepted_upstream_sha": "22f0b463e7a5e579904dd6211a520321035526f7",
-    "upstream_license": "MIT",
-    "import_pr": 216,
-    "import_date": "2026-04-10",
-    "import_rationale": "DEC-4 approved cherry-pick: fresh-subagent-per-task execution pattern (Issue #209) Initial import 2026-04-10 from 917e5f53b16b115b70a3a355ed5f4993b9f8b73d; upstream_sha_at_import records d884ae0 (v6.1.1), the upstream state last reviewed and partly back-ported in #509 (2026-07-04). Mercury-owned adaptation, kept as adapters/superpowers/overlay since Issue #668.",
-    "last_drift_check": "2026-11-23"
-  },
-  {
-    "path": "packs/subagent-dev/skills/mercury-subagent-driven-development/implementer-prompt.md",
-    "scope": "project",
-    "upstream_repo": "obra/superpowers",
-    "upstream_path": "skills/subagent-driven-development/implementer-prompt.md",
-    "upstream_sha_at_import": "d884ae04edebef577e82ff7c4e143debd0bbec99",
-    "accepted_upstream_sha": "22f0b463e7a5e579904dd6211a520321035526f7",
-    "upstream_license": "MIT",
-    "import_pr": 216,
-    "import_date": "2026-04-10",
-    "import_rationale": "Supporting prompt template for subagent-driven-development skill (Issue #209) Initial import 2026-04-10 from 917e5f53b16b115b70a3a355ed5f4993b9f8b73d; upstream_sha_at_import records d884ae0 (v6.1.1), the upstream state last reviewed and partly back-ported in #509 (2026-07-04). Mercury-owned adaptation, kept as adapters/superpowers/overlay since Issue #668.",
-    "last_drift_check": "2026-11-23"
-  },
-  {
-    "path": "packs/subagent-dev/skills/mercury-subagent-driven-development/code-quality-reviewer-prompt.md",
-    "scope": "project",
-    "upstream_repo": "obra/superpowers",
-    "upstream_path": "skills/subagent-driven-development/code-quality-reviewer-prompt.md",
-    "upstream_sha_at_import": "917e5f53b16b115b70a3a355ed5f4993b9f8b73d",
-    "upstream_license": "MIT",
-    "import_pr": 216,
-    "import_date": "2026-04-10",
-    "upstream_removed": true,
-    "import_rationale": "Two-stage review prompt from the initial import (Issue #209), previously missing from this manifest (added in Issue #668). Upstream deleted this file in v6.1.x (merged into task-reviewer-prompt.md, see #530); upstream_removed marks this as accepted so the drift check reports SKIP instead of UPSTREAM_GONE; Mercury intentionally keeps the two-stage split (#509). Kept as adapters/superpowers/overlay because the pinned submodule no longer contains the original.",
-    "last_drift_check": "2026-11-23"
-  },
-  {
-    "path": "packs/subagent-dev/skills/mercury-subagent-driven-development/spec-reviewer-prompt.md",
-    "scope": "project",
-    "upstream_repo": "obra/superpowers",
-    "upstream_path": "skills/subagent-driven-development/spec-reviewer-prompt.md",
-    "upstream_sha_at_import": "917e5f53b16b115b70a3a355ed5f4993b9f8b73d",
-    "upstream_license": "MIT",
-    "import_pr": 216,
-    "import_date": "2026-04-10",
-    "upstream_removed": true,
-    "import_rationale": "Two-stage review prompt from the initial import (Issue #209), previously missing from this manifest (added in Issue #668). Upstream deleted this file in v6.1.x (merged into task-reviewer-prompt.md, see #530); upstream_removed marks this as accepted so the drift check reports SKIP instead of UPSTREAM_GONE; Mercury intentionally keeps the two-stage split (#509). Kept as adapters/superpowers/overlay because the pinned submodule no longer contains the original.",
-    "last_drift_check": "2026-11-23"
   },
   {
     "path": "packs/plan/skills/html-plan-zh/SKILL.md",

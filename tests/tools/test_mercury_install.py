@@ -145,8 +145,8 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(self.snapshot()[CONFIG], s[CONFIG])  # the project's config is never rewritten
         self.assertEqual(self.install("--packs", "off")[0], 2)
 
-    def test_superpowers_preserves_unselected_instructions_and_project_settings(self):
-        for path in (".claude/settings.json", ".codex/config.toml", ".codex/rules/local.rules",
+    def test_apply_adds_superpowers_to_an_existing_core_only_project(self):
+        for path in (".claude/settings.json", ".codex/config.toml", ".pi/settings.json", ".codex/rules/local.rules",
                      ".gitignore", "docs/README.md"):
             write(self.dst / path, "project owned\n")
         code, out = self.install()
@@ -154,26 +154,12 @@ class ExternalTarget(unittest.TestCase):
         before = self.snapshot()
         master = json.loads((self.src / "mercury.json").read_text(encoding="utf-8"))
         catalog = json.loads((ROOT / "mercury.json").read_text(encoding="utf-8"))
-        for name in ("superpowers", "subagent-dev"):
-            master["packs"][name] = catalog["packs"][name]
+        self.assertEqual(json.loads(before[CONFIG])["packs"], ["core"])
+        master["packs"]["superpowers"] = catalog["packs"]["superpowers"]
         write(self.src / "mercury.json", json.dumps(master))
         shutil.copytree(ROOT / "packs/superpowers", self.src / "packs/superpowers")
-        release = self.commit_all("offer native plugin guidance")
+        release = self.commit_all("include Superpowers rules")
         code, out = self.install("--source-commit", release, mode="apply")
-        self.assertEqual(code, 0, out)
-        after = self.snapshot()
-        self.assertEqual({k: v for k, v in after.items() if k != LOCK},
-                         {k: v for k, v in before.items() if k != LOCK})
-
-        def select(*names):
-            write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core", *names]}))
-            return self.install(mode="apply")
-
-        code, out = select("superpowers", "subagent-dev")
-        self.assertEqual(code, 2, out)
-        self.assertIn("cannot be selected together", out)
-        self.assertEqual(self.snapshot()[LOCK], after[LOCK])
-        code, out = select("superpowers")
         self.assertEqual(code, 0, out)
         installed = self.snapshot()
         prefix = ".mercury/packs/superpowers/"
@@ -183,13 +169,9 @@ class ExternalTarget(unittest.TestCase):
         self.assertIn(prefix + "examples/codex.config.toml", installed)
         self.assertLessEqual(len(installed["AGENTS.md"]), 24000)
         self.assertEqual(self.install(mode="check")[0], 0)
-        for path in set(after) | set(installed):
-            if path not in (CONFIG, LOCK, "AGENTS.md") and not path.startswith(prefix):
-                self.assertEqual(installed[path], after[path], path)
-        write(self.dst / CONFIG, before[CONFIG])
-        code, out = self.install(mode="apply")
-        self.assertEqual(code, 0, out)
-        self.assertEqual(self.snapshot(), after)
+        for path in set(before) | set(installed):
+            if path not in (LOCK, "AGENTS.md") and not path.startswith(prefix):
+                self.assertEqual(installed[path], before[path], path)
 
     def test_graphify_is_optional_and_removes_only_its_managed_files(self):
         old_commit = self.head()
@@ -956,7 +938,6 @@ class RepositorySources(unittest.TestCase):
             "claude-plugins-community": "88003be1129c09381d27100b37a8fdc21b3214bf",
             "deer-flow": "95bc9a402fbfef0218ce6f47cfc612864c31f8ea",
             "graphify": "9d5aaf128f36a4b58fdff617434b3fb114dbbd19",
-            "superpowers": "d884ae04edebef577e82ff7c4e143debd0bbec99",
         })
 
 

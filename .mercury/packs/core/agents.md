@@ -1,6 +1,6 @@
 ## Mercury-managed section
 
-Mercury generates this block from the selected packs in `.mercury/config.json`. Edit the pack sources and run
+Mercury generates this block from required packs and those in `.mercury/config.json`. Edit the pack sources and run
 `python tools/mercury.py apply`. Do not edit installed files or this block by hand. The project owns the text outside
 the markers. See `.mercury/packs/core/docs/mercury-harness-ownership.md` for ownership and the 24,000-byte
 `AGENTS.md` authoring rule.

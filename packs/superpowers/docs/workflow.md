@@ -1,7 +1,8 @@
 # Working with Superpowers
 
-Use the [pinned native plugin](../UPSTREAM.md). Read the project's KB entry, applicable rules and
-decisions first. Carry forward earlier results and requirements added in conversation. Check
+Use the [pinned native plugin](../UPSTREAM.md) when available. If missing, report it and follow
+this workflow manually. Read applicable rules, decisions and the project's KB entry if present.
+Carry forward earlier results and requirements added in conversation. Check
 external facts against their sources. These rules take precedence over conflicting skill steps.
 
 ## Who does the work
@@ -17,7 +18,7 @@ external facts against their sources. These rules take precedence over conflicti
   its named task and paths, and project and host limits. Pass these limits and the checks explicitly.
   Give it only its part of a shared plan. An assignment to verify does not authorize implementation.
   Respect stricter roles, including no further dispatch where required.
-- Use the project's Paseo dispatch guide for peer requests, deadlines and final reports. Do not
+- With Paseo, use the project's dispatch guide for peer requests, deadlines and final reports. Do not
   send to yourself. Leave blocked work with its owner and report it. Never silently reassign a
   seat or model. Internal checks (including builder checks and final skill reviews) cannot replace
   an assigned reviewer, blind acceptance or independent PR review.
@@ -51,11 +52,14 @@ below it. Omit the spec review field when the spec was waived.
 > Task 1: implementation seat, allowed files, checks, then hand back for commit.
 > Task 2: verification seat, evidence. Task 3: reviewer seat, exact candidate.
 
-Use `docs/superpowers/specs/` and `docs/superpowers/plans/`. In the same commit link each document
-in its directory's README with status and when to read it. Link subdirectories from parent indexes.
-Keep private content out of public documents. Keep the short plan, progress, decisions and links
-in the Issue. Fold durable conclusions into the
-KB with limits and a fixed source link. Remove spent plans and stale links in the same PR.
+Keep the short plan, progress and decisions in the Issue. Keep private content out of public documents.
+
+- Without the `kb` pack, keep specs, plans and their status in the Issue.
+- With `kb`, link the detailed specs and plans from the Issue to `docs/superpowers/specs/` and
+  `docs/superpowers/plans/`. In the same commit link each document in its directory's README with
+  status and when to read it. Link subdirectories from parent indexes. Fold durable conclusions into
+  the KB with limits and a fixed source link. Remove spent plans and stale links in the same PR.
+
 On resume or takeover reread the Issue and assignment, reconcile requests and corrections, and
 do not dispatch work already in flight.
 
@@ -73,9 +77,9 @@ merge locally, discard a branch or publish. Follow the project PR and worktree p
   index and `git log base..HEAD`. Reviewers spot-check these records. Confirm the previous writer
   stopped and handed back before reassigning files. Quiet files alone prove nothing.
 - Preserve mixed edits and unrelated staging. Pause the affected commit and coordinate with the owner.
-  `git-safe commit` takes the whole index. Stage explicit files only, inspect the complete staged diff,
-  run required checks and any pre-commit review, then mark that snapshot and commit through the
-  project entry. Obtain independent review of the full publishing range before push.
+  Stage explicit files only, inspect the complete staged diff, run required checks and any pre-commit
+  review, then use the project entry. With `git-safe`, mark that snapshot before committing the whole
+  index. Obtain independent review of the full publishing range before push.
 - If a helper or seat exceeded scope, stop the affected work and withhold publication. Preserve and
   assess each commit with its owner, including content hidden by later fixes. Never reset or rewrite
   history. Corrections use new controlled commits and renewed review. A late review cannot satisfy

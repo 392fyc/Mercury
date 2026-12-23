@@ -47,7 +47,7 @@ Enabling the tools remains the user's decision.
 Dispatch work covered by the user's goal and the recipient's role. When a step depends on a user decision,
 hold that step and continue independent work.
 
-When the project selects `superpowers`, allocate work to the assigned seats first. Within a seat
+Allocate work to the assigned seats first. Within a seat
 follow `.mercury/packs/superpowers/docs/workflow.md`. A plugin's internal review cannot take
 another seat's assignment. Only the integrator writes Git, even in subagent-driven development.
 Prefer native subagents within a host. Use Paseo `create_agent` only for a clear cross-host benefit.

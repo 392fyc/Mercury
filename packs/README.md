@@ -21,8 +21,8 @@ sources/<project>/              external projects exactly as upstream (git submo
 tools/mercury.py                the installer (`check`, `apply`, `install`) and the `source` commands
 ```
 
-Packs: `core` (required: handoff, web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard), `plan` (html-plan-zh), `subagent-dev`
-(mercury-subagent-driven-development, awaiting archive), `superpowers` (optional native plugin guidance),
+Packs: `core` (required: handoff, web-research, test-file-delivery, image-api, the five roles, Git safety rules, task and ownership contracts, read-only guard, wait guard),
+`superpowers` (required development workflow), `plan` (html-plan-zh),
 `deploy` (the two workflows that deliver released Mercury commits to a downstream project; see "The deploy pack"),
 `git-safe` (the controlled Git entry `scripts/git-safe.ps1` with its guard `scripts/guard.ps1`; see "The git-safe pack"),
 `kb` (knowledge-base conventions and `kb_check.py`; see "The kb pack"),
@@ -45,10 +45,11 @@ Pack-relative paths are the paths inside the installed pack. For example, `packs
 ```json
 {"schema_version": 1, "packs": {
   "core": {"enabled": true, "required": true},
+  "superpowers": {"enabled": true, "required": true},
   "plan": {"enabled": true},
   "kb": {"enabled": true}},
- "sources": [{"name": "superpowers", "url": "https://github.com/obra/superpowers.git", "commit": "<40 hex>",
-              "license": "MIT", "added": "2026-10-26", "rationale": "..."}]}
+ "sources": [{"name": "graphify", "url": "https://github.com/Graphify-Labs/graphify.git", "commit": "<40 hex>",
+              "license": "Apache-2.0", "added": "2026-12-03", "rationale": "..."}]}
 ```
 
 `sources` records every pinned external project under `sources/` (see "Sources" below). It is bookkeeping: the
@@ -75,7 +76,7 @@ every project and cannot be combined with `enabled: false`.
 ## Installation
 
 `tools/mercury.py` is the single installer. Check Mercury itself with `python tools/mercury.py check --target .`.
-For the packs selected in `.mercury/config.json`, the installer copies content to `.mercury/packs/<pack>/`
+For required packs and those selected in `.mercury/config.json`, the installer copies content to `.mercury/packs/<pack>/`
 and generates the host entries described under [What is written](#what-is-written).
 Only the managed section at the top of `AGENTS.md` comes from `agents.md` fragments and linked repositories.
 The installer never edits the project's text below the end marker. Claude Code also loads the generated
@@ -114,8 +115,8 @@ Two ways to read the packs:
   error. The target must be the root of a Git work tree.
 
 `install` is `apply` for a project that may not have a configuration yet. Without `.mercury/config.json` it creates one
-from `--packs` (default: only `core`; `core` is always included); afterwards the file belongs to the project and the
-tool only reads it. With an existing configuration, a `--packs` list that selects a different set is an error.
+from `--packs` (default list: `core`). Required packs install even if omitted from the list.
+The project owns this file. With an existing configuration, a `--packs` list that selects a different set is an error.
 
 Before any write (and in `check`), every managed path, `.mercury/config.json`, the lock, `AGENTS.md` and `CLAUDE.md` is
 passed through `git check-ignore` of the target. An ignored path stops the run (exit 2) because the file would never be
@@ -556,8 +557,7 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 
 ## The Superpowers pack
 
-Opt in by selecting `superpowers` in place of `subagent-dev`. The installer rejects both together.
-Mercury still uses the legacy adapter, pending a successful real-task trial and separate retirement.
+Every project receives the Superpowers workflow on install or update.
 The pack supplies a [pin and adoption guide](superpowers/UPSTREAM.md) for Claude Code, Codex, Pi and
 Antigravity, inert examples for Claude Code and Codex, and [team rules](superpowers/docs/workflow.md).
 Each project owns activation, host permissions, KB indexes, updates and removal.
@@ -788,11 +788,9 @@ then run `python tools/mercury.py apply --target .`. Never edit `.mercury/packs/
 
 ## Generated skills
 
-`packs/plan/build/generate.py` writes `packs/plan/skills/html-plan-zh/` and
-`packs/subagent-dev/build/generate.py` writes `packs/subagent-dev/skills/mercury-subagent-driven-development/`.
-Both check that the pinned submodule under `sources/` is at the recorded commit, and `--check` compares the
-committed files with the generated ones (line endings normalised). Only `claude-entry.md` in the plan pack is
-written by hand. Provenance, pins and update steps are in each `build/UPSTREAM.md`.
+`packs/plan/build/generate.py` checks the pinned submodule under `sources/` and writes
+`packs/plan/skills/html-plan-zh/`. Its `--check` compares committed and generated files with normalized
+line endings. Only `claude-entry.md` is written by hand. See [provenance and updates](plan/build/UPSTREAM.md).
 
 ## External integrations
 

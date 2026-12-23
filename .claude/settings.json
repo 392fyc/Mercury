@@ -127,10 +127,21 @@
       "PowerShell(paseo.cmd --no-relay *)"
     ]
   },
+  "env": {
+    "SUPERPOWERS_DISABLE_TELEMETRY": "1"
+  },
   "enabledPlugins": {
+    "superpowers@superpowers-dev": true,
     "html-plan@claude-community": true
   },
   "extraKnownMarketplaces": {
+    "superpowers-dev": {
+      "source": {
+        "source": "github",
+        "repo": "obra/superpowers",
+        "ref": "522986dabe61efd8bee711a6ffe30df679cf6195"
+      }
+    },
     "claude-community": {
       "source": {
         "source": "github",

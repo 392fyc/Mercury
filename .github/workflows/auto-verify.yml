@@ -59,10 +59,8 @@ jobs:
           python-version: '3.12'
       - name: PyYAML, so the rendered deploy workflows are read back by a real YAML parser (#688)
         run: python -m pip install PyYAML==6.0.3
-      - name: Upstream adapters regenerate the committed files (line endings normalised) (#668)
-        run: |
-          python -B packs/plan/build/generate.py --check
-          python -B packs/subagent-dev/build/generate.py --check
+      - name: Check the generated plan skill (#668)
+        run: python -B packs/plan/build/generate.py --check
       - name: Installed packs are in sync and the installer behaves (#674, #680, #686, #833)
         run: |
           python -B tools/mercury.py check --target .
@@ -160,10 +158,8 @@ jobs:
           python-version: '3.12'
       - name: PyYAML, so the rendered deploy workflows are read back by a real YAML parser (#688)
         run: python -m pip install PyYAML==6.0.3
-      - name: Upstream adapters regenerate the committed files (line endings normalised) (#668)
-        run: |
-          python -B packs/plan/build/generate.py --check
-          python -B packs/subagent-dev/build/generate.py --check
+      - name: Check the generated plan skill (#668)
+        run: python -B packs/plan/build/generate.py --check
       - name: Installed packs are in sync, and the core and paseo packs' scripts (#674, #686, #833)
         run: |
           python -B tools/mercury.py check --target .
