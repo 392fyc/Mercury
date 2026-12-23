@@ -470,7 +470,7 @@ class ExternalTarget(unittest.TestCase):
         self.settings_release()
         tool, folder, outside = load_tool(), self.dst / ".claude", self.dst.parent / "outside"
         write(folder / "settings.json", "{}")
-        original = tool.plan
+        original = tool.report_lines  # the last step before the writes, after Git has read the paths
 
         def swap(*args, **kwargs):
             result = original(*args, **kwargs)
@@ -482,7 +482,7 @@ class ExternalTarget(unittest.TestCase):
                 folder.symlink_to(outside, target_is_directory=True)
             return result
 
-        with patch.object(tool, "plan", swap), contextlib.redirect_stderr(io.StringIO()) as err:
+        with patch.object(tool, "report_lines", swap), contextlib.redirect_stderr(io.StringIO()) as err:
             code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
         self.assertEqual(code, 2)
         self.assertRegex(err.getvalue(), r"target: .*\.claude")  # the wording depends on the Python version
