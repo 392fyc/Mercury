@@ -1,21 +1,35 @@
 # Working with Superpowers
 
-Use the [pinned native plugin](../UPSTREAM.md) when available. If missing, report it and follow
-this workflow manually. Read applicable rules, decisions and the project's KB entry if present.
+Use the [pinned native plugin](../UPSTREAM.md). Read applicable rules, decisions and the project's KB entry if present.
 Carry forward earlier results and requirements added in conversation. Check
 external facts against their sources. These rules take precedence over conflicting skill steps.
 Where a project has no issue tracker and no Issue requirement, use its approved local task
 record wherever this guide says Issue, including approval status and verification results.
+
+## If the skills are missing
+
+The host may still be downloading the plugin, or the project is not trusted there yet. Claude Code also
+lacks the skills when it is started below the project root, because it
+[reads the project settings only from the folder it starts in](https://code.claude.com/docs/en/settings).
+Tell the user which host lacks the skills and ask them to check again in a resumed or new session at the
+project root. Until then follow this workflow manually. A subagent or short-lived worker says so in its
+final reply. Do not start another session yourself, skip the rules silently, or change settings or permissions
+to load the plugin. The user of that computer handles installation and repair.
+
+On Claude Code, Mercury's read-only roles (reviewer, acceptance, design, research) have no skill tool.
+They follow their role file and do not report missing skills.
 
 ## Who does the work
 
 - A user assignment or approved plan defines team work. Missing labels do not cancel assignments.
   Check the Issue, plan and request records. Hold only the unclear part. For individual work use
   the native workflow within the same authorization, Git and project limits.
-- Assign work to the responsible seats first. Within their own tasks, seats may load applicable
-  skills by description and use native helpers, including subagent-driven development and parallel
-  investigation. A skill grants no new task, permission, model budget or background work.
-  Use approved models. Start the visual companion only on user request, with telemetry off by default.
+- Assign work to the responsible seats first. Before starting their own tasks, seats and their
+  subagents must check Superpowers and load all applicable skills. They may use native helpers,
+  including subagent-driven development and parallel investigation. A skill grants no new task, permission, model budget or background work.
+  Use approved models. Offer the visual companion the way the skill describes. Telemetry stays off through
+  `SUPERPOWERS_DISABLE_TELEMETRY=1`. The installer sets it for Claude Code. Set it in the environment
+  on other hosts before starting the companion.
 - Each child inherits at most the intersection of the seat's roles, the parent's current assignment,
   its named task and paths, and project and host limits. Pass these limits and the checks explicitly.
   Give it only its part of a shared plan. An assignment to verify does not authorize implementation.
@@ -54,8 +68,20 @@ plan header. Omit the spec review field when the spec was waived.
 
 > **Mercury assignment** (takes precedence over REQUIRED SUB-SKILL above).
 > Issue: project task link. Integrator: owning seat. Spec review: non-author seat.
-> Task 1: implementation seat, allowed files, checks, then hand back for commit.
-> Task 2: verification seat, evidence. Task 3: reviewer seat, exact candidate.
+>
+> | Task | Seat | Skill | Files | Checks | Dependencies |
+> |---|---|---|---|---|---|
+> | 1. Implement | Builder | test-driven-development | Named write paths | Targeted tests | Approved plan |
+> | 2. Review | Reviewer | none (read-only role) | Frozen diff | Acceptance criteria | Task 1 committed |
+
+After the user approves the plan, the integrator hands each task that belongs to another seat to that seat
+and names the skill, files, checks and starting commit. With Paseo, send one request per task.
+Start Claude Code seats at the root of the main checkout or a worktree, not in a subfolder, so they
+load the project settings.
+The integrator does its own tasks locally. Tasks may run at the same time when their dependencies are met
+and their files do not overlap. Freeze a candidate while it is reviewed or accepted. The seat returns its
+result, evidence and the plugin's own task record. The integrator checks them, commits changes or settles
+a read-only result, updates the plan and sends the next task. A result that fails goes back to its seat.
 
 Keep the short plan, progress and decisions in the Issue. Keep private content out of public documents.
 

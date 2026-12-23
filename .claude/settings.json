@@ -128,7 +128,8 @@
     ]
   },
   "env": {
-    "SUPERPOWERS_DISABLE_TELEMETRY": "1"
+    "SUPERPOWERS_DISABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_SYNC_PLUGIN_INSTALL": "1"
   },
   "enabledPlugins": {
     "superpowers@superpowers-dev": true,

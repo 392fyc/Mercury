@@ -8,7 +8,7 @@ The project chooses its execution and publication policy. The starting prompt na
 The integration role includes Git writes. Integration is per pull request: an agent with the role integrates the
 pull requests it opened or was handed; any other pull request is integrated by the user-facing session that owns it.
 A single executor may handle routine work. Follow `.mercury/packs/superpowers/docs/workflow.md`.
-Within an authorized assignment, skills may load by description. Project and host limits still apply.
+Check the Superpowers skills before starting and load each one that applies, in subagents too. Project and host limits still apply.
 
 ## Task input
 

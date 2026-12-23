@@ -47,6 +47,8 @@ Enabling the tools remains the user's decision.
 Dispatch work covered by the user's goal and the recipient's role. When a step depends on a user decision,
 hold that step and continue independent work.
 
+For an approved plan, dispatch from the plan's own **Mercury assignment** table, as “Written design and plan”
+in `.mercury/packs/superpowers/docs/workflow.md` describes.
 Allocate work to the assigned seats first. Within a seat
 follow `.mercury/packs/superpowers/docs/workflow.md`. A plugin's internal review cannot take
 another seat's assignment. Only the integrator writes Git, even in subagent-driven development.

@@ -1,9 +1,0 @@
-# Substitute verified absolute paths at the pinned revision before enabling.
-# task-done can run arbitrary commands. Apply the workflow checks on every use.
-# Windows command spelling can affect enforcement. Test task-done with -- in an isolated worktree.
-prefix_rule(pattern = ["bash", "<PLUGIN_ROOT>/skills/subagent-driven-development/scripts/sdd-workspace"], decision = "allow")
-prefix_rule(pattern = ["bash", "<PLUGIN_ROOT>/skills/subagent-driven-development/scripts/sdd-repo"], decision = "allow")
-prefix_rule(pattern = ["bash", "<PLUGIN_ROOT>/skills/subagent-driven-development/scripts/task-brief"], decision = "allow")
-prefix_rule(pattern = ["bash", "<PLUGIN_ROOT>/skills/subagent-driven-development/scripts/review-package"], decision = "allow")
-prefix_rule(pattern = ["bash", "<PLUGIN_ROOT>/skills/executing-plans/scripts/task-start"], decision = "allow")
-prefix_rule(pattern = ["bash", "<PLUGIN_ROOT>/skills/executing-plans/scripts/task-done"], decision = "allow")

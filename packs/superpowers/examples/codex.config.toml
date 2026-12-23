@@ -1,7 +1,0 @@
-[marketplaces.superpowers-dev]
-source_type = "git"
-source = "https://github.com/obra/superpowers.git"
-ref = "522986dabe61efd8bee711a6ffe30df679cf6195"
-
-[plugins."superpowers@superpowers-dev"]
-enabled = true

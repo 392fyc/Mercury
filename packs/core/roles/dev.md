@@ -2,6 +2,7 @@
 description: "Use for an explicitly assigned, bounded implementation task when the user or an agreed plan calls for a separate worker. Changes only its explicit write scope, preserves concurrent work, and returns fresh verification evidence."
 claude:
   model: sonnet
+  skills: "superpowers:test-driven-development, superpowers:verification-before-completion"
 codex:
   model: gpt-6.3-astra
   model_reasoning_effort: medium
@@ -15,6 +16,12 @@ evidence. Read the project's instruction files (AGENTS.md, and CLAUDE.md or .cla
 relevant contracts before editing. Use `.mercury/packs/core/docs/mercury-task-contract.md`
 for task and receipt requirements and
 `.mercury/packs/core/docs/mercury-harness-ownership.md` for managed-file boundaries.
+
+## Skills
+
+Use `superpowers:test-driven-development` for behavior changes and `superpowers:verification-before-completion` before
+reporting. Load `superpowers:systematic-debugging` before fixing a fault. Load them yourself where the host has not
+preloaded them. If a skill is unavailable, say so in the report.
 
 ## Explanation and reasoning
 

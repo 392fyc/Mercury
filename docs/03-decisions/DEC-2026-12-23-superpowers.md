@@ -1,28 +1,26 @@
-# DEC-2026-12-23 · Superpowers ships with Mercury
+# DEC-2026-12-23 · Superpowers is configured with Mercury
 
-[Issue #893](https://github.com/392fyc/Mercury/issues/893#issuecomment-7976163502) records the
-user's decision on 2026-12-23 in English.
+On 2026-12-23 the user decided that Superpowers is Mercury's standard workflow and that every
+connected project gets it configured automatically. The user said “已经在利用Mercury的项目，或新引入Mercury的项目，都应该自动配置superpowers的全部原生能力”
+([decision](https://github.com/392fyc/Mercury/issues/893#issuecomment-7976163502),
+[approved plan](https://github.com/392fyc/Mercury/issues/893#issuecomment-7984431793)).
+Mercury configures projects and does not install or repair the plugin. The user clarified
+“插件没装上或坏了自己负责，Mercury不是installer” ([source](https://github.com/392fyc/Mercury/issues/893#issuecomment-7995928387)).
 
-> Superpowers ships with Mercury to all downstream projects, and the old workflow it replaces is deleted.
+There is no per-project opt-out. The installer manages the marketplace pins and plugin switches
+for Claude Code and Codex, the Claude installation and telemetry variables, the Pi package declaration
+and one ignore block. The lock identifies those entries. The project owns all other settings.
+Antigravity needs installation per computer. Claude Code's terminal interface needs it per project.
 
-Every installation receives the same development rules. The pinned native plugin replaces the
-separate generated subagent workflow so projects have one procedure to follow. Projects own
-activation. If the plugin is missing, report it and follow the installed rules manually.
+Every seat and subagent checks and follows the applicable skills. On Claude Code the read-only roles have no
+skill tool and follow their role file. Mercury adds team assignments,
+controlled Git and independent review. The approved [task plan](../superpowers/plans/README.md) assigns
+the work. Only the integrator writes Git. Independent review covers the full range before push.
 
-The [Claude Code results](https://github.com/392fyc/Mercury/issues/893#issuecomment-7936994481)
-cover resuming after compaction. The [commit checks](https://github.com/392fyc/Mercury/issues/893#issuecomment-7936672483)
-and [Codex results](https://github.com/392fyc/Mercury/issues/893#issuecomment-7940092568) document
-who committed. [Antigravity removal](https://github.com/392fyc/Mercury/issues/893#issuecomment-7976007358)
-was verified separately. [Pi and Antigravity checks](https://github.com/392fyc/Mercury/pull/898)
-covered skill loading without establishing end-to-end team delivery on those hosts.
-These checks do not establish safe removal on every host or worktree
-retirement with plugin leftovers.
+Claude helper permissions require separate consent from the computer's user and affect all their projects.
+Allowing `task-done` lets it run arbitrary commands that an outer command check may miss. Use it only
+for an authorized check. Keep the existing role, sandbox and permission limits.
 
-Mercury itself selected the retired `subagent-dev` pack. Projects that did the same must remove
-that name from `packs` in `.mercury/config.json` and any `mercury-subagent-driven-development`
-entry from `params.skip_skills` before updating. Run `apply` with the new release and the original
-lock so the installer can check and retire the old files. Other projects need no selection change.
-
-Skills stay within the assigned task and existing authorization. Only the PR integrator writes Git.
-Independent review still covers the full publishing range before push. Projects with the KB pack
-link [working documents](../superpowers/README.md) from the Issue. Others keep specs and plans in the Issue itself.
+Installed files alone do not establish that a session loaded the skills. Verify that in the host.
+The installation checks do not establish end-to-end team delivery on every host or safe worktree
+retirement with local plugin files.
