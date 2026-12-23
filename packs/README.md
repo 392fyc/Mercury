@@ -558,9 +558,10 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 
 Opt in by selecting `superpowers` in place of `subagent-dev`. The installer rejects both together.
 Mercury still uses the legacy adapter, pending a successful real-task trial and separate retirement.
-The new pack supplies a [pin and adoption guide](superpowers/UPSTREAM.md), inert Claude Code and Codex
-examples, and [team rules](superpowers/docs/workflow.md). Each project owns activation, host
-permissions, KB indexes, updates and removal. Applying the pack does not install or start the plugin.
+The pack supplies a [pin and adoption guide](superpowers/UPSTREAM.md) for Claude Code, Codex, Pi and
+Antigravity, inert examples for Claude Code and Codex, and [team rules](superpowers/docs/workflow.md).
+Each project owns activation, host permissions, KB indexes, updates and removal.
+Applying the pack does not install or start the plugin.
 
 ## The Graphify pack
 
