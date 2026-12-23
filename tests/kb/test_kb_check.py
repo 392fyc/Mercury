@@ -128,10 +128,29 @@ class KbCheckTests(unittest.TestCase):
         self.append("01-rules/principles.md", "\n[abs](/docs/01-rules/principles.md)\n")
         self.assert_problem("link /docs/01-rules/principles.md starts with /")
 
+    def test_dates_in_specs_and_plans_are_not_chapter_numbers(self):
+        for folder, names in (
+            ("specs", ["2026-12-23-a-design.md", "2026-12-23-b-design.md", "2026-12-24-c-design.md"]),
+            ("plans", ["2026-12-23-a.md", "2026-12-24-b.md"]),
+        ):
+            self.append("README.md", f"[{folder}]({folder}/README.md)\n")
+            self.write(f"{folder}/README.md", "| Document | Status |\n|---|---|\n")
+            for name in names:
+                self.write(f"{folder}/{name}", "# Draft\n")
+                self.append(f"{folder}/README.md", f"| [{name}]({name}) | draft |\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+
     def test_numbered_names_must_not_repeat(self):
         self.write("01-decisions/README.md", "# Decisions\n")
         self.append("README.md", "\n[decisions](01-decisions/README.md)\n")
         self.assert_problem("numbered names repeat 01: 01-decisions, 01-rules")
+
+    def test_four_digit_chapter_numbers_still_must_be_unique(self):
+        for name in ("2026-a.md", "2026-b.md"):
+            self.write(f"01-rules/{name}", "# Rule\n")
+            self.append("01-rules/README.md", f"| [{name}]({name}) | current |\n")
+        self.assert_problem("numbered names repeat 2026: 2026-a.md, 2026-b.md")
 
     def test_an_unlinked_subdirectory_fails(self):
         self.write("01-rules/sub/README.md", "# Sub\n")

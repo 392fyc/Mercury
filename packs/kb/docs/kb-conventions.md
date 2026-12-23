@@ -34,7 +34,8 @@ remove the old row and record, preserve required sources at fixed commits and ne
   list each local Markdown document in a table. Link the document in the first cell. Give it a
   `Status` or `状态` column and one line on when to read it. Keep status only in this index.
   `current` / `现行` is a basis for work. `draft` / `草稿` belongs to open work and cannot govern it.
-- Numbers are optional. Use a number only once per directory. Keep no archive or history directory.
+- Numbers are optional. Use a number only once per directory. A leading `YYYY-MM-DD-` is exempt from numbering.
+  Keep no archive or history directory.
   Git history, Issues and PRs hold history. For past wording use links such as
   `https://github.com/<owner>/<repo>/blob/<sha>/<path>`.
 - Use relative Markdown links inside the KB. In Obsidian disable **Use [[Wikilinks]]** for new links.

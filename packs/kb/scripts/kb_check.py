@@ -20,7 +20,7 @@ STATUSES = {"current": "current", "现行": "current", "draft": "draft", "草稿
 STATUS_HEADERS = {"status", "状态"}
 ARCHIVE = re.compile(r"^(\d+[-_]|_)?(archive|archived|history)$", re.I)
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
-NUMBERED = re.compile(r"^(\d+)-")
+NUMBERED = re.compile(r"^(?!\d{4}-\d{2}-\d{2}-)(\d+)-")
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 WIKILINK = re.compile(r"!?\[\[([^\]|#^]*)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
 

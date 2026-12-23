@@ -21,6 +21,7 @@ external facts against their sources. These rules take precedence over conflicti
   send to yourself. Leave blocked work with its owner and report it. Never silently reassign a
   seat or model. Internal checks (including builder checks and final skill reviews) cannot replace
   an assigned reviewer, blind acceptance or independent PR review.
+  Reviewer seats inspect the diff and existing logs and must not run test fixtures that write Git.
 
 ## Written design and plan
 
@@ -31,6 +32,7 @@ link to the exact text where all assignees can read it. For work beyond those ed
 the normal approval process. Assignment boundaries, Git limits and independent review of
 the full range before push still apply.
 
+Keep drafts under review unchanged until feedback arrives or you withdraw the request.
 When a team task needs a spec, name a non-author reviewer before brainstorming.
 
 1. Chat approval allows writing the spec. Record it as `draft` and send the written version to the
