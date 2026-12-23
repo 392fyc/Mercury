@@ -1565,7 +1565,8 @@ def setting_changes(data, old, new, what):
         node, parents = data, []
         for key in path[:-1]:
             parents.append((node, key))
-            node = node.setdefault(key, {})
+            # Looking up a retired key must not create or prune any ancestors.
+            node = node.setdefault(key, {}) if path in wanted else node.get(key, {})
             if not isinstance(node, dict):
                 raise error
         key = path[-1]
@@ -1579,10 +1580,6 @@ def setting_changes(data, old, new, what):
                 raise error
             current = items[indices[0]] if indices else ABSENT
         if current is expected or (type(current) is type(expected) and current == expected):
-            if current is ABSENT:
-                for parent, name in reversed(parents):
-                    if not parent[name]:
-                        del parent[name]
             continue
         prior = previous.get(path, ABSENT)
         if current is not ABSENT and (type(current) is not type(prior) or current != prior):
@@ -1734,9 +1731,11 @@ def edit_toml(text, old, new, what):
                 if not re.fullmatch(r"""(?:true|false|"[^"\\]*"|'[^']*')\s*(?:#[^\n]*)?\n?""", line[prefix:]):
                     raise ValueError
                 if value is ABSENT:
-                    del lines[i]
-                    if name not in expected.get(section, {}):
-                        del lines[first]
+                    # Keep project comments even when their key or table disappears.
+                    # Managed literals and names contain no '#' characters.
+                    for index in ([i] if name in expected.get(section, {}) else [i, first]):
+                        comment = lines[index].find("#")
+                        lines[index] = lines[index][comment:] if comment >= 0 else ""
                 else:
                     tail = re.search(r"\s*(?:#[^\n]*)?\n?\Z", line[prefix:])[0]
                     lines[i] = line[:prefix] + json.dumps(value) + tail

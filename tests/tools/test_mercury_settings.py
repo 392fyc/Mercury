@@ -150,3 +150,16 @@ class Settings(unittest.TestCase):
         data = {CLAUDE: b'{"enabledPlugins":{"superpowers@superpowers-dev":1}}'}
         cfg = state(path=["enabledPlugins", "superpowers@superpowers-dev"], value=True)
         self.assertTrue(T.plan_settings(data.get, cfg, {}).conflicts)
+
+    def test_removal_preserves_toml_comments_on_managed_lines(self):
+        text = ('# project\r\n[plugins."superpowers@superpowers-dev"] # scope\r\n'
+                'enabled = true  # keep this note\r\n[agents]\r\nn = 2')
+        old = state(CODEX, ["plugins", "superpowers@superpowers-dev", "enabled"], True)
+        self.assertEqual(T.edit_toml(text, old["files"][CODEX], [], CODEX),
+                         "# project\r\n# scope\r\n# keep this note\r\n[agents]\r\nn = 2")
+
+    def test_already_absent_key_leaves_an_empty_project_table(self):
+        old = state()["files"][CLAUDE] + state(path=["enabledPlugins", "superpowers@superpowers-dev"],
+                                              value=True)["files"][CLAUDE]
+        result = T.edit_json('{"env": {}, "enabledPlugins": {"superpowers@superpowers-dev": true}}', old, [], CLAUDE)
+        self.assertEqual(result, '{"env": {}}')
