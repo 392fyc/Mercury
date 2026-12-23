@@ -1924,20 +1924,28 @@ def parse_settings_lock(data):
 
 def settings_ignore_problems(target, proposed):
     """Evaluate the proposed rules with the actual index, including local excludes and tracked files."""
-    gitdir = git_bytes(target, ["rev-parse", "--absolute-git-dir"], "settings index").decode().rstrip("\r\n")
     dirs = [rule[1:] for rule in IGNORE_LINES if rule.startswith("/")]
     paths = [*MANAGED_SETTINGS, *dirs]
-    with tempfile.TemporaryDirectory(prefix="mercury-settings-") as tmp:
-        root = Path(tmp)
-        (root / IGNORE_REL).write_bytes(proposed)
-        for rel in MANAGED_SETTINGS:
-            nested = (Path(rel).parent / IGNORE_REL).as_posix()
-            check_inside(target, nested, "ignore rules")
-            (root / rel).parent.mkdir(exist_ok=True)
-            if (target / nested).is_file():
-                (root / nested).write_bytes((target / nested).read_bytes())
-        args = ["git", "--git-dir", gitdir, "--work-tree", tmp, "check-ignore", "-v", "-z", "--stdin"]
-        r = subprocess.run(args, cwd=tmp, input=("\0".join(paths) + "\0").encode(), capture_output=True)
+    nested = [(Path(rel).parent / IGNORE_REL).as_posix() for rel in MANAGED_SETTINGS]
+    for name in nested:
+        check_inside(target, name, "ignore rules")
+
+    def query(root, *options):
+        args = ["git", *options, "check-ignore", "-v", "-z", "--stdin"]
+        return subprocess.run(args, cwd=root, input=("\0".join(paths) + "\0").encode(), capture_output=True)
+
+    if (target / IGNORE_REL).is_file() and (target / IGNORE_REL).read_bytes() == proposed:
+        r = query(target)
+    else:
+        gitdir = git_bytes(target, ["rev-parse", "--absolute-git-dir"], "settings index").decode().rstrip("\r\n")
+        with tempfile.TemporaryDirectory(prefix="mercury-settings-") as tmp:
+            root = Path(tmp)
+            (root / IGNORE_REL).write_bytes(proposed)
+            for name in nested:
+                (root / name).parent.mkdir(exist_ok=True)
+                if (target / name).is_file():
+                    (root / name).write_bytes((target / name).read_bytes())
+            r = query(root, "--git-dir", gitdir, "--work-tree", tmp)
     if r.returncode not in (0, 1):
         raise BuildError(f"cannot inspect settings ignore rules in {target}")
     fields = iter(r.stdout.decode("utf-8").split("\0"))
@@ -1964,7 +1972,10 @@ def private_settings(target, rels):
             continue
         root = Path(os.fsdecode(record[9:].split(b"\0", 1)[0]))
         if not root.is_dir():
-            raise BuildError(f"cannot inspect worktree {root}")
+            if any(field.split(b" ", 1)[0] == b"prunable" for field in record.split(b"\0")):
+                continue
+            raise BuildError(f"cannot inspect worktree {root}: mount it and retry. Only for a retired worktree, "
+                             "run git worktree unlock on that path, then git worktree prune.")
         if not root.samefile(target):
             roots.append(root)
     problems = []

@@ -269,6 +269,30 @@ class ExternalTarget(unittest.TestCase):
                     self.assertNotIn("secret-x", out)
                     self.assertEqual(self.snapshot(), before)
 
+    def test_only_prunable_missing_worktrees_are_skipped(self):
+        self.settings_release()
+        git(self.dst, "commit", "--allow-empty", "-qm", "initial")
+        other = self.dst.parent / "offline"
+        git(self.dst, "worktree", "add", "--detach", "--lock", str(other))
+        other.rename(other.with_name("unmounted"))
+        before = self.snapshot()
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 2, out)
+        self.assertIn("offline", out)
+        self.assertEqual(self.snapshot(), before)
+        git(self.dst, "worktree", "unlock", str(other))
+        self.assertIn("prunable", git(self.dst, "worktree", "list", "--porcelain"))
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 0, out)
+
+    def test_installed_settings_check_when_temporary_storage_is_unavailable(self):
+        from unittest.mock import patch
+        self.settings_release()
+        self.assertEqual(self.install("--packs", "core,extra")[0], 0)
+        tool = load_tool()
+        with patch.object(tool.tempfile, "TemporaryDirectory", side_effect=OSError("no temporary folder")):
+            self.assertEqual(tool.main(["check", "--source", str(self.src), "--target", str(self.dst)]), 0)
+
     def test_a_private_copy_in_another_worktree_stops_the_install(self):
         self.private_copy(other=True)
         before = self.snapshot()
