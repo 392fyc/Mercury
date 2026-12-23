@@ -289,6 +289,21 @@ class ExternalTarget(unittest.TestCase):
                     self.assertNotIn("secret-x", out)
                     self.assertEqual(self.snapshot(), before)
 
+    def test_self_apply_also_checks_private_copies(self):
+        self.settings_release()
+        self.dst = self.src
+        write(self.dst / CONFIG, '{"schema_version":1,"packs":["core","extra"]}')
+        write(self.dst / ".gitignore", "/.claude/settings.json\n")
+        write(self.dst / ".claude/settings.json", '{"env":{"LOCAL":"private-value"}}')
+        before = self.snapshot()
+        for mode, args in [("install", ["--dry-run"]), ("apply", [])]:
+            with self.subTest(mode=mode):
+                code, out = self.install(*args, mode=mode)
+                self.assertEqual(code, 1, out)
+                self.assertIn(".claude/settings.json: private ignored copy", out)
+                self.assertNotIn("private-value", out)
+                self.assertEqual(self.snapshot(), before)
+
     def test_private_copy_in_a_separate_gitdir_main_checkout(self):
         main = self.dst.parent / "main"
         git(self.dst.parent, "init", "-q", "--separate-git-dir", str(main.parent / "metadata"), str(main))

@@ -2572,7 +2572,7 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
                              "or preview with --dry-run")
         print(f"mercury: source commit {src.commit}" + ("" if published else " (NOT on origin/master: preview only, nothing can be written)"))
     selected, chash, extras, cfg_raw = prepare_config(src, target, master, packs_arg, may_create, params_arg)
-    P = plan(src, target, selected, chash, extras, external, same, adopt_local, installing=external and (apply or dry))
+    P = plan(src, target, selected, chash, extras, external, same, adopt_local, installing=apply or dry)
     P.config_create = cfg_raw
     hit = ignored_paths(target, managed_paths(P)) if external else []
     if hit and not dry:
