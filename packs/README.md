@@ -77,8 +77,8 @@ every project and cannot be combined with `enabled: false`.
   supplies this declaration. It owns the pinned marketplace and enabled plugin in the Claude and
   Codex project settings, the two Claude environment switches and one Pi package. The installer
   preserves other keys, comments and ordering. `install`, `apply` and `check` read the Codex TOML and need
-  Python 3.11 or later. Add a new managed key at the end of its file's list: anywhere else, updating a PR
-  that is still open writes the keys in another order than one fresh edit, and the update check refuses it.
+  Python 3.11 or later. Add a new managed key at the end of its file's list. Placed earlier, it can make the
+  update of a PR that is still open differ from one fresh edit, and the update check refuses that.
   Use ordinary table headers and single-line keys for changes. Matching inline values are adopted
   as written. If an inline table needs an edit, convert it to ordinary tables before retrying.
   The lock's separate `settings` field records those values and which files the installer created.

@@ -1484,7 +1484,7 @@ def atomic_write(target, name, data):
     """Replace target/name without ever leaving it half written. The temporary file is created exclusively (an existing
     file or link of that name is refused, never followed or overwritten) and removed again if anything fails."""
     path, tmp = target / name, tmp_name(target / name)
-    check_inside(target, tmp.name, f"{name} temporary file")
+    check_inside(target, tmp.relative_to(target).as_posix(), f"{name} temporary file")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     try:
         fd = os.open(tmp, flags, 0o666)
@@ -2566,6 +2566,7 @@ def dry_report(P, target, hit):
 def stop_if_changed(target, before, names):
     """A host or the user can save a shared file during the run. Never replace that with a copy planned from other bytes."""
     for name in names:
+        check_inside(target, name, "target")  # a folder can also have become a link since planning
         path = target / name
         if (path.read_bytes() if path.is_file() else None) != before[name]:
             raise BuildError(f"{name} changed while this command was running and was left alone; run the command again")

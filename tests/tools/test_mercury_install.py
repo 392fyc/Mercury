@@ -464,6 +464,31 @@ class ExternalTarget(unittest.TestCase):
                 self.assertEqual(code, 0, out)
                 self.assertIn(b"New" if last is new else b"Old", (self.dst / rel).read_bytes())
 
+    def test_a_folder_replaced_by_a_link_during_the_run_is_refused(self):
+        from unittest.mock import patch
+
+        self.settings_release()
+        tool, folder, outside = load_tool(), self.dst / ".claude", self.dst.parent / "outside"
+        write(folder / "settings.json", "{}")
+        original = tool.plan
+
+        def swap(*args, **kwargs):
+            result = original(*args, **kwargs)
+            folder.rename(outside)  # the link leads to the same bytes
+            if sys.platform == "win32":
+                import _winapi
+                _winapi.CreateJunction(str(outside), str(folder))
+            else:
+                folder.symlink_to(outside, target_is_directory=True)
+            return result
+
+        with patch.object(tool, "plan", swap), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
+        self.assertEqual(code, 2)
+        self.assertIn("refusing to follow a link at .claude", err.getvalue())
+        self.assertEqual([path.name for path in outside.iterdir()], ["settings.json"])
+        self.assertEqual((outside / "settings.json").read_bytes(), b"{}")
+
     def test_ignore_rules_are_judged_as_written(self):
         self.settings_release()
         # Leave the settings untracked, but seed the other pack outputs so Git cannot ignore them.
