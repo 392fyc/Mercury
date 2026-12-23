@@ -67,7 +67,9 @@ session's list before use, as the first resume did not refresh it.
 
 ### Pi
 
-From the project root, install the [project package](https://docs.earendil.com/pi/latest/packages):
+Both local install and removal require project trust. Review the project and package before
+trusting the project or adding `--approve` for one command. From the project root, install the
+[project package](https://docs.earendil.com/pi/latest/packages):
 
 ```sh
 pi install -l git:github.com/obra/superpowers@522986dabe61efd8bee711a6ffe30df679cf6195
@@ -93,7 +95,7 @@ This plugin uses skill descriptions on agy without a startup hook. All four `gem
 probes loaded `using-superpowers` and `brainstorming`. Verify both in a fresh design session given
 [reported activation failures](https://github.com/obra/superpowers/issues/2750).
 
-The Pi and agy probes did not test an end-to-end team task or removal.
+Neither Pi nor agy was tested on an end-to-end team task.
 
 ### Helper permissions
 
@@ -148,5 +150,6 @@ codex plugin marketplace remove superpowers-dev
 pi remove -l git:github.com/obra/superpowers@522986dabe61efd8bee711a6ffe30df679cf6195
 ```
 
-For agy, verify the ignored plugin checkout has no local work before retiring just that directory
+On Windows, Pi 1.11.0 removed the package entry and its local checkout.
+For agy (removal untested), verify the ignored plugin checkout has no local work before retiring just that directory
 and its project-specific ignore entry. Restart the host and verify the skills are gone.
