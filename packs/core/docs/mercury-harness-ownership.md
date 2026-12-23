@@ -23,6 +23,9 @@ Mercury owns the following files and sections. The lock records file and section
 
 Do not edit managed content by hand. A hand edit or a conflicting value stops the next `apply`.
 Missing managed settings are restored.
+Before taking an update that first tracks a host settings file, check each local worktree for private
+copies and move them aside. CI cannot see local or global excludes. Use git-safe where installed
+to avoid overwriting ignored files during a fast-forward.
 Change managed content through a Mercury Issue and pull request against the pack source or installer.
 Run `python tools/mercury.py apply --target <project> --source-commit <released-commit>` from a Mercury
 checkout to deliver the change.

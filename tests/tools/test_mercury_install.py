@@ -346,6 +346,40 @@ class ExternalTarget(unittest.TestCase):
             self.assertEqual(self.install(mode="apply")[0], 2)
             self.assertEqual(self.snapshot(), before)
 
+    def test_settings_preflight_respects_relative_excludes(self):
+        self.settings_release()
+        git(self.dst, "config", "core.excludesFile", ".local/git-excludes")
+        write(self.dst / ".local/git-excludes", ".pi/\n")
+        before = self.snapshot()
+        for args in [("--dry-run",), ()]:
+            code, out = self.install("--packs", "core,extra", *args)
+            self.assertEqual(code, 1, out)
+            self.assertIn(".pi/settings.json: ignored by", out)
+            self.assertIn("git-excludes:1", out)
+            self.assertEqual(self.snapshot(), before)
+
+    def test_settings_preflight_allows_retry_after_interruption(self):
+        from unittest.mock import patch
+
+        self.settings_release()
+        write(self.dst / ".gitignore", "/.codex/config.toml\n")
+        tool = load_tool()
+        original = tool.atomic_write
+
+        def interrupt(target, name, data):
+            original(target, name, data)
+            if name == ".codex/config.toml":
+                raise OSError("interrupted after writing Codex settings")
+
+        with patch.object(tool, "atomic_write", interrupt), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
+        self.assertEqual(code, 2)
+        self.assertIn("interrupted after writing", err.getvalue())
+        self.assertFalse((self.dst / LOCK).exists())
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.install(mode="check")[0], 0)
+
     def test_ignore_rules_are_judged_as_written(self):
         self.settings_release()
         # Leave the settings untracked, but seed the other pack outputs so Git cannot ignore them.

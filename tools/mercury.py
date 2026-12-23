@@ -1794,7 +1794,8 @@ def plan_settings(read, declared, recorded):
         return result
     old, new = recorded.get("files", {}), declared.get("files", {})
     created = set(recorded.get("created", []))
-    for rel in sorted(old.keys() | new.keys() | {IGNORE_REL}):
+    # Publish the exceptions first so a retry cannot mistake a new settings file for a private copy.
+    for rel in [IGNORE_REL, *sorted(old.keys() | new.keys())]:
         before = read(rel)
         if rel == IGNORE_REL:
             prev, want = recorded.get("ignore", []), declared.get("ignore", [])
@@ -1940,6 +1941,15 @@ def settings_ignore_problems(target, proposed):
         r = query(target)
     else:
         gitdir = git_bytes(target, ["rev-parse", "--absolute-git-dir"], "settings index").decode().rstrip("\r\n")
+        # Git would otherwise resolve relative excludes against the temporary worktree.
+        cfg = subprocess.run([*GIT, "config", "--path", "--get", "core.excludesFile"],
+                             cwd=target, capture_output=True)
+        if cfg.returncode not in (0, 1):
+            raise BuildError(f"cannot read core.excludesFile in {target}")
+        excludes = os.fsdecode(cfg.stdout.rstrip(b"\r\n"))
+        options = []
+        if excludes and not Path(excludes).is_absolute():
+            options = ["-c", f"core.excludesFile={target / excludes}"]
         with tempfile.TemporaryDirectory(prefix="mercury-settings-") as tmp:
             root = Path(tmp)
             (root / IGNORE_REL).write_bytes(proposed)
@@ -1947,7 +1957,7 @@ def settings_ignore_problems(target, proposed):
                 (root / name).parent.mkdir(exist_ok=True)
                 if (target / name).is_file():
                     (root / name).write_bytes((target / name).read_bytes())
-            r = query(root, "--git-dir", gitdir, "--work-tree", tmp)
+            r = query(root, *options, "--git-dir", gitdir, "--work-tree", tmp)
     if r.returncode not in (0, 1):
         raise BuildError(f"cannot inspect settings ignore rules in {target}")
     fields = iter(r.stdout.decode("utf-8").split("\0"))

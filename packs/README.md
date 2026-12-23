@@ -405,8 +405,10 @@ read-only one that `merge` uses for `mercury.py check`, and it never talks to th
    - for `.claude/settings.json`, `.codex/config.toml`, `.pi/settings.json` and `.gitignore`, replay the declared
      settings of the verified release against the merge base. Both the resulting bytes and the settings lock
      must match. Existing modes stay unchanged. New files must be regular, non-executable files. An update
-     cannot introduce a host settings file ignored at the base. Run the installer locally first so it can
-     check other worktrees for private copies and preserve them before tracking the file.
+     cannot introduce a host settings file ignored by the project's rules at the base. CI cannot see
+     private copies hidden by local or global excludes. Before first checkout of the update on each machine,
+     check all worktrees and move private settings aside. Use git-safe where installed. Its fast-forward
+     refuses to overwrite ignored files, while a default Git checkout can silently replace them.
    - `.mercury/config.json` must not change, and no path outside these kinds may change;
    - nothing of the project area may change: `.mercury/local.json`, anything under `.mercury/local/`, any path that the old
      or the new lock records in its `local` section (outputs and sources), and the `local` section itself. One exception
