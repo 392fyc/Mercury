@@ -151,5 +151,6 @@ pi remove -l git:github.com/obra/superpowers@522986dabe61efd8bee711a6ffe30df679c
 ```
 
 On Windows, Pi 1.11.0 removed the package entry and its local checkout.
-For agy (removal untested), verify the ignored plugin checkout has no local work before retiring just that directory
-and its project-specific ignore entry. Restart the host and verify the skills are gone.
+For agy (removal untested), remove any entry dedicated to Superpowers from `.agents/plugins.json`,
+preserving shared paths. Check for local work before retiring only the ignored plugin checkout
+and its own ignore entry. Restart the host and verify the skills are gone.
