@@ -2560,6 +2560,20 @@ def dry_report(P, target, hit):
     print("mercury: dry run, " + (f"{problems} problem(s), an install would stop with nothing written" if problems else "no conflicts"))
 
 
+def shared_files(target):
+    """The bytes of every file Mercury shares with the project, None for a missing one."""
+    names = {*SECTION_FILES.values(), *LEGACY_SECTION_FILES, IGNORE_REL, *MANAGED_SETTINGS}
+    return {name: (target / name).read_bytes() if (target / name).is_file() else None for name in names}
+
+
+def stop_if_changed(target, before, names):
+    """A host or the user can save a shared file during the run. Never replace that with the planned copy."""
+    now = shared_files(target)
+    for name in names:
+        if now[name] != before[name]:
+            raise BuildError(f"{name} changed while this command was running and was left alone; run the command again")
+
+
 def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=None, may_create=False, params_arg=None,
         adopt_local=False):
     master, mhash = load_master(src)
@@ -2572,6 +2586,7 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
                              "or preview with --dry-run")
         print(f"mercury: source commit {src.commit}" + ("" if published else " (NOT on origin/master: preview only, nothing can be written)"))
     selected, chash, extras, cfg_raw = prepare_config(src, target, master, packs_arg, may_create, params_arg)
+    before = shared_files(target)  # read first, so that any later save shows
     P = plan(src, target, selected, chash, extras, external, same, adopt_local, installing=apply or dry)
     P.config_create = cfg_raw
     hit = ignored_paths(target, managed_paths(P)) if external else []
@@ -2591,6 +2606,7 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
             print(line, file=sys.stderr)
         print("mercury: stopped, nothing written; resolve the conflicts above", file=sys.stderr)
         return 1
+    stop_if_changed(target, before, [*(name for name, *_ in P.section_actions), *P.settings.files])  # nothing written yet
     # Deletes first: a case-only rename must remove the old spelling before the new one is written.
     for rel in P.deletes:
         (target / rel).unlink()
@@ -2615,12 +2631,14 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
             p.write_bytes(P.local_want[rel])
         set_exe(p, False)
     for name, _kind, data, _where in P.section_actions:
+        stop_if_changed(target, before, [name])
         atomic_write(target, name, data)
     if P.config_create is not None:
         (target / CONFIG_REL).parent.mkdir(parents=True, exist_ok=True)
         atomic_write(target, CONFIG_REL, P.config_create)
     settings_written = settings_deleted = 0
     for rel, data in P.settings.files.items():
+        stop_if_changed(target, before, [rel])
         if data is None:
             (target / rel).unlink()
             settings_deleted += 1

@@ -426,6 +426,37 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.install(mode="check")[0], 0)
 
+    def test_a_shared_file_saved_during_the_run_is_kept(self):
+        from unittest.mock import patch
+
+        self.settings_release()
+        tool = load_tool()
+        start = {"AGENTS.md": "# Old\n", ".claude/settings.json": '{"permissions":{"deny":["Old"]}}'}
+        # Another program saves the file after planning, or later while the pack files are written.
+        for step, rel in [("plan", ".claude/settings.json"), ("set_exe", ".claude/settings.json"), ("set_exe", "AGENTS.md")]:
+            with self.subTest(step=step, rel=rel):
+                self.dst = self.dst.with_name(f"{step}-{Path(rel).stem}")
+                init_repo(self.dst)
+                for name, text in start.items():
+                    write(self.dst / name, text)
+                before, saved, original = self.snapshot(), start[rel].replace("Old", "New").encode(), getattr(tool, step)
+
+                def save(*args, **kwargs):
+                    result = original(*args, **kwargs)
+                    write(self.dst / rel, saved)
+                    return result
+
+                with patch.object(tool, step, save), contextlib.redirect_stderr(io.StringIO()) as err:
+                    code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
+                self.assertEqual(code, 2)
+                self.assertIn(f"{rel} changed", err.getvalue())
+                self.assertEqual((self.dst / rel).read_bytes(), saved)
+                if step == "plan":
+                    self.assertEqual(self.snapshot(), {**before, rel: saved})
+                code, out = self.install("--packs", "core,extra")
+                self.assertEqual(code, 0, out)
+                self.assertIn(b"New", (self.dst / rel).read_bytes())
+
     def test_ignore_rules_are_judged_as_written(self):
         self.settings_release()
         # Leave the settings untracked, but seed the other pack outputs so Git cannot ignore them.
