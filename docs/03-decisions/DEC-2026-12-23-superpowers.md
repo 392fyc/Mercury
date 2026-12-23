@@ -9,6 +9,11 @@ Every installation receives the same development rules. The pinned native plugin
 separate generated subagent workflow so projects have one procedure to follow. Projects own
 activation. If the plugin is missing, report it and follow the installed rules manually.
 
+Mercury itself selected the retired `subagent-dev` pack. Projects that did the same must remove
+that name from `packs` in `.mercury/config.json` and any `mercury-subagent-driven-development`
+entry from `params.skip_skills` before updating. Run `apply` with the new release and the original
+lock so the installer can check and retire the old files. Other projects need no selection change.
+
 Skills stay within the assigned task and existing authorization. Only the PR integrator writes Git.
 Independent review still covers the full publishing range before push. Projects with the KB pack
 link [working documents](../superpowers/README.md) from the Issue. Others keep specs and plans in the Issue itself.

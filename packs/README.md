@@ -558,6 +558,8 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 ## The Superpowers pack
 
 Every project receives the Superpowers workflow on install or update.
+If you explicitly selected the retired adapter, follow the [one-time configuration change](../docs/03-decisions/DEC-2026-12-23-superpowers.md)
+before updating. The installer rejects unknown names and leaves project settings alone.
 The pack supplies a [pin and adoption guide](superpowers/UPSTREAM.md) for Claude Code, Codex, Pi and
 Antigravity, inert examples for Claude Code and Codex, and [team rules](superpowers/docs/workflow.md).
 Each project owns activation, host permissions, KB indexes, updates and removal.
