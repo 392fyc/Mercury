@@ -1708,12 +1708,21 @@ def edit_toml(text, old, new, what):
         for section, name, key in setting_changes(expected, old, new, what):
             value = expected.get(section, {}).get(name, {}).get(key, ABSENT)
             lines = text.splitlines(keepends=True)
+
+            def at_statement(i):
+                # Within a multiline value the preceding lines are not yet a complete TOML document.
+                try:
+                    tomllib.loads("".join(lines[:i]))
+                except tomllib.TOMLDecodeError:
+                    return False
+                return True
+
             # Only operate on unambiguous, single-line assignments in an explicit table.
             def token(k):
                 return r"""(?:"{0}"|'{0}'|{0})""".format(re.escape(k))
 
             header = r"\s*\[\s*" + token(section) + r"\s*\.\s*" + token(name) + r"\s*\]\s*(?:#.*)?"
-            starts = [i for i, line in enumerate(lines) if re.fullmatch(header, line.rstrip("\r\n"))]
+            starts = [i for i, line in enumerate(lines) if re.fullmatch(header, line.rstrip("\r\n")) and at_statement(i)]
             if len(starts) > 1:
                 raise ValueError
             if not starts:
@@ -1723,9 +1732,10 @@ def edit_toml(text, old, new, what):
                 lines.append(f"[{section}.{title}]" + eol)
                 starts = [len(lines) - 1]
             first = starts[0]
-            end = next((i for i in range(first + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+            end = next((i for i in range(first + 1, len(lines))
+                        if lines[i].lstrip().startswith("[") and at_statement(i)), len(lines))
             assignment = re.compile(r"^([ \t]*" + token(key) + r"[ \t]*=[ \t]*)")
-            positions = [i for i in range(first + 1, end) if assignment.match(lines[i])]
+            positions = [i for i in range(first + 1, end) if assignment.match(lines[i]) and at_statement(i)]
             if len(positions) > 1:
                 raise ValueError
             if not positions:

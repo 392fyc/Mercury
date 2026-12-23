@@ -136,6 +136,18 @@ class Settings(unittest.TestCase):
         remove = T.plan_settings({**first.files, **upgrade.files}.get, {}, upgrade.lock)
         self.assertEqual(remove.files, dict.fromkeys(first.files))
 
+    def test_toml_preserves_multiline_examples(self):
+        old, new = (state(CODEX, REF, x*40)["files"][CODEX] for x in "12")
+        header = "[marketplaces.superpowers-dev]\n"
+        for quote in ('"""', "'" * 3):
+            with self.subTest(quote=quote):
+                example = quote + "\n" + header + 'ref = "example"\n' + quote + "\n"
+                notes = "developer_instructions = " + example
+                installed = T.edit_toml(notes, [], old, CODEX)
+                self.assertEqual(installed, notes + header + 'ref = "' + "1"*40 + '"\n')
+                text = notes + header + "notes = " + example + 'ref = "' + "1"*40 + '"\n'
+                self.assertEqual(T.edit_toml(text, old, new, CODEX), text.replace("1"*40, "2"*40))
+
     def test_toml_upgrade_preserves_comments(self):
         text = "[marketplaces.superpowers-dev]\r\nref = '" + "1"*40 + "'  # project\r\n[agents]\r\nn = 2"
         old, new = (state(CODEX, REF, x*40)["files"][CODEX] for x in "12")
