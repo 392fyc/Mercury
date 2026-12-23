@@ -1419,6 +1419,8 @@ class Verify(Fixture):
 
     def test_extra_changes_in_settings_files_are_refused(self):
         branch, head, _ = self.published(self.settings_release())
+        # Set the mode in the index on every OS. Do not treat the unchanged file on disk as a local edit.
+        git(self.target, "config", "core.filemode", "false")
         for rel, extra in [(".codex/config.toml", "\n[agents]\nother=true\n"),
                            (".claude/settings.json", "permissions"), (".gitignore", "private/\n"),
                            (".pi/settings.json", "executable"), (".gitignore", "deleted")]:
@@ -1438,6 +1440,8 @@ class Verify(Fixture):
                         write(path, path.read_bytes() + extra.encode())
                     git(self.target, "add", rel)
                 git(self.target, "commit", "-qm", "unrelated change")
+                if extra == "executable":
+                    self.assertEqual(git(self.target, "ls-tree", "HEAD", "--", rel).split()[0], "100755")
                 rc, out, err = self.run_verify(branch)
                 self.assertEqual(rc, 1, out + err)
                 self.assertIn(rel, err)
