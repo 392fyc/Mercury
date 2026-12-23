@@ -256,7 +256,7 @@ class ExternalTarget(unittest.TestCase):
 
     def private_copy(self, other=False):
         self.settings_release()
-        write(self.dst / ".gitignore", "/.claude/settings.json\n")
+        write(self.dst / ".gitignore", "/.claude/settings.json\n/.codex/config.toml\n")
         main = self.dst
         if other:
             git(main, "add", ".gitignore")
@@ -264,6 +264,7 @@ class ExternalTarget(unittest.TestCase):
             self.dst = main.parent / "task tree"
             git(main, "worktree", "add", "--detach", str(self.dst))
         write(main / ".claude/settings.json", '{"env":{"TOKEN":"secret-x"}}')
+        write(main / ".codex/config.toml", 'private_key = "private-value"\n[marketplaces.local]\n[plugins.local]\n')
         return main
 
     def test_an_ignored_private_copy_stops_the_install(self):
@@ -271,7 +272,7 @@ class ExternalTarget(unittest.TestCase):
         normal = self.dst
         separate = normal.parent / "separate"
         git(normal.parent, "init", "-q", "--separate-git-dir", str(normal.parent / "metadata"), str(separate))
-        for rel in (".gitignore", ".claude/settings.json"):
+        for rel in (".gitignore", ".claude/settings.json", ".codex/config.toml"):
             write(separate / rel, (normal / rel).read_bytes())
         for self.dst in (normal, separate):
             before = self.snapshot()
@@ -281,6 +282,10 @@ class ExternalTarget(unittest.TestCase):
                     self.assertEqual(code, 1, out)
                     self.assertIn(".claude/settings.json", out)
                     self.assertIn("env", out)
+                    self.assertIn(".codex/config.toml", out)
+                    self.assertIn("keys: marketplaces, plugins", out)
+                    self.assertNotIn("private_key", out)
+                    self.assertNotIn("private-value", out)
                     self.assertNotIn("secret-x", out)
                     self.assertEqual(self.snapshot(), before)
 
@@ -314,6 +319,9 @@ class ExternalTarget(unittest.TestCase):
         code, out = self.install("--packs", "core,extra")
         self.assertEqual(code, 1, out)
         self.assertIn(".claude/settings.json", out)
+        self.assertIn(".codex/config.toml", out)
+        self.assertNotIn("keys:", out)
+        self.assertNotIn("private-value", out)
         self.assertNotIn("secret-x", out)
         self.assertEqual(self.snapshot(), before)
 
@@ -321,7 +329,8 @@ class ExternalTarget(unittest.TestCase):
         self.private_copy(other=True)
         write(self.dst / ".gitignore", "# no exclusion\n")
         write(self.dst / ".claude/settings.json", "{}")
-        git(self.dst, "add", ".claude/settings.json")
+        write(self.dst / ".codex/config.toml", "# shared\n")
+        git(self.dst, "add", ".claude/settings.json", ".codex/config.toml")
         for mode in ["install", "check", "apply"]:
             code, out = self.install("--packs", "core,extra") if mode == "install" else self.install(mode=mode)
             self.assertEqual(code, 0, out)

@@ -1993,14 +1993,19 @@ def private_settings(target, rels):
             detail = ""
             if root.samefile(target):
                 check_inside(root, rel, "private settings")
-                if rel.endswith(".json") and (root / rel).is_file():
+                if (root / rel).is_file():
                     try:
-                        obj = json.loads((root / rel).read_bytes())
+                        data = (root / rel).read_bytes()
+                        if rel.endswith(".toml"):
+                            import tomllib
+                            obj = tomllib.loads(data.decode("utf-8-sig"))
+                        else:
+                            obj = json.loads(data)
                         if isinstance(obj, dict):
                             names = obj.keys() & {key[0] for key in MANAGED_SETTINGS[rel]}
                             if names:
                                 detail = " (keys: " + ", ".join(sorted(names)) + ")"
-                    except (ValueError, RecursionError):
+                    except (ImportError, ValueError, RecursionError):
                         pass
             problems.append(f"{rel}: private ignored copy in {root}{detail}; preserve local settings before adoption")
     return problems
