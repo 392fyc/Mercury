@@ -7,13 +7,8 @@ This contract supports bounded delegation and independent review when needed.
 The project chooses its execution and publication policy. The starting prompt names each agent's roles.
 The integration role includes Git writes. Integration is per pull request: an agent with the role integrates the
 pull requests it opened or was handed; any other pull request is integrated by the user-facing session that owns it.
-A single
-executor may handle routine work; this contract does not require a pipeline or
-two separate model reviews for every task. Invoke a complex workflow or
-multi-stage pipeline only when the user explicitly calls for it or an established
-task plan requires it. Only where the project selects the `superpowers` pack,
-its installed `.mercury/packs/superpowers/docs/workflow.md` also allows native
-skill selection within an authorized assignment. Project and host limits still apply.
+A single executor may handle routine work. Follow `.mercury/packs/superpowers/docs/workflow.md`.
+Within an authorized assignment, skills may load by description. Project and host limits still apply.
 
 ## Task input
 
@@ -28,8 +23,8 @@ the task and read them before editing. Update affected rules, guides, decisions
 and evidence in the same change. Delete outdated content and its links or explain
 why there is no KB impact. Where the project selects `kb`, follow its conventions:
 keep the purpose, outcome, conditions, plan and key evidence in the Issue, using
-comments for longer plans and decisions. With `superpowers`, keep the short plan
-there and link the detailed spec and plan in `docs/superpowers/`. Record work, deviations and verification
+comments for longer plans and decisions. Keep the short plan there and link any detailed
+spec and plan in `docs/superpowers/`. Record work, deviations and verification
 per criterion in the PR or closing comment. Automatic Mercury updates follow the
 deploy workflow.
 

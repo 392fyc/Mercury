@@ -26,8 +26,8 @@ hold progress. Do not replace the page with a query link.
   names and copied templates. This preserves local workflows at the cost of checking template changes
   during adoption. Use an opt-in warning for uncited evidence. Human review still decides relevance.
 
-The [optional plugin decision](https://github.com/392fyc/Mercury/issues/893#issuecomment-7941288497)
-adds [working specs and plans](../superpowers/README.md) for projects selecting `superpowers`.
+The [Superpowers decision](DEC-2026-12-23-superpowers.md) places
+[working specs and plans](../superpowers/README.md) in the KB for projects with the KB pack.
 Link the reviewed document versions from the short Issue plan. This lets native skills read files
 without moving progress out of Issues or creating a fifth durable class. The project owns the
 indexes and retires spent plans. Preparing these directories does not activate the plugin.

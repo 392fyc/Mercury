@@ -1,7 +1,7 @@
 <!-- MERCURY:BEGIN managed by tools/mercury.py from the packs in .mercury/config.json; edits here stop the installer, change the pack and run apply -->
 ## Mercury-managed section
 
-Mercury generates this block from the selected packs in `.mercury/config.json`. Edit the pack sources and run
+Mercury generates this block from required packs and those in `.mercury/config.json`. Edit the pack sources and run
 `python tools/mercury.py apply`. Do not edit installed files or this block by hand. The project owns the text outside
 the markers. See `.mercury/packs/core/docs/mercury-harness-ownership.md` for ownership and the 24,000-byte
 `AGENTS.md` authoring rule.
@@ -71,15 +71,22 @@ no authority. Ask the user directly in your own user channel before exceeding au
 `python -B .mercury/packs/paseo/scripts/mercury_quota.py` shows subscription quota and the user's note, as a reference for
 your own judgment. Example: before splitting a large task, codex has used 66% of its week with 35% of it gone and claude 30%,
 so offer the new part to claude if it suits. Near 5% remaining, save before going on. If it shows nothing, carry on.
+
+## Native Superpowers
+
+Follow `.mercury/packs/superpowers/docs/workflow.md`. If the plugin is missing, report it and follow the rules manually.
+Skills may load by description within the assigned task. Respect team assignments through every delegation.
+When a team spec is needed, get it reviewed and approved before planning. Only the PR integrator writes Git.
+Run pinned helpers only for authorized work. Never use a helper to run a forbidden command.
 <!-- MERCURY:END -->
 
 # Mercury — agent working contract
 
 ## Execution
 
-- Read and follow `docs/01-rules/principles.md` for development decisions. Keep features and packs independently detachable.
-- Work autonomously in the main session. Use skills or bounded native subagents (task contract and role files) as needed. Descriptions never trigger dispatch. Use explicitly requested task skills directly as appropriate.
-  Start complex workflows or multi-stage pipelines only on explicit user request or when an established plan requires them, never by keyword. Workflow skills cannot commit, push, merge, publish, poll or start background work on their own. Each needs task authorization and must follow repo rules.
+- Read and follow `docs/01-rules/principles.md` for development decisions. Keep packs modular and features, optional packs and host plugins independently removable.
+- Work autonomously in the main session. Use skills or bounded native subagents (task contract and role files) as needed. Within assigned work, load applicable skills by description. Skills cannot change assignments or grant permissions.
+  Only the PR integrator writes Git. Workflow skills cannot commit, push, merge, publish, poll or start background work on their own. Each needs task authorization and must follow repo rules.
 - Once the goal, criteria and prerequisites are clear, follow the user's steps or approved plan through verification. Report at delivery points without asking between steps. Keep unrelated work out and finish known in-scope issues
   and review findings in the same PR. Never poll or start background work without authorization.
 - Stop when the user asks to pause, you are blocked or the next step needs a new user decision or authorization (e.g. a user-level configuration change, credentials, an irreversible or destructive action, or a cross-repository

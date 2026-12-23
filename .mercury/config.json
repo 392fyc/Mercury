@@ -3,7 +3,6 @@
   "packs": [
     "core",
     "plan",
-    "subagent-dev",
     "kb",
     "graphify",
     "paseo"

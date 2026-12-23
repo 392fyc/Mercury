@@ -10,7 +10,7 @@ Mercury 是一套轻量的多代理协作 harness：它配置 Claude Code、Code
 .agents/skills/ Codex 的技能入口（mercury- 前缀的薄入口，由 tools/mercury.py 生成）
 .mercury/       文档、状态清单，以及装载结果：config.json（选用的 pack）、packs/（pack 的装载副本）、lock.json
 packs/          可装载内容（技能、脚本、指南）的源；pack.json 声明技能，build/ 放生成器
-mercury.json    总控：哪些 pack 存在、哪些启用（core 必选）
+mercury.json    总控：哪些 pack 存在、哪些启用（core、superpowers 随每次安装下发）
 paseo.json      Paseo 的项目配置：分支名、提交说明和 PR 文本的生成指引（不用 Paseo 建 worktree）
 sources/        外部项目原样（pinned git submodule）
 tools/          mercury.py：check / apply --target 装载 pack；harness_monitor/：本机 harness 报告（M4）

@@ -10,7 +10,6 @@ from unittest_shard import load_tests  # noqa: E402,F401  CI runs one part per j
 # pack -> pinned submodule under sources/
 GENERATORS = {
     "plan": "claude-plugins-community",
-    "subagent-dev": "superpowers",
 }
 
 

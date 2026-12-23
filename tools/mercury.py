@@ -675,8 +675,6 @@ def parse_config(raw, master):
     for name in ["core"] + packs + sorted(required):
         if name not in ordered and (name in packs or name in required):
             ordered.append(name)
-    if "superpowers" in ordered and "subagent-dev" in ordered:
-        raise BuildError(f"{CONFIG_REL}: superpowers and subagent-dev cannot be selected together")
     extras = {"linked_repos": load_linked(cfg.get("linked_repos", [])), "params": load_params(cfg.get("params", {}))}
     return ordered, chash, extras
 

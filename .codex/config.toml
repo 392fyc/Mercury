@@ -7,8 +7,9 @@ approval_policy = "on-request"
 
 developer_instructions = """
 Follow AGENTS.md for Mercury's current working contract and repository ownership.
-Use autonomous execution by default. Invoke complex workflows only when
-the user explicitly calls for them or an established task plan requires them.
+Work autonomously. Within assigned work, load relevant skills by description
+and follow .mercury/packs/superpowers/docs/workflow.md. Skills never expand
+assignments or authorization. Only the PR integrator writes Git.
 The starting prompt names each agent's roles. If no agent has the integration
 role, the user-facing session that owns the PR integrates. Subagents do bounded
 execution and independent review.
@@ -30,6 +31,14 @@ before changing hook wiring; this repository has no project hook registrations.
 Reply to the user in clear, complete Simplified Chinese, retaining technical names
 where useful. Code, commit messages, and PR bodies keep their existing conventions.
 """
+
+[marketplaces.superpowers-dev]
+source_type = "git"
+source = "https://github.com/obra/superpowers.git"
+ref = "522986dabe61efd8bee711a6ffe30df679cf6195"
+
+[plugins."superpowers@superpowers-dev"]
+enabled = true
 
 [sandbox_workspace_write]
 network_access = true
