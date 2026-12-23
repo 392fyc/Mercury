@@ -72,6 +72,19 @@ every project and cannot be combined with `enabled: false`.
 - `claude_entry` (optional, path inside the skill directory): a Claude-specific entry file. The Claude stub
   takes its description from that file and tells the agent to read it instead of `SKILL.md`.
 - A pack without skills has `"skills": {}`.
+- An optional `settings` declaration lists `files` (a path and value per managed key) and `ignore`.
+  Only the exact keys, value shapes and ignore lines in `tools/mercury.py` are allowed. Superpowers
+  supplies this declaration. It owns the pinned marketplace and enabled plugin in the Claude and
+  Codex project settings, the two Claude environment switches and one Pi package. The installer
+  preserves other keys, comments and ordering. `install`, `apply` and `check` read the Codex TOML and need
+  Python 3.11 or later. Add a new managed key at the end of its file's list. Placed earlier, it can make the
+  update of a PR that is still open differ from one fresh edit, and the update check refuses that.
+  Use ordinary table headers and single-line keys for changes. Matching inline values are adopted
+  as written. If an inline table needs an edit, convert it to ordinary tables before retrying.
+  The lock's separate `settings` field records those values and which files the installer created.
+  A missing field means no prior ownership. An identical setting can be adopted. Other values
+  conflict unless they match the previous lock. Removal deletes only unchanged managed entries
+  and files the installer created that have become empty.
 
 ## Installation
 
@@ -118,7 +131,18 @@ Two ways to read the packs:
 from `--packs` (default list: `core`). Required packs install even if omitted from the list.
 The project owns this file. With an existing configuration, a `--packs` list that selects a different set is an error.
 
-Before any write (and in `check`), every managed path, `.mercury/config.json`, the lock, `AGENTS.md` and `CLAUDE.md` is
+Host settings have a separate ignore check. The installer appends a managed `.gitignore` block
+that ignores `/.superpowers/` and `/.pi/git/` and unignores only the three project settings files.
+An excluded parent or a nested ignore rule can still prevent tracking of a new file. Files already tracked are unaffected. Before first adoption,
+`install` (including `--dry-run`) and `apply` stop on ignored private copies in the target or linked
+worktrees. Preserve local-only settings outside those files before retrying. Run first adoption in
+the main checkout if Git reports its separate metadata directory instead of the worktree path.
+Include tracked settings and the root ignore file in a sparse checkout before installing.
+Before replacing or deleting a shared file (`AGENTS.md`, `CLAUDE.md`, `.gitignore` or a settings file), the
+installer compares it with what planning read. If someone saved it in between, the command stops and leaves
+that file alone. Run it again. After an interrupted first run, a later removal can leave an empty file behind.
+
+Before any write (and in `check`), every other managed path, `.mercury/config.json`, the lock, `AGENTS.md` and `CLAUDE.md` is
 passed through `git check-ignore` of the target. An ignored path stops the run (exit 2) because the file would never be
 committed. `--dry-run` prints the plan and writes nothing: the files to create, update, adopt and delete; where the
 managed section goes in `AGENTS.md` and what leaves `CLAUDE.md`; the tracked text files of the target that mention a path about to be
@@ -387,6 +411,13 @@ read-only one that `merge` uses for `mercury.py check`, and it never talks to th
    - `AGENTS.md` may change only between the markers (compared outside the markers byte for byte; the section
      must hash to the value in the lock; deleting it is refused); `CLAUDE.md` may change only by the removal of the
      retired section, exactly as `apply` writes it (#833; deleting it is refused);
+   - for `.claude/settings.json`, `.codex/config.toml`, `.pi/settings.json` and `.gitignore`, replay the declared
+     settings of the verified release against the merge base. Both the resulting bytes and the settings lock
+     must match. Existing modes stay unchanged. New files must be regular, non-executable files. An update
+     cannot introduce a host settings file ignored by the project's rules at the base. CI cannot see
+     private copies hidden by local or global excludes. Before first checkout of the update on each machine,
+     check all worktrees and move private settings aside. Use git-safe where installed. Its fast-forward
+     refuses to overwrite ignored files, while a default Git checkout can silently replace them.
    - `.mercury/config.json` must not change, and no path outside these kinds may change;
    - nothing of the project area may change: `.mercury/local.json`, anything under `.mercury/local/`, any path that the old
      or the new lock records in its `local` section (outputs and sources), and the `local` section itself. One exception
@@ -557,13 +588,12 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 
 ## The Superpowers pack
 
-Every project receives the Superpowers workflow on install or update.
-If you explicitly selected the retired adapter, follow the [one-time configuration change](../docs/03-decisions/DEC-2026-12-23-superpowers.md)
-before updating. The installer rejects unknown names and leaves project settings alone.
-The pack supplies a [pin and adoption guide](superpowers/UPSTREAM.md) for Claude Code, Codex, Pi and
-Antigravity, inert examples for Claude Code and Codex, and [team rules](superpowers/docs/workflow.md).
-Each project owns activation, host permissions, KB indexes, updates and removal.
-Applying the pack does not install or start the plugin.
+Every install and update includes the [Superpowers workflow](superpowers/docs/workflow.md).
+There is no per-project opt-out. Mercury manages the plugin settings in `.claude/settings.json`,
+`.codex/config.toml` and `.pi/settings.json` and a block in `.gitignore`. The lock identifies these entries.
+Host permissions and all other settings remain under project or user control. See the
+[plugin reference](superpowers/UPSTREAM.md) for the pinned version, helper permissions and project settings.
+The user of each computer handles plugin installation and repair.
 
 ## The Graphify pack
 
@@ -698,7 +728,10 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   the hash of each managed section; a project area adds its own `local` section (see "The project area").
 - Roles: every `roles/<role>.md` of a selected pack (lowercase name) becomes `.claude/agents/mercury-<role>.md` and
   `.codex/agents/mercury-<role>.toml`. The source has a frontmatter with a one-line `description` and per-host sections
-  (`claude:` with `model` (required), `tools`, `disallowedTools`, `permissionMode`, `readonly_guard`; `codex:` with
+  (`claude:` with `model` (required), `tools`, `disallowedTools`, `permissionMode`, `skills` and `readonly_guard`.
+  To preload Claude skills, use a double-quoted, comma-separated list of distinct names such as
+  `skills: "superpowers:test-driven-development, superpowers:verification-before-completion"`.
+  Use lowercase letters, digits and hyphens, with an optional plugin prefix and colon. `codex:` with
   the optional `model`, `model_reasoning_effort`, `web_search` and `sandbox_mode`. Pack roles leave `sandbox_mode` out: a
   subagent follows the parent's current sandbox and approval settings (including changes made during the session) and
   a custom agent file cannot override them. Checked on Codex CLI 0.160.1: a subagent with `sandbox_mode = "read-only"`

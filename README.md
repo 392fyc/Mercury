@@ -49,7 +49,7 @@ Mercury (lightweight core — only builds what no external project provides)
 ├── .claude/
 │   ├── agents/        sub-agent roles `mercury-{dev,reviewer,acceptance,design,research}` (generated from packs/core/roles/)
 │   ├── skills/        installed `mercury-*` skill entries (managed by tools/mercury.py; the skills live in .mercury/packs/)
-│   └── settings.json  permission rules only; no project hooks are registered
+│   └── settings.json  permissions and Superpowers settings (no project hooks)
 ├── .codex/            Codex CLI config + agents + rules (project-level hook registrations retired)
 ├── .mercury/
 │   ├── gates/         quality-gate configurations
@@ -63,7 +63,7 @@ Mercury (lightweight core — only builds what no external project provides)
 └── sources/           external projects exactly as upstream (pinned git submodules — see External project mounts)
 ```
 
-Every Mercury installation includes `core` and the [Superpowers workflow](packs/superpowers/UPSTREAM.md). Mercury also selects `plan`, `kb`, `graphify` and `paseo`. Host activation is project-owned. The `deploy` pack supplies downstream workflows and Mercury calls `git-safe` through `scripts/codex/` without installing it.
+Every Mercury installation includes `core` and the [Superpowers workflow](packs/superpowers/UPSTREAM.md). Mercury also selects `plan`, `kb`, `graphify` and `paseo`. Mercury writes project switches for Claude Code, Codex and Pi. Users handle plugin installation and repair on their computers. The `deploy` pack supplies downstream workflows and Mercury calls `git-safe` through `scripts/codex/` without installing it.
 
 Configuration lives at the repo root:
 
@@ -88,7 +88,7 @@ cd Mercury
 claude   # launch a Claude Code session at the repo root
 ```
 
-On session start, Claude Code auto-discovers every agent under `.claude/agents/` and every skill under `.claude/skills/`. Mercury registers no project-level Claude Code hooks in settings; `.claude/settings.json` only carries permission rules. The only hooks Mercury generates are the read-only write guard in the generated read-only `mercury-*` roles and the wait guard in every generated role. Codex reads `AGENTS.md`, `.codex/config.toml`, `.codex/agents/`, and `.codex/rules/`; Mercury does not register project-level Codex hooks. No build step is required.
+On session start, Claude Code auto-discovers every agent under `.claude/agents/` and every skill under `.claude/skills/`. Mercury registers no project-level Claude Code hooks in settings; `.claude/settings.json` holds permissions and managed plugin settings. The only hooks Mercury generates are the read-only write guard in the generated read-only `mercury-*` roles and the wait guard in every generated role. Codex reads `AGENTS.md`, `.codex/config.toml`, `.codex/agents/`, and `.codex/rules/`; Mercury does not register project-level Codex hooks. No build step is required.
 
 ### Typical first-session checklist
 
@@ -99,7 +99,7 @@ On session start, Claude Code auto-discovers every agent under `.claude/agents/`
 
 ## Skills and sub-agents
 
-Mercury keeps each pack self-contained. Projects can remove optional packs and host plugins independently. The `mercury-*` roles are generated from `packs/core/roles/`. Skill frontmatter lists the trigger phrases in English and Chinese. Treat the directory contents as the authoritative list; the snapshot below is current as of this writing and intentionally not a pinned count.
+Mercury keeps each pack self-contained. Projects can remove optional packs independently. Superpowers and its project switches ship with Mercury, with no per-project opt-out. The `mercury-*` roles are generated from `packs/core/roles/`. Skill frontmatter lists the trigger phrases in English and Chinese. Treat the directory contents as the authoritative list; the snapshot below is current as of this writing and intentionally not a pinned count.
 
 Optional planning skill:
 
@@ -148,7 +148,7 @@ For user-level configuration, hooks and scripts, follow [Git and local safety](A
 
 ## External project mounts
 
-Mercury's mount philosophy (`docs/01-rules/principles.md`, rules P1 and E1): build the minimum in-house; mount external projects via git submodule under `sources/` with a thin `packs/<pack>/build/` translation layer (≤200 LOC). [Superpowers](packs/superpowers/UPSTREAM.md) uses a commit-pinned native plugin tracked by `.mercury/state/upstream-manifest.json` and `scripts/upstream-drift-check.sh`.
+Mercury's mount philosophy (`docs/01-rules/principles.md`, rules P1 and E1): build the minimum in-house; mount external projects via git submodule under `sources/` with a thin `packs/<pack>/build/` translation layer (≤200 LOC). [Superpowers](packs/superpowers/UPSTREAM.md) uses a commit-pinned native plugin with installer-managed project settings. Its pin is tracked by `.mercury/state/upstream-manifest.json` and `scripts/upstream-drift-check.sh`.
 
 For external file copies, follow the [full import protocol](docs/02-guides/cherry-pick-carve-out.md#full-import-protocol) for license and commit checks, attribution, manifest entries and drift monitoring. Check [exception eligibility](docs/02-guides/cherry-pick-carve-out.md#when-an-exception-applies) before importing CLI scaffolding or registry items.
 

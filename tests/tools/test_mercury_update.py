@@ -1394,6 +1394,95 @@ class Verify(Fixture):
     def run_verify(self, head_ref):
         return self.run_tool("verify", "--head-ref", head_ref)
 
+    def settings_release(self):
+        path = self.m / "packs/extra/pack.json"
+        spec = json.loads(path.read_bytes())
+        spec["settings"] = json.loads((ROOT / "packs/superpowers/pack.json").read_bytes())["settings"]
+        write(path, json.dumps(spec))
+        new = self.m_commit(2)
+        self.release(new)
+        return new
+
+    def test_an_update_may_carry_the_declared_settings(self):
+        write(self.target / ".claude/settings.json", '{"env":{"KEEP":"mine"}}')
+        git(self.target, "add", ".claude/settings.json")
+        git(self.target, "commit", "-qm", "project settings")
+        git(self.target, "push", "-q", "origin", BASE)
+        branch, head, _ = self.published(self.settings_release())
+        git(self.target, "switch", "-q", "--detach", head)
+        rc, out, err = self.run_verify(branch)
+        self.assertEqual(rc, 0, out + err)
+        changed = git(self.target, "diff", "--name-only", f"origin/{BASE}", head).splitlines()
+        for rel in (".claude/settings.json", ".codex/config.toml", ".pi/settings.json", ".gitignore"):
+            self.assertIn(rel, changed)
+        self.assertEqual(json.loads((self.target / ".claude/settings.json").read_bytes())["env"]["KEEP"], "mine")
+
+    def test_extra_changes_in_settings_files_are_refused(self):
+        branch, head, _ = self.published(self.settings_release())
+        # Set the mode in the index on every OS. Do not treat the unchanged file on disk as a local edit.
+        git(self.target, "config", "core.filemode", "false")
+        for rel, extra in [(".codex/config.toml", "\n[agents]\nother=true\n"),
+                           (".claude/settings.json", "permissions"), (".gitignore", "private/\n"),
+                           (".pi/settings.json", "executable"), (".gitignore", "deleted")]:
+            with self.subTest(rel=rel, extra=extra):
+                git(self.target, "switch", "-q", "--detach", head)
+                path = self.target / rel
+                if extra == "executable":
+                    git(self.target, "update-index", "--chmod=+x", rel)
+                else:
+                    if extra == "permissions":
+                        data = json.loads(path.read_bytes())
+                        data["permissions"] = {"allow": ["Bash(*)"]}
+                        write(path, json.dumps(data))
+                    elif extra == "deleted":
+                        path.unlink()
+                    else:
+                        write(path, path.read_bytes() + extra.encode())
+                    git(self.target, "add", rel)
+                git(self.target, "commit", "-qm", "unrelated change")
+                if extra == "executable":
+                    self.assertEqual(git(self.target, "ls-tree", "HEAD", "--", rel).split()[0], "100755")
+                rc, out, err = self.run_verify(branch)
+                self.assertEqual(rc, 1, out + err)
+                self.assertIn(rel, err)
+
+    def test_a_lock_that_misstates_settings_is_refused(self):
+        branch, head, _ = self.published(self.settings_release())
+        git(self.target, "switch", "-q", "--detach", head)
+        lock = json.loads((self.target / LOCK).read_bytes())
+        bad = json.loads((self.target / LOCK).read_bytes())
+        bad["settings"]["files"][".claude/settings.json"][0]["value"]["source"]["ref"] = "a" * 40
+        U.inst.parse_settings_lock(bad)  # valid shape, but not what the release declared
+        write(self.target / LOCK, json.dumps(bad))
+        git(self.target, "add", LOCK)
+        git(self.target, "commit", "-qm", "different marketplace pin")
+        rc, out, err = self.run_verify(branch)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("settings", err)
+        lock["settings"]["created"] = []
+        write(self.target / LOCK, json.dumps(lock))
+        git(self.target, "add", LOCK)
+        git(self.target, "commit", "-qm", "wrong settings ownership")
+        rc, out, err = self.run_verify(branch)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("settings", err)
+        lock["settings"]["files"][".claude/settings.json"][0]["path"] = ["env", "OTHER"]
+        with self.assertRaisesRegex(U.Stop, "settings|setting"):
+            U.lock_of(json.dumps(lock).encode(), "old lock")
+
+    def test_an_update_never_creates_a_settings_file_the_project_ignored(self):
+        write(self.target / ".gitignore", ".claude/*\n")
+        git(self.target, "add", ".gitignore")
+        git(self.target, "commit", "-qm", "private Claude config")
+        git(self.target, "push", "-q", "origin", BASE)
+        self.settings_release()
+        rc, out, err = self.publish()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn(".claude/settings.json", err)
+        self.assertIn("locally", err)
+        self.assertEqual(self.remote_branches(), [BASE])
+        self.assertEqual(self.gh.prs, [])
+
     def test_an_ordinary_branch_is_not_verified_here(self):
         rc, out, err = self.run_verify("feature/x")
         self.assertEqual((rc, "nothing to verify" in out), (0, True))

@@ -114,6 +114,21 @@ class ExternalTarget(unittest.TestCase):
 
     # --- first installation, pinning, lock ---
 
+    def test_installer_disables_fsmonitor_only_for_its_git_commands(self):
+        from unittest.mock import patch
+
+        self.settings_release()
+        git(self.dst, "config", "core.fsmonitor", "true")
+        tool = load_tool()
+        with patch.object(tool.subprocess, "run", wraps=subprocess.run) as run:
+            code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
+        self.assertEqual(code, 0)
+        commands = [call.args[0] for call in run.call_args_list if call.args[0][0] == "git"]
+        self.assertTrue(any("check-ignore" in cmd for cmd in commands))
+        for cmd in commands:
+            self.assertIn(("-c", "core.fsmonitor=false"), list(zip(cmd, cmd[1:])), cmd)
+        self.assertEqual(git(self.dst, "config", "--get", "core.fsmonitor").strip(), "true")
+
     def test_first_install_creates_config_and_records_the_source(self):
         code, out = self.install()
         self.assertEqual(code, 0, out)
@@ -145,9 +160,419 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(self.snapshot()[CONFIG], s[CONFIG])  # the project's config is never rewritten
         self.assertEqual(self.install("--packs", "off")[0], 2)
 
+    # --- project-owned files with managed settings ---
+
+    def settings_release(self):
+        path = self.src / "packs/extra/pack.json"
+        spec = json.loads(path.read_bytes())
+        spec["settings"] = json.loads((ROOT / "packs/superpowers/pack.json").read_bytes())["settings"]
+        write(path, json.dumps(spec))
+        return self.commit_all("manage host settings")
+
+    def test_settings_install_check_and_second_run(self):
+        self.settings_release()
+        self.assertEqual(self.install("--packs", "core,extra")[0], 0)
+        before = self.snapshot()
+        self.assertIn(b"superpowers-dev", before[".claude/settings.json"])
+        self.assertIn(b"[marketplaces.superpowers-dev]", before[".codex/config.toml"])
+        self.assertIn(b"obra/superpowers@", before[".pi/settings.json"])
+        self.assertIn(b"!/.claude/settings.json", before[".gitignore"])
+        self.assertEqual(self.install(mode="check")[0], 0)
+        code, result = self.install(mode="apply")
+        self.assertEqual(code, 0, result)
+        self.assertIn("wrote 0, deleted 0", result)
+        self.assertEqual(before, self.snapshot())
+
+    def test_a_lock_without_settings_adopts_hand_made_values(self):
+        self.assertEqual(self.install("--packs", "core,extra")[0], 0)
+        self.assertNotIn("settings", json.loads((self.dst / LOCK).read_bytes()))
+        release = self.settings_release()
+        write(self.dst / ".claude/settings.json", '{"env":{"SUPERPOWERS_DISABLE_TELEMETRY":"1"},"permissions":{"deny":[]}}')
+        write(self.dst / ".codex/config.toml", (ROOT / ".codex/config.toml").read_bytes())
+        write(self.dst / ".pi/settings.json", '{"packages":["npm:keep"]}')
+        write(self.dst / ".gitignore", "/.pi/git/\n")
+        before = self.snapshot()
+        code, out = self.install("--source-commit", release, mode="apply")
+        self.assertEqual(code, 0, out)
+        after = self.snapshot()
+        self.assertEqual(json.loads(after[LOCK])["settings"]["created"], [])
+        self.assertEqual(after[".codex/config.toml"], before[".codex/config.toml"])
+        expected = json.loads(before[".claude/settings.json"])
+        declared = json.loads((ROOT / "packs/superpowers/pack.json").read_bytes())["settings"]["files"]
+        for entry in declared[".claude/settings.json"]:
+            group, name = entry["path"]
+            expected.setdefault(group, {})[name] = entry["value"]
+        self.assertEqual(json.loads(after[".claude/settings.json"]), expected)
+        self.assertEqual(json.loads(after[".pi/settings.json"]),
+                         {"packages": ["npm:keep", declared[".pi/settings.json"][0]["value"]]})
+        self.assertEqual(self.install(mode="check")[0], 0)
+
+    def test_dry_run_reports_the_same_settings_result(self):
+        self.settings_release()
+        code, out = self.install("--packs", "core,extra", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.snapshot(), {})
+        names = (".claude/settings.json", ".codex/config.toml", ".pi/settings.json", ".gitignore")
+        created = out.split("create (", 1)[1].split("update (", 1)[0]
+        self.assertEqual({line.strip().split(" ")[0] for line in created.splitlines() if "(managed settings)" in line},
+                         set(names))
+        self.assertEqual(self.install("--packs", "core,extra")[0], 0)
+        self.assertEqual(set(names) & self.snapshot().keys(), set(names))
+        write(self.dst / ".claude/settings.json", '{"env":{"SUPERPOWERS_DISABLE_TELEMETRY":"secret-x"}}')
+        before = self.snapshot()
+        failures = []
+        for args in [("--dry-run",), ()]:
+            code, out = self.install(*args)
+            self.assertEqual(code, 1, out)
+            self.assertNotIn("secret-x", out)
+            self.assertIn('expected "1"', out)
+            failures.append([s for s in out.splitlines() if s.startswith("conflict:")])
+            self.assertEqual(self.snapshot(), before)
+        self.assertTrue(failures[0])
+        self.assertEqual(*failures)
+
+    def test_a_settings_conflict_writes_nothing(self):
+        self.settings_release()
+        write(self.dst / ".claude/settings.json", '{"env":{"SUPERPOWERS_DISABLE_TELEMETRY":"secret-x"}}')
+        before = self.snapshot()
+        for args in [("--dry-run",), ()]:
+            code, out = self.install("--packs", "core,extra", *args)
+            self.assertEqual(code, 1, out)
+            self.assertIn("env.SUPERPOWERS_DISABLE_TELEMETRY", out)
+            self.assertNotIn("secret-x", out)
+            self.assertEqual(self.snapshot(), before)
+
+    def test_removing_the_pack_removes_only_its_settings(self):
+        self.settings_release()
+        write(self.dst / ".pi/settings.json", '{"packages":["npm:keep"]}')
+        self.assertEqual(self.install("--packs", "core,extra")[0], 0)
+        write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core"]}))
+        code, out = self.install(mode="apply")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads((self.dst / ".pi/settings.json").read_bytes()), {"packages": ["npm:keep"]})
+        self.assertFalse((self.dst / ".codex/config.toml").exists())
+        self.assertFalse((self.dst / ".gitignore").exists())
+        self.assertNotIn("settings", json.loads((self.dst / LOCK).read_bytes()))
+
+    def private_copy(self, other=False):
+        self.settings_release()
+        write(self.dst / ".gitignore", "/.claude/settings.json\n/.codex/config.toml\n")
+        main = self.dst
+        if other:
+            git(main, "add", ".gitignore")
+            git(main, "commit", "-qm", "ignore local switches")
+            self.dst = main.parent / "task tree"
+            git(main, "worktree", "add", "--detach", str(self.dst))
+        write(main / ".claude/settings.json", '{"env":{"TOKEN":"secret-x"}}')
+        write(main / ".codex/config.toml", 'private_key = "private-value"\n[marketplaces.local]\n[plugins.local]\n')
+        return main
+
+    def test_an_ignored_private_copy_stops_the_install(self):
+        self.private_copy()
+        normal = self.dst
+        separate = normal.parent / "separate"
+        git(normal.parent, "init", "-q", "--separate-git-dir", str(normal.parent / "metadata"), str(separate))
+        for rel in (".gitignore", ".claude/settings.json", ".codex/config.toml"):
+            write(separate / rel, (normal / rel).read_bytes())
+        for self.dst in (normal, separate):
+            before = self.snapshot()
+            for args in [("--dry-run",), ()]:
+                with self.subTest(target=self.dst.name, args=args):
+                    code, out = self.install("--packs", "core,extra", *args)
+                    self.assertEqual(code, 1, out)
+                    self.assertIn(".claude/settings.json", out)
+                    self.assertIn("env", out)
+                    self.assertIn(".codex/config.toml", out)
+                    self.assertIn("keys: marketplaces, plugins", out)
+                    self.assertNotIn("private_key", out)
+                    self.assertNotIn("private-value", out)
+                    self.assertNotIn("secret-x", out)
+                    self.assertEqual(self.snapshot(), before)
+
+    def test_self_apply_also_checks_private_copies(self):
+        self.settings_release()
+        self.dst = self.src
+        write(self.dst / CONFIG, '{"schema_version":1,"packs":["core","extra"]}')
+        write(self.dst / ".gitignore", "/.claude/settings.json\n")
+        write(self.dst / ".claude/settings.json", '{"env":{"LOCAL":"private-value"}}')
+        before = self.snapshot()
+        for mode, args in [("install", ["--dry-run"]), ("apply", [])]:
+            with self.subTest(mode=mode):
+                code, out = self.install(*args, mode=mode)
+                self.assertEqual(code, 1, out)
+                self.assertIn(".claude/settings.json: private ignored copy", out)
+                self.assertNotIn("private-value", out)
+                self.assertEqual(self.snapshot(), before)
+
+    def test_private_copy_in_a_separate_gitdir_main_checkout(self):
+        main = self.dst.parent / "main"
+        git(self.dst.parent, "init", "-q", "--separate-git-dir", str(main.parent / "metadata"), str(main))
+        self.dst = main
+        self.private_copy(other=True)
+        before = self.snapshot()
+        for args in [("--dry-run",), ()]:
+            code, out = self.install("--packs", "core,extra", *args)
+            self.assertNotEqual(code, 0, out)
+            self.assertRegex(out, "main worktree|private ignored copy")
+            self.assertNotIn("private-value", out)
+            self.assertEqual(self.snapshot(), before)
+
+    def test_sparse_settings_are_not_recreated(self):
+        self.settings_release()
+        write(self.dst / ".claude/settings.json", '{"permissions":{"deny":["WebFetch"]}}')
+        git(self.dst, "add", ".claude/settings.json")
+        git(self.dst, "commit", "-qm", "shared permissions")
+        git(self.dst, "sparse-checkout", "set", "--no-cone", "/other/")
+        before = self.snapshot()
+        self.assertNotIn(".claude/settings.json", before)
+        for args in [("--dry-run",), ()]:
+            code, out = self.install("--packs", "core,extra", *args)
+            self.assertNotEqual(code, 0, out)
+            self.assertIn(".claude/settings.json", out)
+            self.assertIn("sparse", out)
+            self.assertEqual(self.snapshot(), before)
+
+    def test_only_prunable_missing_worktrees_are_skipped(self):
+        self.settings_release()
+        git(self.dst, "commit", "--allow-empty", "-qm", "initial")
+        other = self.dst.parent / "offline"
+        git(self.dst, "worktree", "add", "--detach", "--lock", str(other))
+        other.rename(other.with_name("unmounted"))
+        before = self.snapshot()
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 2, out)
+        self.assertIn("offline", out)
+        self.assertEqual(self.snapshot(), before)
+        git(self.dst, "worktree", "unlock", str(other))
+        self.assertIn("prunable", git(self.dst, "worktree", "list", "--porcelain"))
+        self.assertEqual(self.install("--packs", "core,extra", "--dry-run")[0], 0)
+        other.mkdir()  # The old worktree folder remains, but its .git file is gone.
+        self.assertIn("prunable", git(self.dst, "worktree", "list", "--porcelain"))
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 0, out)
+
+    def test_installed_settings_check_when_temporary_storage_is_unavailable(self):
+        from unittest.mock import patch
+        self.settings_release()
+        self.assertEqual(self.install("--packs", "core,extra")[0], 0)
+        tool = load_tool()
+        with patch.object(tool.tempfile, "TemporaryDirectory", side_effect=OSError("no temporary folder")):
+            self.assertEqual(tool.main(["check", "--source", str(self.src), "--target", str(self.dst)]), 0)
+
+    def test_a_private_copy_in_another_worktree_stops_the_install(self):
+        self.private_copy(other=True)
+        before = self.snapshot()
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 1, out)
+        self.assertIn(".claude/settings.json", out)
+        self.assertIn(".codex/config.toml", out)
+        self.assertNotIn("keys:", out)
+        self.assertNotIn("private-value", out)
+        self.assertNotIn("secret-x", out)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_private_copy_elsewhere_does_not_block_check_or_later_updates(self):
+        self.private_copy(other=True)
+        write(self.dst / ".gitignore", "# no exclusion\n")
+        write(self.dst / ".claude/settings.json", "{}")
+        write(self.dst / ".codex/config.toml", "# shared\n")
+        git(self.dst, "add", ".claude/settings.json", ".codex/config.toml")
+        for mode in ["install", "check", "apply"]:
+            code, out = self.install("--packs", "core,extra") if mode == "install" else self.install(mode=mode)
+            self.assertEqual(code, 0, out)
+
+    def test_a_lock_cannot_reach_other_settings(self):
+        self.settings_release()
+        self.assertEqual(self.install("--packs", "core,extra")[0], 0)
+        lock = json.loads((self.dst / LOCK).read_bytes())
+        for key in [["permissions", "deny"], ["env", "OTHER"]]:
+            lock["settings"]["files"][".claude/settings.json"][0]["path"] = key
+            write(self.dst / LOCK, json.dumps(lock))
+            before = self.snapshot()
+            self.assertEqual(self.install(mode="apply")[0], 2)
+            self.assertEqual(self.snapshot(), before)
+
+    def test_settings_preflight_respects_relative_excludes(self):
+        self.settings_release()
+        git(self.dst, "config", "core.excludesFile", ".local/git-excludes")
+        write(self.dst / ".local/git-excludes", ".pi/\n")
+        before = self.snapshot()
+        for args in [("--dry-run",), ()]:
+            code, out = self.install("--packs", "core,extra", *args)
+            self.assertEqual(code, 1, out)
+            self.assertIn(".pi/settings.json: ignored by", out)
+            self.assertIn("git-excludes:1", out)
+            self.assertEqual(self.snapshot(), before)
+
+    def test_settings_preflight_allows_retry_after_interruption(self):
+        from unittest.mock import patch
+
+        self.settings_release()
+        write(self.dst / ".gitignore", "/.codex/config.toml\n")
+        tool = load_tool()
+        original = tool.atomic_write
+
+        def interrupt(target, name, data):
+            original(target, name, data)
+            if name == ".codex/config.toml":
+                raise OSError("interrupted after writing Codex settings")
+
+        with patch.object(tool, "atomic_write", interrupt), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
+        self.assertEqual(code, 2)
+        self.assertIn("interrupted after writing", err.getvalue())
+        self.assertFalse((self.dst / LOCK).exists())
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.install(mode="check")[0], 0)
+
+    def test_a_shared_file_saved_during_the_run_is_kept(self):
+        from unittest.mock import patch
+
+        self.settings_release()
+        tool, claude = load_tool(), ".claude/settings.json"
+        old = {"AGENTS.md": b"# Old\n", claude: b'{"permissions":{"deny":["Old"]}}'}
+        new = {rel: data.replace(b"Old", b"New") for rel, data in old.items()}
+        # Another program saves the file just before and just after one step of the run.
+        for n, (step, rel, first, last) in enumerate([
+                ("plan", claude, old, new),  # saved after planning
+                ("plan", claude, new, old),  # planning read a change that was then undone
+                ("plan", "AGENTS.md", new, old),
+                ("set_exe", claude, old, new),  # saved while the pack files are written
+                ("set_exe", "AGENTS.md", old, new)]):
+            with self.subTest(step=step, rel=rel, last=last[rel]):
+                self.dst = self.dst.with_name(f"project-{n}")
+                init_repo(self.dst)
+                for name, data in old.items():
+                    write(self.dst / name, data)
+                before, original = self.snapshot(), getattr(tool, step)
+
+                def save(*args, **kwargs):
+                    write(self.dst / rel, first[rel])
+                    result = original(*args, **kwargs)
+                    write(self.dst / rel, last[rel])
+                    return result
+
+                with patch.object(tool, step, save), contextlib.redirect_stderr(io.StringIO()) as err:
+                    code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
+                self.assertEqual(code, 2)
+                self.assertIn(f"{rel} changed", err.getvalue())
+                self.assertEqual((self.dst / rel).read_bytes(), last[rel])
+                if step == "plan":
+                    self.assertEqual(self.snapshot(), {**before, rel: last[rel]})
+                code, out = self.install("--packs", "core,extra")
+                self.assertEqual(code, 0, out)
+                self.assertIn(b"New" if last is new else b"Old", (self.dst / rel).read_bytes())
+
+    def test_a_folder_replaced_by_a_link_during_the_run_is_refused(self):
+        from unittest.mock import patch
+
+        self.settings_release()
+        tool, folder, outside = load_tool(), self.dst / ".claude", self.dst.parent / "outside"
+        write(folder / "settings.json", "{}")
+        original = tool.report_lines  # the last step before the writes, after Git has read the paths
+
+        def swap(*args, **kwargs):
+            result = original(*args, **kwargs)
+            folder.rename(outside)  # the link leads to the same bytes
+            if sys.platform == "win32":
+                import _winapi
+                _winapi.CreateJunction(str(outside), str(folder))
+            else:
+                folder.symlink_to(outside, target_is_directory=True)
+            return result
+
+        with patch.object(tool, "report_lines", swap), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
+        self.assertEqual(code, 2)
+        self.assertRegex(err.getvalue(), r"target: .*\.claude")  # the wording depends on the Python version
+        self.assertEqual([path.name for path in outside.iterdir()], ["settings.json"])
+        self.assertEqual((outside / "settings.json").read_bytes(), b"{}")
+
+    def test_ignore_rules_are_judged_as_written(self):
+        self.settings_release()
+        # Leave the settings untracked, but seed the other pack outputs so Git cannot ignore them.
+        self.assertEqual(self.install()[0], 0)
+        git(self.dst, "add", ".")
+        write(self.dst / CONFIG, '{"schema_version":1,"packs":["core","extra"]}')
+        write(self.dst / ".gitignore", ".claude/*\n*.json\n!/.mercury/packs/extra/pack.json\n")
+        write(self.dst / ".git/info/exclude", "/.codex/config.toml\n")
+        global_ignore = self.dst.parent / "excludes"
+        write(global_ignore, "/.pi/settings.json\n")
+        git(self.dst, "config", "core.excludesFile", str(global_ignore))
+        before = self.snapshot()
+        for file, rule in [(".claude/.gitignore", "settings.json"), (".gitignore", ".claude/"),
+                           (".gitignore", "**/.pi")]:
+            write(self.dst / file, "# project\n" + rule + "\n")
+            snapshot = self.snapshot()
+            for mode, args in [("install", ["--dry-run"]), ("apply", [])]:
+                with self.subTest(rule=rule, mode=mode):
+                    code, out = self.install(*args, mode=mode)
+                    self.assertEqual(code, 1, out)
+                    self.assertIn(file + ":2", out)
+                    self.assertEqual(self.snapshot(), snapshot)
+            if file != ".gitignore":
+                (self.dst / file).unlink()
+            write(self.dst / ".gitignore", before[".gitignore"])
+        code, out = self.install(mode="apply")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(git(self.dst, "check-ignore", ".claude/settings.json", ".claude/settings.local.json"),
+                         ".claude/settings.local.json\n")
+        installed = (self.dst / ".gitignore").read_bytes()
+        git(self.dst, "add", ".mercury/packs/extra/pack.json")
+        for suffix in [b"*.json\n", b"!/.superpowers/\n"]:
+            write(self.dst / ".gitignore", installed + suffix)
+            code, out = self.install(mode="check")
+            self.assertEqual(code, 1, out)
+
+    def test_ignore_all_with_open_parents_and_tracked_global_exclusion(self):
+        self.settings_release()
+        self.assertEqual(self.install("--packs", "core,extra")[0], 0)
+        # All unrelated managed paths are already in the index. Replay the first adoption.
+        for rel in (".claude/settings.json", ".codex/config.toml", ".pi/settings.json"):
+            (self.dst / rel).unlink()
+        lock = json.loads((self.dst / LOCK).read_bytes())
+        del lock["settings"]
+        write(self.dst / LOCK, json.dumps(lock))
+        (self.dst / ".gitignore").unlink()
+        git(self.dst, "add", ".")
+        write(self.dst / ".gitignore", "*\n!.claude/\n!.codex/\n!.pi/\n!.gitignore\n")
+        code, out = self.install(mode="apply")
+        self.assertEqual(code, 0, out)
+        git(self.dst, "add", ".")
+        write(self.dst / ".gitignore", b"# MERCURY:BEGIN" + (self.dst / ".gitignore").read_bytes().split(b"# MERCURY:BEGIN", 1)[1])
+        global_ignore = self.dst.parent / "excludes"
+        write(global_ignore, ".claude/\n")
+        git(self.dst, "config", "core.excludesFile", str(global_ignore))
+        code, out = self.install(mode="check")
+        self.assertEqual(code, 0, out)
+
+    def test_crlf_blank_lines_are_not_excluded_parents(self):
+        self.settings_release()
+        write(self.dst / ".gitignore", b"# project\r\n\r\nsomewhere/\r\n\r\n")
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.install(mode="check")[0], 0)
+
+    def test_a_linked_settings_file_is_refused(self):
+        self.settings_release()
+        target = self.dst.parent / "original"
+        write(target, "{}")
+        path = self.dst / ".claude/settings.json"
+        path.parent.mkdir()
+        try:
+            path.symlink_to(target)
+        except OSError:
+            self.skipTest("cannot create symlink")
+        self.assertNotEqual(self.install("--packs", "core,extra")[0], 0)
+        self.assertEqual(target.read_bytes(), b"{}")
+        self.assertFalse((self.dst / LOCK).exists())
+
     def test_apply_adds_superpowers_to_an_existing_core_only_project(self):
-        for path in (".claude/settings.json", ".codex/config.toml", ".pi/settings.json", ".codex/rules/local.rules",
-                     ".gitignore", "docs/README.md"):
+        write(self.dst / ".claude/settings.json", '{"env":{"KEEP":"me"}}')
+        write(self.dst / ".pi/settings.json", '{"packages":["npm:keep"]}')
+        write(self.dst / ".codex/config.toml", '# project\n[agents]\nn=2\n')
+        for path in (".codex/rules/local.rules", ".gitignore", "docs/README.md"):
             write(self.dst / path, "project owned\n")
         code, out = self.install()
         self.assertEqual(code, 0, out)
@@ -158,19 +583,34 @@ class ExternalTarget(unittest.TestCase):
         master["packs"]["superpowers"] = catalog["packs"]["superpowers"]
         write(self.src / "mercury.json", json.dumps(master))
         shutil.copytree(ROOT / "packs/superpowers", self.src / "packs/superpowers")
-        release = self.commit_all("include Superpowers rules")
+        old = self.src / "packs/superpowers/examples/obsolete.example"
+        write(old, "retired example\n")
+        previous = self.commit_all("include Superpowers rules")
+        code, out = self.install("--source-commit", previous, mode="apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn(".mercury/packs/superpowers/examples/obsolete.example", self.snapshot())
+        old.unlink()
+        release = self.commit_all("retire examples")
         code, out = self.install("--source-commit", release, mode="apply")
         self.assertEqual(code, 0, out)
         installed = self.snapshot()
         prefix = ".mercury/packs/superpowers/"
         self.assertIn((prefix + "docs/workflow.md").encode(), installed["AGENTS.md"])
         self.assertIn(prefix + "docs/workflow.md", installed)
-        self.assertIn(prefix + "examples/claude.settings.json", installed)
-        self.assertIn(prefix + "examples/codex.config.toml", installed)
+        self.assertFalse(any(p.startswith(prefix + "examples/") for p in installed))
         self.assertLessEqual(len(installed["AGENTS.md"]), 24000)
         self.assertEqual(self.install(mode="check")[0], 0)
         for path in set(before) | set(installed):
-            if path not in (LOCK, "AGENTS.md") and not path.startswith(prefix):
+            if path in (".codex/config.toml", ".gitignore"):
+                self.assertTrue(installed[path].startswith(before[path]))
+                self.assertIn(b"superpowers", installed[path])
+            elif path == ".pi/settings.json":
+                self.assertEqual(json.loads(installed[path])["packages"][0], "npm:keep")
+                self.assertIn(b"obra/superpowers", installed[path])
+            elif path == ".claude/settings.json":
+                env = json.loads(installed[path])["env"]
+                self.assertEqual((env["KEEP"], env["CLAUDE_CODE_SYNC_PLUGIN_INSTALL"]), ("me", "1"))
+            elif path not in (LOCK, "AGENTS.md") and not path.startswith(prefix):
                 self.assertEqual(installed[path], before[path], path)
 
     def test_graphify_is_optional_and_removes_only_its_managed_files(self):

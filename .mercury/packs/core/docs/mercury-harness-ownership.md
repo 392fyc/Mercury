@@ -8,8 +8,7 @@ everything else.
 
 ## The Mercury area
 
-In the project, Mercury is the sole source of truth for the following paths. They are generated or copied from a pack
-and recorded in `.mercury/lock.json` with a hash:
+Mercury owns the following files and sections. The lock records file and section hashes and the settings it manages.
 
 - `.mercury/packs/` (every installed pack file, including these contracts)
 - `.mercury/lock.json`
@@ -19,11 +18,17 @@ and recorded in `.mercury/lock.json` with a hash:
 - `.github/workflows/mercury-*.yml` (the update and verify workflows that the `deploy` pack renders, when selected)
 - the section of `AGENTS.md` between the `MERCURY:BEGIN` and `MERCURY:END` markers
 - `.claude/rules/mercury-claude.md` (the Claude Code part, generated from the packs' `claude.md` fragments)
+- the settings recorded in the lock for `.claude/settings.json`, `.codex/config.toml` and `.pi/settings.json`,
+  and the Mercury block in `.gitignore`. The project owns the rest of each file.
 
-The project must not edit these paths by hand or initiate changes to their contents. A hand edit stops the next
-`apply` and is never overwritten silently. A change to a managed path originates in a Mercury Issue and pull request, is made in the Mercury source (the pack
-under `packs/`, or the tool), and then reaches the project by running `python tools/mercury.py apply --target <project>`
-from a Mercury checkout.
+Do not edit managed content by hand. A hand edit or a conflicting value stops the next `apply`.
+Missing managed settings are restored.
+Before taking an update that first tracks a host settings file, check each local worktree for private
+copies and move them aside. CI cannot see local or global excludes. Use git-safe where installed
+to avoid overwriting ignored files during a fast-forward.
+Change managed content through a Mercury Issue and pull request against the pack source or installer.
+Run `python tools/mercury.py apply --target <project> --source-commit <released-commit>` from a Mercury
+checkout to deliver the change.
 
 ## Claude Code and AGENTS.md
 
@@ -115,10 +120,16 @@ first time needs the explicit `--adopt-local` flag. A Mercury update pull reques
 or the set of generated files; it may only carry generated files regenerated from unchanged sources when a Mercury
 release renders them differently, and anything else in the area is refused. Names in this area never start with `mercury-`.
 
+## Cleaning up after an update
+
+When an update replaces a workflow, Mercury removes its own files. The project's agent removes the rest in the project's
+next pull request: duplicated or outdated instructions, switches and scripts that the project wrote itself. Search the
+project for the old names and record what remains and why. The adoption is complete only after that search.
+
 ## Everything else
 
-The project owns everything else: its code, domain skills, domain rules, configuration, workflows other than `mercury-*.yml`, the part of
-`AGENTS.md` outside the markers (which Mercury never modifies), its other `.claude/rules/` files, and its
+The project owns everything else: its code, domain skills, domain rules, configuration outside the managed entries,
+workflows other than `mercury-*.yml`, the part of `AGENTS.md` outside the markers (which Mercury never modifies), its other `.claude/rules/` files, and its
 `CLAUDE.md` if it keeps one. `.mercury/config.json` is the
 project's own file: it selects the packs, declares linked repositories (`linked_repos`: purpose, how to locate, how to
 use, rules), and sets parameters (`params`). Linked repositories are listed in the managed section of `AGENTS.md`;
