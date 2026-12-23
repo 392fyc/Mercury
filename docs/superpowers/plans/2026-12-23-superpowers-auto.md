@@ -11,10 +11,10 @@
 > | 0 提交规格与计划 | Codex-dev | 无 | 用户批准本计划 |
 > | 1 设置变换、2 安装器接入、3 更新校验 | Codex-dev | test-driven-development | 依次进行 |
 > | 审查点 A：任务 1 至 3 的提交范围 | Claude | 按 requesting-code-review 的审查标准 | 3，候选冻结 |
-> | 4 本机命令 | Codex-dev | test-driven-development | A 放行 |
+> | 4 插件边界、旧示例退役与 Git 文件监视 | Codex-dev | test-driven-development | A 放行 |
 > | 5 必须使用的规则与角色预载 | Codex-dev | test-driven-development | A 放行 |
 > | 6 计划派工与清理 | Codex-dev | verification-before-completion | 4、5 |
-> | 7 候选实测 | Codex-dev 准备样本并执行涉及 Git 或安装的步骤，Claude 执行其余实测并核对结果 | verification-before-completion | 6 |
+> | 7 候选实测 | Codex-dev 准备样本并验证 Codex 和 Antigravity，Claude 验证 Claude、Pi 和自然触发并核对结果 | verification-before-completion | 6 |
 > | 审查点 B：完整的 `base..head` | Claude | 同审查点 A | 7，候选冻结 |
 > | 8 发布与下游 | Codex-dev 合并，Claude 开下游 Issue 并验收 | finishing-a-development-branch | B 放行 |
 >
@@ -22,9 +22,9 @@
 > 每个任务的 Files 就是可改范围，另加 `python tools/mercury.py apply` 重新生成的文件。提交步骤只由集成者执行：
 > `guard.ps1 mark-review` 后经 `scripts/codex/git-safe.ps1` 提交。
 
-**Goal:** 安装或更新 Mercury 后，每个项目自动得到 superpowers 的全部原生能力，适用的技能必须使用，批准的计划能派给 Paseo 席位。
+**Goal:** 安装或更新 Mercury 后，各项目自动得到 superpowers 的原生项目设置和团队规则，适用的技能必须使用，批准的计划能派给 Paseo 席位。
 
-**Architecture:** `tools/mercury.py` 增加一个只读输入、只产出结果的“设置变换”，安装、演练、检查和更新 PR 校验共用它。变换不调用 Git。包在 `pack.json` 声明设置项，锁文件记录写过什么。随包的本机命令只做检查和补缺，规则文本负责“必须使用”和“怎样派工”。
+**Architecture:** `tools/mercury.py` 增加一个只读输入、只产出结果的“设置变换”，安装、演练、检查和更新 PR 校验共用它。变换不调用 Git。包在 `pack.json` 声明设置项，锁文件记录写过什么。团队规则规定适用技能的使用和派工。用户于 2026-12-23 决定，插件的安装和维护由本机用户负责。
 
 **Tech Stack:** Python 3.12（CI）、标准库 `json` 与 `tomllib`、`unittest`、Git、PowerShell 受控脚本。
 
@@ -37,8 +37,8 @@
 - 有冲突时退出码为 1，且不写入任何文件。报告给出文件和项名，不输出项目原有的值。
 - 安装器只能写入或删除任务 1 表中列出的键和行，锁文件里的内容也按同一张表校验。项目设置里不写权限规则。
 - `.codex/config.toml` 需要 Python 3.11 以上才能处理。版本不足时报错，不猜测内容。
-- `superpowers_host.py` 少于 200 行，不压缩排版、不拆文件规避。做不到时先向计划作者反馈。生成后的 `AGENTS.md` 不超过 24,000 字节。
-- 调用宿主程序一律设超时，到时结束并回收进程。不需要输入的命令用 `stdin=DEVNULL`：2026-12-23 在终端里直接运行 `codex plugin list --json` 超过 120 秒未返回，关闭标准输入后 1.3 秒返回。Claude 的启动探测是唯一例外，用管道写入一条请求，得到结果或到时限后再关闭。
+- 生成后的 `AGENTS.md` 不超过 24,000 字节。
+- 宿主实测设置明确时限，到时结束并回收测试进程。不需要输入的命令关闭标准输入。
 - 对 Mercury 自己运行 `python tools/mercury.py apply --target .` 和 `check --target .`，下文简称 `apply` 和 `check`。安装器按 Git 暂存区列出包文件，因此新增、删除包文件时的顺序是：暂存源文件、`apply`、暂存生成文件、`check`、提交。
 - 不使用 `git submodule deinit`、强制推送或 `--admin`。公开内容不含本机路径和私有项目名。
 
@@ -48,7 +48,7 @@
 2. 自动更新 PR 在 CI 里运行，看不到开发者电脑上的被忽略文件。项目忽略规则原来覆盖的设置文件，不得由更新 PR 首次创建（任务 3）。
 3. 设置文件使用 CRLF、制表符缩进或没有结尾换行。只应出现声明项的差异（任务 1）。
 4. 锁文件被改写，把项目自己的设置冒充为“Mercury 以前写过的项”，例如 `env` 里的另一个变量、另一个插件、整个 `packages`。应当拒绝该锁（任务 1、2）。
-5. 同一台电脑上，用户在 `allow-helpers` 之后又改过 Claude 设置。撤销只应去掉命令加入的规则，保留后来的修改（任务 4）。
+5. Claude 辅助脚本只按核对过的完整路径放行，其他目录的同名脚本不应被放行（任务 7）。
 
 ---
 
@@ -243,104 +243,18 @@ Expected: 失败，`module has no attribute 'edit_json'`
 - [ ] **Step 4: 提交** `feat(update): replay managed settings when verifying an update (#893)`
 - [ ] **Step 5: 冻结候选，请求审查点 A。** 审查重点：无损编辑、冲突时零写入、锁与忽略规则的越界、更新 PR 夹带内容。放行后再继续任务 4 和 5。
 
-### Task 4: 本机检查与补缺命令
+### Task 4: 插件边界、旧示例退役与 Git 文件监视
 
-**Files:**
-- Create: `packs/superpowers/scripts/superpowers_host.py`
-- Rewrite: `packs/superpowers/UPSTREAM.md`；Delete: `packs/superpowers/examples/`（三个文件）
-- Modify: `.github/workflows/auto-verify.yml`（把 `tests/superpowers` 加入 `tests/paseo` 所在的两处步骤）
-- Test: Create `tests/superpowers/test_superpowers_host.py`；Modify `tests/tools/test_mercury_install.py`（断言 `examples/` 不再安装，已安装的会被删除）
+**Files:** `packs/superpowers/UPSTREAM.md`、`packs/superpowers/examples/`、`tools/mercury.py`、
+`tests/tools/test_mercury_install.py`、本计划和对应设计稿。
 
-**Interfaces:**
-- Produces，在项目根目录运行 `python -B .mercury/packs/superpowers/scripts/superpowers_host.py`：
+依据用户 2026-12-23 的决定，Mercury 只管理项目开关和团队规则，不负责安装或修复插件。
 
-| 子命令 | 行为 | 退出码 |
-|---|---|---|
-| `check [--host H] [--retry]` | 只读，只看本机文件和宿主的查询命令，不启动 Claude。报告 `ready`、`missing`、`mismatch` 或 `no-host`。`ready` 表示本机已备齐，不表示当前会话已加载。`--retry` 最多查 3 次，连同宿主命令总共不超过 60 秒 | 全部为 `ready` 或 `no-host` 时 0，否则 1 |
-| `repair --host H` | 只处理指定宿主的 `missing`，Claude 即使本机已备齐也探测一次。`mismatch` 先停止并报告，交给升级步骤。产生了可撤销的改动才给出备份编号 | 处理后重新检查，同上 |
-| `allow-helpers [--print]` | 核对六个脚本后写入 Claude 用户级放行规则。`--print` 只输出规则，不写入 | 写入、输出或已存在为 0，拒绝为 1 |
-| `undo ID` | 撤销一次备份对应的改动 | 成功 0；需要还原整个文件而内容已被他人改动时 1 |
-
-`H` 为 `claude`、`codex`、`pi`、`antigravity`。参数错误或宿主程序超时退出 2。
-
-**固定的判断和动作：**
-
-| 宿主 | 就绪条件 | 补缺 |
-|---|---|---|
-| Claude | 项目设置有插件开关和自动安装变量，缓存 `plugins/cache/superpowers-dev/superpowers/7.1.0` 的六个脚本校验一致 | 每次都运行启动探测（见下），以探测结果为准。这样也能发现文件齐全但项目未受信任的情况 |
-| Codex | `codex plugin list --json` 显示已安装并启用，运行缓存 `plugins/cache/superpowers-dev/superpowers/7.1.0` 校验一致。命令返回的来源目录是市场快照，不能代替缓存 | `codex plugin marketplace upgrade superpowers-dev` |
-| Pi | `.pi/git/github.com/obra/superpowers` 的 `HEAD` 等于固定提交 | `pi install -l git:github.com/obra/superpowers@<提交>`。不代替用户信任项目，未信任时说明原因 |
-| Antigravity | `agy plugin list --json` 已启用，目录本身是 Git 顶层，`HEAD` 等于固定提交，来源为 `obra/superpowers` 且无改动 | 在临时目录取得固定提交并核对，运行 `agy plugin validate <目录>`，再运行 `agy plugin install <目录>` |
-
-**Claude 启动探测。** Claude 启动时会按项目开关自己补装，所以不需要安装命令。在项目根目录启动 `claude -p --input-format stream-json --output-format stream-json --verbose`，写入一行并刷新：
-
-```json
-{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}
-```
-
-技能清单取自 `request_id` 相同的成功应答，之后每个 `commands_changed` 事件带来新的完整清单。清单按名称包含以下全部 15 个技能（前缀 `superpowers:`）时成功，不与缓存目录比较，以免空目录被当成完整：`brainstorming`、`diagnosing-superpowers`、`dispatching-parallel-agents`、`executing-plans`、`finishing-a-development-branch`、`receiving-code-review`、`requesting-code-review`、`subagent-driven-development`、`systematic-debugging`、`test-driven-development`、`using-git-worktrees`、`using-superpowers`、`verification-before-completion`、`writing-plans`、`writing-skills`。只发送这一条请求。`plugin_install` 的 `completed` 只说明下载结束，不作为就绪依据。上限 60 秒，到时仍不完整就报 `missing`，提示检查项目是否已受信任，不算宿主超时。命令不代替用户信任项目。
-
-依据是 2026-12-23 用 2.1.355 的实测，全程不调用模型：
-
-| 环境 | 结果 |
-|---|---|
-| 全新配置，项目已受信任 | 首次应答 0 个，6.6 秒和 7.6 秒的 `commands_changed` 带来 15 个（后者保留了外层 Claude 会话的环境变量） |
-| 同一配置第二次启动 | 0.4 秒的 `commands_changed` 带来 15 个 |
-| 全新配置，项目未受信任 | 首次应答 0 个，20 秒内没有后续事件 |
-| 正常配置，项目自己没有安装记录 | 约 1 秒的首次应答就有 15 个 |
-
-`claude plugin list` 不能用来判断：它会列出其他项目的安装记录，随启动补装的插件又不出现在列表里。信任按 Git 主仓库根目录记录。
-
-**失败还原和撤销的对象：**
-
-| 宿主 | 本次可能新增或改变的内容 | 失败或撤销时 |
-|---|---|---|
-| Claude | 共享缓存；项目设置和用户设置应当不变 | 与 Codex 相同：缓存保留并说明。设置文件被改变时还原并报错 |
-| Codex | 共享缓存；用户 `config.toml` 应当不变 | 用户配置被改变时还原并报错。缓存由所有项目共用，保留并说明，项目开关由安装器管理 |
-| Pi | `.pi/git/` 检出；命令可能改写 `.pi/settings.json` | 先核对设置文件，再用 `pi remove -l` 移除本次新增的检出，然后还原被这条命令改写的设置文件 |
-| Antigravity | 用户级插件目录 | 原来没有时用 `agy plugin uninstall superpowers` 移除 |
-| 放行规则 | Claude 用户设置中的规则 | 只删除本次新增的规则，原来就有的相同规则保留 |
-
-还原整个文件前，先确认内容仍是命令刚写完时的内容。已被他人改动时停止，保留现状并给出备份位置。放行规则不还原整个文件，按本次新增的条目逐条撤销，后来的无关改动不影响撤销。超时后先重新检查实际状态，再按上表处理。
-
-- 六个脚本在固定提交中的 SHA-256，核对前把 CRLF 折成 LF：
-
-```text
-subagent-driven-development/scripts/sdd-workspace   3cfcc391e7239daa7818c234f524ef076b8a588a9805cb297d52ae4f5fb3b8d6
-subagent-driven-development/scripts/sdd-repo        6f8256a776968d394bae679572e41ce572fd45c72074b98f9a8eb8b4f160e06f
-subagent-driven-development/scripts/task-brief      bb37c1394cbe6509b0cdcacc775fe1cb7e854405892f36c4be1b17025094961b
-subagent-driven-development/scripts/review-package  de0843ce7daa96ef261240557771a86c39a9356d42f1548939c50c6fbc29cbae
-executing-plans/scripts/task-start                  285c5126779fb5c30456ab3c1808999c7707cb0c8c31bd012bf634b8641937b5
-executing-plans/scripts/task-done                   0b25f331d6e49af337ebec5602cf7eed03f7aa557fb111c044fd05025cfe9e33
-```
-
-- 放行规则每个脚本两条，路径用正斜杠：`Bash(bash <路径> *)` 和 `Bash(bash "<路径>" *)`。
-- `allow-helpers` 读取用户设置、项目设置和 `settings.local.json` 的 `deny`、`ask`。任何规则能匹配将放行的命令，包括 `Bash`、`Bash(*)` 和目录通配，或者无法判断时，都不写入，并说明是哪一条。`repair` 从不修改权限。
-- 备份放在 `~/.mercury/backups/superpowers/<UTC 时间>/`，`manifest.json` 记录原有状态、改动后的校验值和本次新增的内容。写入后重新读取核对。
-- 设置位置遵守 `CLAUDE_CONFIG_DIR` 和 `CODEX_HOME`。
-
-- [ ] **Step 1: 写失败测试**，用临时用户目录和 `PATH` 中的假宿主程序，假程序记录收到的参数
-
-| 测试 | 断言 |
-|---|---|
-| `test_ready_hosts_are_left_alone` | 四个宿主就绪：`check` 退出 0，`repair` 只调用查询命令和 Claude 启动探测，不建备份 |
-| `test_missing_plugins_use_the_host_command` | 每个宿主收到的参数与上表一致，其他宿主没有被调用 |
-| `test_a_failed_repair_undoes_only_its_own_changes` | 假 `pi` 建立检出并改写设置后失败，它的 `remove` 也会改写设置：检出移除，设置文件还原。原来已有的检出保留 |
-| `test_claude_is_judged_by_what_it_loads` | 假 `claude` 按上述协议应答：立即给出完整清单；先给旧清单，`completed` 之后才以 `commands_changed` 给出完整清单；始终缺少一个技能；缓存和应答都为空；只有 `started`，之后没有事件。结果依次为 `ready`、`ready`、`missing`、`missing`、`missing`，后三种提示检查信任，进程都已回收 |
-| `test_check_never_starts_claude` | `check` 不调用 `claude`。只有其他项目的安装记录时仍按缓存和项目设置判断。在任务工作树中运行结果相同 |
-| `test_a_codex_repair_that_touches_user_config_is_reverted` | 用户配置字节还原，退出 1 |
-| `test_a_hanging_host_times_out` | 假程序不退出：短超时后退出 2，并点名宿主。`--retry` 总时长不超过上限 |
-| `test_another_version_is_reported_not_replaced` | 四个宿主的其他版本都报 `mismatch`，内容不变，退出 1 |
-| `test_allow_helpers_writes_exact_rules_once` | 恰好 12 条，均不含通配目录；原有键和规则保留；第二次运行不变 |
-| `test_allow_helpers_refuses_changed_scripts_and_denials` | 任一脚本多一个字节，或 `deny`、`ask` 含 `Bash`、脚本目录通配、`task-done`，或规则在 `settings.local.json`：设置不变，退出 1 |
-| `test_an_installed_but_denied_plugin_changes_nothing` | 插件就绪且存在明确拒绝：`repair` 和 `allow-helpers` 后所有设置字节不变 |
-| `test_undo_keeps_earlier_and_later_rules` | 原来已有其中一条，放行后又加入另一条规则：`undo` 只去掉本次新增的 11 条 |
-
-- [ ] **Step 2: 确认失败** `python -B -m unittest discover -s tests/superpowers`
-- [ ] **Step 3: 实现，重跑通过，确认文件少于 200 行**
-- [ ] **Step 4: 重写 `UPSTREAM.md`，不超过 80 行。** 只含：来源与固定版本，安装器写入哪些项，四个子命令的用法，放行范围和 `task-done` 的风险，各宿主的有效限制，升级步骤（版本号、固定提交、`pack.json`、六个校验值、技能名单、`upstream-manifest.json`，撤回旧路径的放行规则，处理 `mismatch`，再重测），移除说明。移除说明写明：项目手工删除开关会在下次 `apply` 时写回，改成其他值会报冲突并停止更新；只有以后的 Mercury 版本停止声明时，安装器才会移除。用户级内容用 `undo` 或宿主自己的卸载命令移除，但打开已受信任的项目时宿主可能再次自动安装。`#helper-permissions` 标题保留，`workflow.md` 引用它。
-- [ ] **Step 5: 删除 `examples/`，按全局约束的顺序运行 `apply` 和 `check`，安装器测试通过**
-- [ ] **Step 6: 提交** `feat(superpowers): check and repair the plugin on this computer (#893)`
+- [ ] **Step 1: 先写失败测试。** 已安装的旧示例随更新删除。仓库启用 `core.fsmonitor` 时，安装器的 Git 进程不启用它，仓库原有配置保持不变。
+- [ ] **Step 2: 实现。** 删除三个示例文件。给 `tools/mercury.py` 的所有 Git 命令加 `-c core.fsmonitor=false`，避免 Windows 新仓库启动文件监视器时卡住。
+- [ ] **Step 3: 重写 `UPSTREAM.md`。** 不超过 80 行，写清来源、许可证与固定提交、项目设置、Antigravity 由本机用户安装、六个辅助脚本的放行限制和风险、维护者更新固定版本的范围。保留 `#helper-permissions`。
+- [ ] **Step 4: 验证。** 暂存源文件，再运行 `apply` 和 `check`，运行 `python -B -m unittest discover -s tests/tools -p test_mercury_install.py`。
+- [ ] **Step 5: 提交** `fix(installer): retire plugin examples and disable Git filesystem monitoring (#893)`
 
 ### Task 5: 必须使用的规则与角色预载
 
@@ -378,7 +292,7 @@ Never use a helper script to run a forbidden command.
 ```
 
 - [ ] **Step 6: 对齐其他文本。** 任务合同写成 “Check the Superpowers skills before starting and load each one that applies, in subagents too. Project and host limits still apply.”。`AGENTS.md` 的 Execution、Codex 说明、席位启动提示和 `git-flow.md` 使用同一含义。`workflow.md` 三处修改：
-  - 新增 “If the skills are missing” 一节，按顺序写：运行 `check --host <自己的宿主> --retry` 等待后台下载；仍为 `missing` 时，有写权限的席位运行 `repair --host <自己的宿主>`；`ready` 只说明本机已备齐，因此还要恢复或重开会话，确认能列出技能；仍没有时，有写权限的 Claude 席位再运行一次 `repair --host claude` 查明是否未受信任，然后报告原因。只读角色，以及受项目限制的角色只报告，由有权限的席位处理。权限拒绝、`ask`、角色和项目限制不靠补装或改权限绕过。`allow-helpers` 需要该电脑用户的明确同意，别人的同意不能代替。
+  - “If the skills are missing” 写明恢复或新开会话再查一次。仍缺技能时告诉用户哪个宿主缺失，手工遵守工作流，不静默跳过，不改设置或权限。安装和修复由本机用户负责。
   - “may load applicable skills” 改为必须检查并加载。
   - 网页草图改为 “Offer the visual companion the way the skill describes. Telemetry stays off through `SUPERPOWERS_DISABLE_TELEMETRY=1`. The installer sets it for Claude Code. Set it in the environment on other hosts before starting the companion.”
 - [ ] **Step 7: 检查。** `git grep -n -i -E "may load|load .*skills|load by"` 逐条检查，不留“可以加载技能”的旧说法。这句话可能跨行，搜索词因此不要求出现完整句子。`apply` 和 `check` 通过，`AGENTS.md` 不超过 24,000 字节
@@ -425,14 +339,7 @@ project for the old names and record what remains and why. The adoption is compl
 
 - [ ] **Step 1: 准备（Codex-dev）。** 全新项目和带有原有设置的项目各一个，只运行安装器。为各宿主备好全新的配置目录
 - [ ] **Step 2: 加载。** Claude 席位测 Claude（`-p` 和交互界面）和 Pi（`--approve`，不调用模型，读取技能列表）。Codex-dev 测 Codex：新会话，以及缺插件时创建、下载完成后恢复的旧会话。Expected: 各 15 个技能
-- [ ] **Step 3: 本机命令（Codex-dev）。** 不使用第 2 步已经自动装好的环境，也不改动用户正在使用的插件
-  - 每个宿主从独立的、已确认缺插件的样本开始：Claude 用新的 `CLAUDE_CONFIG_DIR`，Codex 用新的 `CODEX_HOME`，Pi 用没有 `.pi/git/` 检出的项目，Antigravity 用临时的 `USERPROFILE` 和 `HOME`（已实测此时列表为空）。样本先按宿主的要求信任项目
-  - 启动宿主之前先用缓存或检出目录证明缺插件。依次运行 `repair` 到 `ready`、再次 `repair` 无变化，有备份编号的再 `undo`，然后回读状态。Claude 和 Codex 按任务 4 的表保留共享缓存。另让一次安装中途失败，核对还原结果。实际行为与任务 4 的两张表不符时，修改实现或文档
-  - 在新的 `CLAUDE_CONFIG_DIR` 中运行 `allow-helpers`，再 `undo` 并核对。然后写入一条拒绝规则再运行一次，确认设置字节不变
-- [ ] **Step 3b: 在宿主会话内运行辅助脚本。** 由宿主自己执行 `sdd-workspace`，在普通终端运行不算。隔离目录没有登录，也不复制凭据，因此用已登录的正常环境
-  - Claude（Claude 席位）：在已登录环境运行 `allow-helpers --print`，得到指向正常缓存的规则，不写入用户设置。在测试项目中依次测四种会话：没有规则时被拦下；用 `--settings` 传入规则后可以运行；另一目录的同名脚本仍被拦下；加入明确拒绝后不能运行。`--settings` 会与已有设置合并，第一种会话若没有被拦下，说明已有权限干扰，对照无效，先查明原因
-  - Codex 和 Antigravity（Codex-dev）：按各自的沙箱和权限方式运行，记录是否需要确认
-  - Pi：需要模型，并入第 5 步。没有运行就记为未通过
+- [ ] **Step 3: 宿主内运行辅助脚本。** 每个宿主实际运行一次 `sdd-workspace`。Codex-dev 测 Codex、Antigravity，Claude 席位测 Claude 和 Pi。Pi 并入第 5 步。Claude 另测其他目录的同名脚本不会被放行。不复制凭据，不改用户设置。
 - [ ] **Step 4: 自然触发（Claude）。** Claude、Codex、Antigravity 各开两个新会话，一个请求修复小错误，一个请求设计小功能，提示中不提技能。Paseo 启动的 Claude 和 Codex 会话同样检查。从会话记录确认先加载了 `systematic-debugging` 或 `brainstorming`。Claude 和 Codex 用 `tools/harness_monitor/`，其他宿主直接查记录
 - [ ] **Step 5: Pi 的付费推理（Claude）。** 先向用户说明模型和预计费用。同意后做同样的修复和设计两类请求，并让它运行一次 `sdd-workspace`。没有运行就记为“未通过，未运行”
 - [ ] **Step 6: 开发子代理（Claude）。** `mercury-dev` 完成一个不提交的小改动，记录中先有失败的测试，后有通过。另在没有插件的环境启动它，确认角色仍能运行并报告缺少技能
@@ -442,7 +349,7 @@ project for the old names and record what remains and why. The adoption is compl
 ### Task 8: 发布与下游
 
 - [ ] **Step 1: PR。** 正文引用 #893，含 `KB:` 行和逐项证据，注明解决 #900 的遥测条目。CI、Argus、审查点 B 全部通过后，由集成者按 PR 规程合并。先把必要证据记到 Issue，核对并清理工作树里的 `.tmp/spike/`、`.tmp/893-codex-readtest/`、`.tmp/893-accept/`、`.superpowers/` 和 `.pi/git/`，再收回工作树
-- [ ] **Step 2: 本机放行。** Claude 在这台电脑运行 `allow-helpers`（用户 2026-12-23 已同意），把备份编号和撤销命令记到 #893。再运行 `check`，四个宿主都应为 `ready`
+- [ ] **Step 2: 本机放行。** 合并后由 Claude 席位按本机用户的单独同意手工加入规则。先核对六个脚本与固定提交一致，备份设置，保留原有规则，只写完整路径，在 #893 记录核对结果和还原方法，不公开本机路径。
 - [ ] **Step 3: 下游更新。** 两个装有 `deploy` 包的项目走自动更新 PR。Argus 没有这个包，由该项目的代理从已发布提交运行 `apply --source-commit <提交>`，再走项目自己的 PR。更新被拦下时，由该项目的代理按提示处理，不绕过
 - [ ] **Step 4: 下游清理。** 在每个项目搜索 `superpowers`、`subagent-dev`、`subagent-driven` 和旧示例路径，各开一个 Issue，附实际清单和保留理由。由该项目的代理完成
 - [ ] **Step 5: 收尾。** 验收 7 要求每个已接入项目都收到发行版并完成清理。通过后更新 #900 的遥测条目，关闭 #893。本计划和规格在下一批 PR 中按知识库规则移除，持久结论已在决定中

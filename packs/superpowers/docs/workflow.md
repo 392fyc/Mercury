@@ -8,16 +8,10 @@ record wherever this guide says Issue, including approval status and verificatio
 
 ## If the skills are missing
 
-Run `python -B .mercury/packs/superpowers/scripts/superpowers_host.py check --host HOST --retry`
-for your host (`claude`, `codex`, `pi` or `antigravity`) to allow time for the download.
-If still `missing`, a seat with permission runs the same script with `repair --host HOST`.
-`ready` means the files are available locally. Resume or reopen the session and verify it lists
-the skills. If still absent, an authorized Claude seat runs `repair --host claude` once more to
-check project trust. Report the cause or what remains unknown.
-
-Read-only or restricted roles only report the gap for an authorized seat to handle. Never use
-repair or permission changes to bypass a denial, an `ask` rule or a role or project limit.
-`allow-helpers` needs explicit consent from the user of this computer. No one else can consent for them.
+The host may still be downloading the plugin. Resume or open a new session and check once more.
+If the skills are still missing, tell the user which host lacks them and follow this workflow manually.
+Do not skip the rules silently or change settings or permissions to load the plugin. The user of that
+computer handles installation and repair.
 
 ## Who does the work
 

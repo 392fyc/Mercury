@@ -40,6 +40,8 @@ from datetime import date
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+# Avoid starting a filesystem monitor in fresh repositories, where Git can hang on Windows.
+GIT = ("git", "-c", "core.fsmonitor=false")
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_REL = ".mercury/config.json"
 LOCK_REL = ".mercury/lock.json"
@@ -708,7 +710,7 @@ def tracked_files(source, pack):
     Without a working git, or outside a repository, this is an error rather than a fallback to a directory walk."""
     prefix = f"packs/{pack}/"
     try:
-        r = subprocess.run(["git", "-C", str(source), "ls-files", "-z", "-s", "--", prefix[:-1]], capture_output=True)
+        r = subprocess.run([*GIT, "-C", str(source), "ls-files", "-z", "-s", "--", prefix[:-1]], capture_output=True)
     except OSError as err:
         raise BuildError(f"pack {pack}: git is required to list the pack's files: {err}")
     if r.returncode != 0:
@@ -732,7 +734,7 @@ def tracked_files(source, pack):
 def git_bytes(root, args, what, stdin=None):
     """stdout of `git -C root <args>`; any failure is a BuildError."""
     try:
-        r = subprocess.run(["git", "-C", str(root), *args], input=stdin, capture_output=True)
+        r = subprocess.run([*GIT, "-C", str(root), *args], input=stdin, capture_output=True)
     except OSError as err:
         raise BuildError(f"{what}: git is required: {err}")
     if r.returncode != 0:
@@ -792,7 +794,7 @@ class WorkTreeSource:
         return f.read_bytes()
 
     def origin(self):
-        r = subprocess.run(["git", "-C", str(self.root), "rev-parse", "HEAD"], capture_output=True, text=True)
+        r = subprocess.run([*GIT, "-C", str(self.root), "rev-parse", "HEAD"], capture_output=True, text=True)
         head = r.stdout.strip() if r.returncode == 0 else ""
         return {"source": f"mercury@{head}" if head else "mercury"}
 
@@ -855,21 +857,21 @@ class CommitSource:
     def is_published(self):
         """True when the commit is reachable from `origin/master` (as last fetched): the release branch is the gate."""
         try:
-            r = subprocess.run(["git", "-C", str(self.root), "merge-base", "--is-ancestor", self.commit, RELEASE_REF],
+            r = subprocess.run([*GIT, "-C", str(self.root), "merge-base", "--is-ancestor", self.commit, RELEASE_REF],
                                capture_output=True)
         except OSError as err:
             raise BuildError(f"checking that the source commit is released: git is required: {err}")
         if r.returncode in (0, 1):
             return r.returncode == 0
         # 128 and others: most likely there is no `origin/master` yet (never fetched). Nothing is released then.
-        ref = subprocess.run(["git", "-C", str(self.root), "rev-parse", "--verify", "--quiet", RELEASE_REF + "^{commit}"],
+        ref = subprocess.run([*GIT, "-C", str(self.root), "rev-parse", "--verify", "--quiet", RELEASE_REF + "^{commit}"],
                              capture_output=True)
         if ref.returncode != 0:
             return False
         raise BuildError(f"checking that the source commit is released: {r.stderr.decode('utf-8', 'replace').strip() or 'git failed'}")
 
     def origin(self):
-        r = subprocess.run(["git", "-C", str(self.root), "remote", "get-url", "origin"], capture_output=True, text=True)
+        r = subprocess.run([*GIT, "-C", str(self.root), "remote", "get-url", "origin"], capture_output=True, text=True)
         if r.returncode != 0 or not r.stdout.strip():
             raise BuildError("the Mercury source has no `origin` remote, so source_repo cannot be recorded")
         return {"source": f"mercury@{self.commit}", "source_repo": normalise_repo(r.stdout), "source_commit": self.commit}
@@ -1931,7 +1933,7 @@ def settings_ignore_problems(target, proposed):
         check_inside(target, name, "ignore rules")
 
     def query(root, *options):
-        args = ["git", *options, "check-ignore", "-v", "-z", "--stdin"]
+        args = [*GIT, *options, "check-ignore", "-v", "-z", "--stdin"]
         return subprocess.run(args, cwd=root, input=("\0".join(paths) + "\0").encode(), capture_output=True)
 
     if (target / IGNORE_REL).is_file() and (target / IGNORE_REL).read_bytes() == proposed:
@@ -2347,7 +2349,7 @@ def target_git_root(target):
 def ignored_paths(target, rels):
     """The managed paths that `git check-ignore` says are ignored: such a file is silently left out of commits."""
     try:
-        r = subprocess.run(["git", "-C", str(target), "check-ignore", "--stdin", "-z"],
+        r = subprocess.run([*GIT, "-C", str(target), "check-ignore", "--stdin", "-z"],
                            input=("\0".join(rels) + "\0").encode("utf-8"), capture_output=True)
     except OSError as err:
         raise BuildError(f"git is required to check the ignore rules: {err}")
@@ -2626,7 +2628,7 @@ class Ext:
             raise BuildError(f"gh api {path}: the answer is not JSON")
 
     def git(self, cwd, *args):
-        rc, out, err = self.run(["git", *args], cwd=cwd)
+        rc, out, err = self.run([*GIT, *args], cwd=cwd)
         if rc != 0:
             raise BuildError(f"git {' '.join(args[:2])} failed: {err.decode('utf-8', 'replace').strip()}")
         return out.decode("utf-8", "replace")
@@ -2909,13 +2911,13 @@ def check_with_recorded_tool(source, commit, argv):
     every downstream installation look modified until it updates. Returns its exit code, or None to check here. Only a
     commit in the history of --source's HEAD (the release when --source is Mercury's master) runs; a commit without the
     tool (a test repository) is checked here."""
-    rc = subprocess.run(["git", "-C", str(source), "cat-file", "-e", f"{commit}:{TOOL_REL}"], capture_output=True).returncode
+    rc = subprocess.run([*GIT, "-C", str(source), "cat-file", "-e", f"{commit}:{TOOL_REL}"], capture_output=True).returncode
     if rc != 0:
         return None
     theirs = git_bytes(source, ["cat-file", "blob", f"{commit}:{TOOL_REL}"], f"{TOOL_REL} at {commit[:12]}")
     if theirs.replace(b"\r\n", b"\n") == Path(__file__).read_bytes().replace(b"\r\n", b"\n"):
         return None
-    rc = subprocess.run(["git", "-C", str(source), "merge-base", "--is-ancestor", commit, "HEAD"], capture_output=True).returncode
+    rc = subprocess.run([*GIT, "-C", str(source), "merge-base", "--is-ancestor", commit, "HEAD"], capture_output=True).returncode
     if rc != 0:
         raise BuildError(f"source commit {commit[:12]} is not in the history of --source HEAD, so its tool is not run; "
                          "check out a Mercury commit that contains it")

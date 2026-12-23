@@ -114,6 +114,15 @@ class ExternalTarget(unittest.TestCase):
 
     # --- first installation, pinning, lock ---
 
+    def test_installer_disables_fsmonitor_only_for_its_git_commands(self):
+        self.settings_release()
+        git(self.dst, "config", "core.fsmonitor", "true")
+        tool = load_tool()
+        self.assertEqual(tool.git_bytes(self.dst, ["config", "--get", "core.fsmonitor"], "monitor").strip(), b"false")
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(git(self.dst, "config", "--get", "core.fsmonitor").strip(), "true")
+
     def test_first_install_creates_config_and_records_the_source(self):
         code, out = self.install()
         self.assertEqual(code, 0, out)
@@ -416,15 +425,21 @@ class ExternalTarget(unittest.TestCase):
         master["packs"]["superpowers"] = catalog["packs"]["superpowers"]
         write(self.src / "mercury.json", json.dumps(master))
         shutil.copytree(ROOT / "packs/superpowers", self.src / "packs/superpowers")
-        release = self.commit_all("include Superpowers rules")
+        old = self.src / "packs/superpowers/examples/obsolete.example"
+        write(old, "retired example\n")
+        previous = self.commit_all("include Superpowers rules")
+        code, out = self.install("--source-commit", previous, mode="apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn(".mercury/packs/superpowers/examples/obsolete.example", self.snapshot())
+        old.unlink()
+        release = self.commit_all("retire examples")
         code, out = self.install("--source-commit", release, mode="apply")
         self.assertEqual(code, 0, out)
         installed = self.snapshot()
         prefix = ".mercury/packs/superpowers/"
         self.assertIn((prefix + "docs/workflow.md").encode(), installed["AGENTS.md"])
         self.assertIn(prefix + "docs/workflow.md", installed)
-        self.assertIn(prefix + "examples/claude.settings.json", installed)
-        self.assertIn(prefix + "examples/codex.config.toml", installed)
+        self.assertFalse(any(p.startswith(prefix + "examples/") for p in installed))
         self.assertLessEqual(len(installed["AGENTS.md"]), 24000)
         self.assertEqual(self.install(mode="check")[0], 0)
         for path in set(before) | set(installed):
