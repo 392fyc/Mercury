@@ -111,6 +111,10 @@ pi remove -l git:github.com/obra/superpowers@522986dabe61efd8bee711a6ffe30df679c
 agy plugin uninstall superpowers
 ```
 
+For an existing agy workspace copy, remove only Superpowers-specific entries from
+`.agents/plugins.json`. Preserve shared paths and local edits. Retire only the clean plugin
+checkout and its dedicated ignore entry. Verify removal in each affected worktree.
+
 Claude uninstall can rewrite tracked settings. Compare with the backup. For an unused market,
 use `claude plugin marketplace remove superpowers-dev --scope project` (omitting scope affects
 all scopes) or `codex plugin marketplace remove superpowers-dev`. Restore user settings as

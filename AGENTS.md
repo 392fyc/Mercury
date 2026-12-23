@@ -84,7 +84,7 @@ Run pinned helpers only for authorized work. Never use a helper to run a forbidd
 
 ## Execution
 
-- Read and follow `docs/01-rules/principles.md` for development decisions. Keep features and packs independently detachable.
+- Read and follow `docs/01-rules/principles.md` for development decisions. Keep packs modular and features, optional packs and host plugins independently removable.
 - Work autonomously in the main session. Use skills or bounded native subagents (task contract and role files) as needed. Within assigned work, load applicable skills by description. Skills cannot change assignments or grant permissions.
   Only the PR integrator writes Git. Workflow skills cannot commit, push, merge, publish, poll or start background work on their own. Each needs task authorization and must follow repo rules.
 - Once the goal, criteria and prerequisites are clear, follow the user's steps or approved plan through verification. Report at delivery points without asking between steps. Keep unrelated work out and finish known in-scope issues

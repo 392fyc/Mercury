@@ -99,7 +99,7 @@ On session start, Claude Code auto-discovers every agent under `.claude/agents/`
 
 ## Skills and sub-agents
 
-The skills (packs under `packs/`, installed by `tools/mercury.py`) and sub-agents under `.claude/agents/` are **detachable** — each pack is self-contained and can be installed into another project; the `mercury-*` roles are generated from `packs/core/roles/`. Skill frontmatter lists the trigger phrases in English and Chinese. Treat the directory contents as the authoritative list; the snapshot below is current as of this writing and intentionally not a pinned count.
+Mercury keeps each pack self-contained. Projects can remove optional packs and host plugins independently. The `mercury-*` roles are generated from `packs/core/roles/`. Skill frontmatter lists the trigger phrases in English and Chinese. Treat the directory contents as the authoritative list; the snapshot below is current as of this writing and intentionally not a pinned count.
 
 Optional planning skill:
 

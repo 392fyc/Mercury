@@ -9,6 +9,13 @@ Every installation receives the same development rules. The pinned native plugin
 separate generated subagent workflow so projects have one procedure to follow. Projects own
 activation. If the plugin is missing, report it and follow the installed rules manually.
 
+The [Claude Code results](https://github.com/392fyc/Mercury/issues/893#issuecomment-7936994481)
+cover resuming after compaction. The [commit checks](https://github.com/392fyc/Mercury/issues/893#issuecomment-7936672483)
+and [Codex results](https://github.com/392fyc/Mercury/issues/893#issuecomment-7940092568) document
+who committed. [Antigravity removal](https://github.com/392fyc/Mercury/issues/893#issuecomment-7976007358)
+was verified separately. These checks do not establish safe removal on every host or worktree
+retirement with plugin leftovers.
+
 Mercury itself selected the retired `subagent-dev` pack. Projects that did the same must remove
 that name from `packs` in `.mercury/config.json` and any `mercury-subagent-driven-development`
 entry from `params.skip_skills` before updating. Run `apply` with the new release and the original
