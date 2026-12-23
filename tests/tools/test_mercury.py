@@ -73,6 +73,7 @@ class MercuryToolTest(unittest.TestCase):
         self.auto_index = True
         self.git("init", "-q")
         self.git("config", "core.autocrlf", "false")
+        self.git("config", "core.fsmonitor", "false")  # Avoid starting a daemon on the fixture's first git add.
         # Modes in the index come only from explicit `update-index --chmod`; on POSIX `add -A` would otherwise reset them.
         self.git("config", "core.fileMode", "false")
 

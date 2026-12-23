@@ -5,7 +5,7 @@ The file name identifies each decision. A short retirement can live in its row.
 
 | Decision | Status | When to read and what was decided |
 |---|---|---|
-| [2026-12-23 · Superpowers](DEC-2026-12-23-superpowers.md) | current | Choosing a development workflow. All projects receive the rules and manage host activation locally (#893). |
+| [2026-12-23 · Superpowers](DEC-2026-12-23-superpowers.md) | current | Choosing a development workflow. All projects receive installer-managed Superpowers settings (#893). |
 | [2026-12-23 · Quota balance](DEC-2026-12-23-quota-balance.md) | current | Changing how peers look at subscription limits (#896). |
 | [2026-12-20 · KB framework](DEC-2026-12-20-kb-framework.md) | current | Choosing where knowledge and task records belong. Route by task and keep progress in Issues (#888). |
 | [2026-12-01 · Peer agents](DEC-2026-12-01-peer-agents.md) | current | Checking team identity, direct delivery and why a peer cannot grant permission (#833, #882, #885). |

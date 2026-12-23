@@ -26,7 +26,7 @@ Mercury 只补充一层整合，让它与 Paseo 团队共存，并推进团队�
 
 | 宿主 | 结果 |
 |---|---|
-| Claude Code 2.1.355 | 只有市场声明和启用开关时，两次启动都是 0 个技能。项目设置的 `env` 再加 `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1`，第一次启动就有 15 个，无需安装命令。覆盖 `-p` 和流式输入两种启动方式，没有测交互界面 |
+| Claude Code 2.1.355 | 受信任项目设置 `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1` 后，非交互启动（`-p`、流式输入）自动安装并列出 15 个技能。终端界面只克隆市场，设不设该变量都不会自动安装。仅有非交互启动留下的缓存时，终端会话需重新加载插件才可使用。用户按项目安装一次后，主检出和关联工作树均可使用。见[官方加载说明](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)。 |
 | Codex 0.179.0 | 空缓存启动后在后台下载：0.3 秒时 0 个，5 秒时 15 个，用户配置不变。已打开的旧线程不会马上得到技能，下载完成后再次恢复才有。`codex plugin marketplace upgrade superpowers-dev` 可以主动下载，同样不改用户配置 |
 | Pi 1.11.0 | 用 `--approve` 信任项目后按 `.pi/settings.json` 自动安装，15 个技能 |
 | Antigravity 1.6.2 | [官方文档](https://antigravity.google/docs/plugins)只有本机插件目录，没有查到从固定提交自动下载的项目配置。需要每台电脑安装一次 |
@@ -53,7 +53,7 @@ Mercury 只补充一层整合，让它与 Paseo 团队共存，并推进团队�
 
 | 文件 | Mercury 负责的内容 |
 |---|---|
-| `.claude/settings.json` | 固定提交的市场、插件开关、自动安装变量、关闭遥测的变量 |
+| `.claude/settings.json` | 固定提交的市场、插件开关、非交互启动等待安装的变量、关闭遥测的变量 |
 | `.codex/config.toml` | 固定提交的市场和插件开关 |
 | `.pi/settings.json` | `packages` 里的一项固定提交 |
 | `.gitignore` | 带起止标记的一段：忽略 `/.superpowers/` 和 `/.pi/git/`；固定放行上面三个设置文件，原来没有忽略它们时不起作用 |
@@ -117,7 +117,7 @@ Claude 的辅助脚本放行由该电脑的用户单独决定。放行前核对�
 
 ## 验收
 
-1. 全新项目和已有项目各一个，只运行安装器。Claude、Codex 和 Pi 用全新配置目录启动，都能使用技能。Claude 另测交互界面，Codex 另测恢复旧会话。
+1. 全新项目和已有项目各一个，只用 Mercury 写入项目设置。用全新配置目录验证 Claude 非交互启动、Codex 和 Pi 能使用技能。Claude 终端界面由用户按项目安装一次后，再验证主检出和工作树。Codex 另测恢复旧会话。
 2. 各宿主实际运行一次辅助脚本。Claude 另测其他目录下的同名脚本不会被放行。
 3. 安装器测试覆盖：新建、合并、接管、值冲突、升级、移除、被忽略的本机文件、旧锁首次更新、重复运行无变化，以及更新 PR 夹带其他内容时被拒绝。
 4. 各宿主的新会话收到普通的修复请求和设计请求，提示里不提技能，从会话记录确认先加载了对应技能。Paseo 启动的会话同样检查。优先用现有的 `tools/harness_monitor/` 读取记录，覆盖不到的宿主直接查记录。Pi 调用付费，运行前先说明模型和费用并取得同意；没有运行就如实标为未通过。

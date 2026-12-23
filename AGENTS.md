@@ -85,7 +85,7 @@ Never use a helper script to run a forbidden command.
 
 ## Execution
 
-- Read and follow `docs/01-rules/principles.md` for development decisions. Keep packs modular and features, optional packs and host plugins independently removable.
+- Read and follow `docs/01-rules/principles.md` for development decisions. Keep packs modular and optional packs independently removable. Mercury always ships Superpowers and its project switches, with no per-project opt-out.
 - Work autonomously in the main session. Use skills or bounded native subagents (task contract and role files) as needed. Check Superpowers before each task and load all applicable skills, in subagents too. Skills cannot change assignments or grant permissions.
   Only the PR integrator writes Git. Workflow skills cannot commit, push, merge, publish, poll or start background work on their own. Each needs task authorization and must follow repo rules.
 - Once the goal, criteria and prerequisites are clear, follow the user's steps or approved plan through verification. Report at delivery points without asking between steps. Keep unrelated work out and finish known in-scope issues

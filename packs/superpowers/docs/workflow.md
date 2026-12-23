@@ -62,8 +62,17 @@ plan header. Omit the spec review field when the spec was waived.
 
 > **Mercury assignment** (takes precedence over REQUIRED SUB-SKILL above).
 > Issue: project task link. Integrator: owning seat. Spec review: non-author seat.
-> Task 1: implementation seat, allowed files, checks, then hand back for commit.
-> Task 2: verification seat, evidence. Task 3: reviewer seat, exact candidate.
+>
+> | Task | Seat | Skill | Files | Checks | Dependencies |
+> |---|---|---|---|---|---|
+> | 1. Implement | Builder | test-driven-development | Named write paths | Targeted tests | Approved plan |
+> | 2. Review | Reviewer | Read-only review | Frozen diff | Acceptance criteria | Task 1 committed |
+
+After the user approves the plan, the integrator sends one Paseo request for each task that belongs to another seat and
+names the skill, files, checks and starting commit in the body. The integrator does its own tasks locally. Tasks may run
+at the same time when their dependencies are met and their files do not overlap. Freeze a candidate while it is reviewed
+or accepted. The seat returns its result, evidence and the plugin's own task record. The integrator checks them, commits
+changes or settles a read-only result, updates the plan and sends the next task. A result that fails goes back to its seat.
 
 Keep the short plan, progress and decisions in the Issue. Keep private content out of public documents.
 

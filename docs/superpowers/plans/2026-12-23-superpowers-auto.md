@@ -338,7 +338,7 @@ project for the old names and record what remains and why. The adoption is compl
 安装器只接受已发布的提交。Codex-dev 在 `.tmp/893-accept/` 内克隆候选，只在这个独立克隆里把 `refs/remotes/origin/master` 指向候选，做法与现有测试夹具相同，并确认真实仓库的 `origin/master` 没有变化。不对真实项目这样做。
 
 - [ ] **Step 1: 准备（Codex-dev）。** 全新项目和带有原有设置的项目各一个，只运行安装器。为各宿主备好全新的配置目录
-- [ ] **Step 2: 加载。** Claude 席位测 Claude（`-p` 和交互界面）和 Pi（`--approve`，不调用模型，读取技能列表）。Codex-dev 测 Codex：新会话，以及缺插件时创建、下载完成后恢复的旧会话。Expected: 各 15 个技能
+- [ ] **Step 2: 加载。** 用全新配置目录验证每个项目。Claude 席位测 Claude 非交互启动（`-p`、流式输入）和 Pi（`--approve`，不调用模型）。Claude 终端界面由本机用户按项目安装一次后，检查主检出和关联工作树。Codex-dev 测 Codex 新会话及下载完成后恢复的旧会话。预期均能列出 15 个技能。
 - [ ] **Step 3: 宿主内运行辅助脚本。** 每个宿主实际运行一次 `sdd-workspace`。Codex-dev 测 Codex、Antigravity，Claude 席位测 Claude 和 Pi。Pi 并入第 5 步。Claude 另测其他目录的同名脚本不会被放行。不复制凭据，不改用户设置。
 - [ ] **Step 4: 自然触发（Claude）。** Claude、Codex、Antigravity 各开两个新会话，一个请求修复小错误，一个请求设计小功能，提示中不提技能。Paseo 启动的 Claude 和 Codex 会话同样检查。从会话记录确认先加载了 `systematic-debugging` 或 `brainstorming`。Claude 和 Codex 用 `tools/harness_monitor/`，其他宿主直接查记录
 - [ ] **Step 5: Pi 的付费推理（Claude）。** 先向用户说明模型和预计费用。同意后做同样的修复和设计两类请求，并让它运行一次 `sdd-workspace`。没有运行就记为“未通过，未运行”

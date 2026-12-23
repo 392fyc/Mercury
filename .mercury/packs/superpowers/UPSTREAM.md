@@ -15,8 +15,14 @@ Mercury configures the project. The user of each computer handles plugin install
 - The managed `.gitignore` block excludes `/.superpowers/` and `/.pi/git/` and makes exceptions for
   those three settings files. The project owns the rest of each file and its permission rules.
 
-Antigravity has no equivalent project switch. The user installs the plugin on each computer
-according to the [official documentation](https://antigravity.google/docs/plugins/).
+## Where users install the plugin
+
+- [Antigravity](https://antigravity.google/docs/plugins/) has no equivalent project switch.
+  The user installs the plugin once per computer.
+- [Claude Code's terminal interface](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)
+  requires a one-time installation per project. In 2.1.355 that covers the main checkout and its worktrees.
+  The [synchronous installation setting](https://code.claude.com/docs/en/env-vars)
+  applies to non-interactive runs.
 
 ## Helper permissions
 

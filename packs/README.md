@@ -577,13 +577,12 @@ It does not isolate the Paseo daemon from agents; see the dispatch rules.
 
 ## The Superpowers pack
 
-Every project receives the Superpowers workflow on install or update.
-If you explicitly selected the retired adapter, follow the [one-time configuration change](../docs/03-decisions/DEC-2026-12-23-superpowers.md)
-before updating. The installer rejects unknown names and leaves project settings alone.
-The pack supplies a [pin and adoption guide](superpowers/UPSTREAM.md) for Claude Code, Codex, Pi and
-Antigravity, inert examples for Claude Code and Codex, and [team rules](superpowers/docs/workflow.md).
-Each project owns activation, host permissions, KB indexes, updates and removal.
-Applying the pack does not install or start the plugin.
+Every install and update includes the [Superpowers workflow](superpowers/docs/workflow.md).
+There is no per-project opt-out. Mercury manages the plugin settings in `.claude/settings.json`,
+`.codex/config.toml` and `.pi/settings.json` and a block in `.gitignore`. The lock identifies these entries.
+Host permissions and all other settings remain under project or user control. See the
+[plugin reference](superpowers/UPSTREAM.md) for the pinned version, helper permissions and project settings.
+The user of each computer handles plugin installation and repair.
 
 ## The Graphify pack
 

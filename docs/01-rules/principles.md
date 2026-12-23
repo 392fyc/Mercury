@@ -19,7 +19,7 @@
 |---|---|---|
 | P1 | 本体只做宿主和外部项目做不到的事；能用原生能力或挂载外部项目的，不自研。 | DIRECTION 二 P1；[架构评估](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/issue-158-architecture-evaluation.md)（采纳薄核心取舍，旧组件清单和实验性接口不作现状依据） |
 | P2 | 外部项目的差异由 `packs/<pack>/build/` 吸收；转换层只做转换，不含业务逻辑，外部集成不超过 200 行。 | DIRECTION 二 P2、四；`packs/README.md` 的 External integrations |
-| P3 | 各 pack 在源码中保持独立，依赖由使用方写明。项目可单独移除选装包。`core` 和 `superpowers` 的规则随每次安装下发，宿主插件仍可单独卸载。 | DIRECTION 二 P3、[Superpowers 决定](../03-decisions/DEC-2026-12-23-superpowers.md) |
+| P3 | 各 pack 在源码中保持独立，依赖由使用方写明。项目可单独移除选装包。每次安装都下发 `core`、`superpowers` 和插件项目开关，Mercury 没有按项目退出的选项。 | DIRECTION 二 P3、[Superpowers 决定](../03-decisions/DEC-2026-12-23-superpowers.md) |
 | P4 | 设计必须在模型变强后依然成立；不做“假设模型做不到 X”的设计。 | DIRECTION 二 P5 |
 
 ## 做决定前
