@@ -54,7 +54,9 @@ below it. Omit the spec review field when the spec was waived.
 
 Keep the short plan, progress and decisions in the Issue. Keep private content out of public documents.
 
-- Without the `kb` pack, keep specs, plans and their status in the Issue.
+- Without `kb`, the Issue is the source of truth for specs, plans and their status. Even with the
+  plugin installed, perform steps requiring a local spec or plan manually from the approved Issue text
+  and record checks there.
 - With `kb`, link the detailed specs and plans from the Issue to `docs/superpowers/specs/` and
   `docs/superpowers/plans/`. In the same commit link each document in its directory's README with
   status and when to read it. Link subdirectories from parent indexes. Fold durable conclusions into

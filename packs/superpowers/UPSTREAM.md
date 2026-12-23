@@ -77,6 +77,10 @@ Check the installed revision and skills. Antigravity relies on skill description
 hook. Verify that a fresh design session loads `using-superpowers` and `brainstorming` given
 [reported activation failures](https://github.com/obra/superpowers/issues/2750).
 
+[Windows checks](https://github.com/392fyc/Mercury/blob/6c459de2ccd626ea506512e57d3b4772b59ac82c/packs/superpowers/UPSTREAM.md#pi)
+covered Pi 1.11.0 loading and bootstrap with a local server and agy 1.6.2 skill use.
+Paid Pi inference and end-to-end team work on both hosts remain unverified.
+
 ## Helper permissions
 
 For preapproved helpers, replace `<PLUGIN_ROOT>` with the host's verified absolute plugin directory

@@ -13,7 +13,9 @@ The [Claude Code results](https://github.com/392fyc/Mercury/issues/893#issuecomm
 cover resuming after compaction. The [commit checks](https://github.com/392fyc/Mercury/issues/893#issuecomment-7936672483)
 and [Codex results](https://github.com/392fyc/Mercury/issues/893#issuecomment-7940092568) document
 who committed. [Antigravity removal](https://github.com/392fyc/Mercury/issues/893#issuecomment-7976007358)
-was verified separately. These checks do not establish safe removal on every host or worktree
+was verified separately. [Pi and Antigravity checks](https://github.com/392fyc/Mercury/pull/898)
+covered skill loading without establishing end-to-end team delivery on those hosts.
+These checks do not establish safe removal on every host or worktree
 retirement with plugin leftovers.
 
 Mercury itself selected the retired `subagent-dev` pack. Projects that did the same must remove
