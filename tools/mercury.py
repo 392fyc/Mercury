@@ -1489,6 +1489,341 @@ def atomic_write(target, name, data):
             os.unlink(tmp)
 
 
+# --- Project files shared with the host. Never trust a lock to define its own write scope. ---
+
+MANAGED_SETTINGS = {
+    ".claude/settings.json": {
+        ("extraKnownMarketplaces", "superpowers-dev"): {"source": {"source": "github", "repo": "obra/superpowers", "ref": "<sha>"}},
+        ("enabledPlugins", "superpowers@superpowers-dev"): True,
+        ("env", "CLAUDE_CODE_SYNC_PLUGIN_INSTALL"): "1",
+        ("env", "SUPERPOWERS_DISABLE_TELEMETRY"): "1"},
+    ".codex/config.toml": {
+        ("marketplaces", "superpowers-dev", "source_type"): "git",
+        ("marketplaces", "superpowers-dev", "source"): "https://github.com/obra/superpowers.git",
+        ("marketplaces", "superpowers-dev", "ref"): "<sha>",
+        ("plugins", "superpowers@superpowers-dev", "enabled"): True},
+    ".pi/settings.json": {("packages",): "git:github.com/obra/superpowers@<sha>"}}  # One package, never the array.
+IGNORE_REL = ".gitignore"
+IGNORE_LINES = ("/.superpowers/", "/.pi/git/", "!/.claude/settings.json", "!/.codex/config.toml", "!/.pi/settings.json")
+
+IGNORE_BEGIN = "# MERCURY:BEGIN (managed by Mercury, do not edit)"
+IGNORE_END = "# MERCURY:END"
+ABSENT = object()
+
+
+def matches_setting(pattern, value):
+    if isinstance(pattern, dict):
+        return (isinstance(value, dict) and pattern.keys() == value.keys()
+                and all(matches_setting(p, value[k]) for k, p in pattern.items()))
+    if isinstance(pattern, str) and pattern.endswith("<sha>"):
+        return isinstance(value, str) and bool(re.fullmatch(re.escape(pattern[:-5]) + "[0-9a-f]{40}", value))
+    return type(value) is type(pattern) and value == pattern
+
+
+def check_settings(state, what):
+    error = BuildError(f"{what}: invalid or undeclared managed setting")
+    if not isinstance(state, dict) or state.keys() - {"files", "created", "ignore"}:
+        raise error
+    if not state:
+        return {}
+    files, created = state.get("files"), state.get("created", [])
+    if (not isinstance(files, dict) or not files or state.get("ignore") != list(IGNORE_LINES)
+            or not isinstance(created, list) or any(not isinstance(p, str) for p in created)
+            or len(set(created)) != len(created) or set(created) - files.keys() - {IGNORE_REL}):
+        raise error
+    for rel, entries in files.items():
+        if rel not in MANAGED_SETTINGS or not isinstance(entries, list) or not entries:
+            raise error
+        seen = set()
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.keys() != {"path", "value"}:
+                raise error
+            path = entry["path"]
+            if not isinstance(path, list) or not all(isinstance(k, str) for k in path):
+                raise error
+            key = tuple(path)
+            if key in seen or key not in MANAGED_SETTINGS[rel] or not matches_setting(MANAGED_SETTINGS[rel][key], entry["value"]):
+                raise error
+            seen.add(key)
+    return state
+
+
+def pi_source(item):
+    source = item.get("source") if isinstance(item, dict) else item
+    if not isinstance(source, str):
+        return False
+    repo = source.removeprefix("git:").removeprefix("https://").split("@", 1)[0]
+    return repo.removesuffix(".git") == "github.com/obra/superpowers"
+
+
+def setting_changes(data, old, new, what):
+    """Yield one verified edit at a time. data becomes the expected document for the final parse."""
+    previous, wanted = ({tuple(e["path"]): e["value"] for e in entries} for entries in (old, new))
+    for path in dict.fromkeys([*previous, *wanted]):
+        error = BuildError(f"{what}: conflict at {'.'.join(path)}")
+        node, parents = data, []
+        for key in path[:-1]:
+            parents.append((node, key))
+            node = node.setdefault(key, {})
+            if not isinstance(node, dict):
+                raise error
+        key = path[-1]
+        current, expected = node.get(key, ABSENT), wanted.get(path, ABSENT)
+        if path == ("packages",):
+            items = [] if current is ABSENT else current
+            if not isinstance(items, list):
+                raise error
+            indices = [i for i, item in enumerate(items) if pi_source(item)]
+            if len(indices) > 1:
+                raise error
+            current = items[indices[0]] if indices else ABSENT
+        if current is expected or (type(current) is type(expected) and current == expected):
+            if current is ABSENT:
+                for parent, name in reversed(parents):
+                    if not parent[name]:
+                        del parent[name]
+            continue
+        prior = previous.get(path, ABSENT)
+        if current is not ABSENT and (type(current) is not type(prior) or current != prior):
+            raise error
+        if path == ("packages",):
+            if expected is ABSENT:
+                del items[indices[0]]
+            elif indices:
+                items[indices[0]] = expected
+            else:
+                items.append(expected)
+            expected = items or ABSENT
+        if expected is ABSENT:
+            del node[key]
+            for parent, name in reversed(parents):
+                if not parent[name]:
+                    del parent[name]
+        else:
+            node[key] = expected
+        yield path
+
+
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate key")
+    return result
+
+
+def json_splice(text, start, before, after, eol, indent):
+    """Splice one changed member. The input is already parsed; raw_decode locates its original bytes."""
+    decoder = json.JSONDecoder()
+    spaces = re.compile(r"\s*")
+
+    def skip(i):
+        return spaces.match(text, i).end()
+
+    is_map = isinstance(before, dict)
+    if not is_map and not isinstance(before, list):
+        end = decoder.raw_decode(text, start)[1]
+        return text[:start] + json.dumps(after) + text[end:]
+    spans = {}
+    pos = skip(start + 1)
+    for i in range(len(before)):
+        first, key = pos, i
+        if is_map:
+            key, pos = decoder.raw_decode(text, pos)
+            pos = skip(skip(pos) + 1)
+        end = decoder.raw_decode(text, pos)[1]
+        spans[key] = first, pos, end
+        pos = skip(end)
+        if text[pos] == ",":
+            pos = skip(pos + 1)
+    if is_map:
+        removed = before.keys() - after.keys()
+        added = after.keys() - before.keys()
+        if not added and not removed:
+            key = next(k for k in before if before[k] != after[k])
+            return json_splice(text, spans[key][1], before[key], after[key], eol, indent)
+        key = next(iter(removed or added))
+    else:
+        key = next((i for i, value in enumerate(before) if pi_source(value)), len(before))
+        if len(before) == len(after):
+            return json_splice(text, spans[key][1], before[key], after[key], eol, indent)
+    if len(before) > len(after):
+        entries = list(spans)
+        i = entries.index(key)
+        left, _, right = spans[key]
+        if i:
+            left = spans[entries[i - 1]][2]
+        elif len(entries) > 1:
+            right = spans[entries[1]][0]
+        else:
+            left, right = start + 1, pos
+        return text[:left] + text[right:]
+    last = next(reversed(spans.values()))[2] if spans else start + 1
+    multi = "\n" in text[start:pos]
+    lead = text[start + 1:next(iter(spans.values()))[0]] if spans else ""
+    pad = lead.split("\n")[-1] if multi and spans else ""
+    value = json.dumps(after[key], ensure_ascii=False, indent=indent if multi else None)
+    member = (json.dumps(key) + ": " if is_map else "") + value.replace("\n", eol + pad)
+    return text[:last] + ("," if spans else "") + (eol + pad if multi else " " if spans else "") + member + text[last:]
+
+
+def edit_json(text, old, new, what):
+    def parse(s):
+        obj = json.loads(s, object_pairs_hook=unique_object)
+        if not isinstance(obj, dict):
+            raise ValueError
+        return obj
+
+    try:
+        expected = parse(text)
+        eol = nl_of(text)
+        match = re.search(r'\n([ \t]+)"', text)
+        indent = match[1] if match else "  "
+        for _ in setting_changes(expected, old, new, what):
+            before = parse(text)
+            text = json_splice(text, len(text) - len(text.lstrip()), before, expected, eol, indent)
+            if parse(text) != expected:
+                raise ValueError
+        return text
+    except (ValueError, RecursionError) as err:
+        raise BuildError(f"{what}: cannot safely edit JSON") from err
+
+
+def edit_toml(text, old, new, what):
+    try:
+        import tomllib
+    except ImportError as err:
+        raise BuildError(f"{what}: requires Python 3.11 or newer") from err
+    try:
+        expected = tomllib.loads(text)
+        eol = nl_of(text)
+        for section, name, key in setting_changes(expected, old, new, what):
+            value = expected.get(section, {}).get(name, {}).get(key, ABSENT)
+            lines = text.splitlines(keepends=True)
+            # Only operate on unambiguous, single-line assignments in an explicit table.
+            def token(k):
+                return r"""(?:"{0}"|'{0}'|{0})""".format(re.escape(k))
+
+            header = r"\s*\[\s*" + token(section) + r"\s*\.\s*" + token(name) + r"\s*\]\s*(?:#.*)?"
+            starts = [i for i, line in enumerate(lines) if re.fullmatch(header, line.rstrip("\r\n"))]
+            if len(starts) > 1:
+                raise ValueError
+            if not starts:
+                title = name if re.fullmatch(r"[a-zA-Z0-9_-]+", name) else json.dumps(name)
+                if text and not text.endswith("\n"):
+                    lines.append(eol)
+                lines.append(f"[{section}.{title}]" + eol)
+                starts = [len(lines) - 1]
+            first = starts[0]
+            end = next((i for i in range(first + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+            assignment = re.compile(r"^([ \t]*" + token(key) + r"[ \t]*=[ \t]*)")
+            positions = [i for i in range(first + 1, end) if assignment.match(lines[i])]
+            if len(positions) > 1:
+                raise ValueError
+            if not positions:
+                if value is ABSENT:
+                    raise ValueError
+                if not lines[first].endswith("\n"):
+                    lines[first] += eol
+                lines.insert(first + 1, f"{key} = {json.dumps(value)}" + eol)
+            else:
+                i = positions[0]
+                line = lines[i]
+                prefix = assignment.match(line).end()
+                # The only writable values are booleans and fixed, single-line strings.
+                if not re.fullmatch(r"""(?:true|false|"[^"\\]*"|'[^']*')\s*(?:#[^\n]*)?\n?""", line[prefix:]):
+                    raise ValueError
+                if value is ABSENT:
+                    del lines[i]
+                    if name not in expected.get(section, {}):
+                        del lines[first]
+                else:
+                    tail = re.search(r"\s*(?:#[^\n]*)?\n?\Z", line[prefix:])[0]
+                    lines[i] = line[:prefix] + json.dumps(value) + tail
+            text = "".join(lines)
+            if tomllib.loads(text) != expected:
+                raise ValueError
+        return text
+    except (ValueError, RecursionError) as err:
+        raise BuildError(f"{what}: cannot safely edit TOML; use ordinary tables and single-line keys") from err
+
+
+def edit_ignore(text, old, new, what):
+    eol = nl_of(text)
+    lines = text.splitlines(keepends=True)
+    clean = [line.rstrip("\r\n") for line in lines]
+    block = [IGNORE_BEGIN, *new, IGNORE_END] if new else []
+    if old:
+        if clean.count(IGNORE_BEGIN) != 1 or clean.count(IGNORE_END) != 1:
+            raise BuildError(f"{what}: missing or repeated managed ignore markers")
+        i, j = clean.index(IGNORE_BEGIN), clean.index(IGNORE_END)
+        if j <= i or clean[i+1:j] != old:
+            raise BuildError(f"{what}: modified managed ignore rules")
+        if old == new:
+            return text
+        lines[i:j+1] = [s + eol for s in block]
+        return "".join(lines)
+    if IGNORE_BEGIN in clean or IGNORE_END in clean:
+        raise BuildError(f"{what}: unexpected managed ignore markers")
+    rest = "".join(line for line, rule in zip(lines, clean) if rule not in new)
+    return rest + (eol if rest and not rest.endswith("\n") else "") + "".join(s + eol for s in block)
+
+
+class SettingsPlan:
+    def __init__(self):
+        self.files, self.actions, self.lock, self.conflicts = {}, [], {}, []
+
+
+def plan_settings(read, declared, recorded):
+    """Compute shared-file changes from a checkout or a Git tree, without reading host state."""
+    result = SettingsPlan()
+    check_settings(declared, "pack")
+    check_settings(recorded, "lock")
+    if not declared and not recorded:
+        return result
+    old, new = recorded.get("files", {}), declared.get("files", {})
+    created = set(recorded.get("created", []))
+    for rel in sorted(old.keys() | new.keys() | {IGNORE_REL}):
+        before = read(rel)
+        if rel == IGNORE_REL:
+            prev, want = recorded.get("ignore", []), declared.get("ignore", [])
+            edit = edit_ignore
+        else:
+            prev, want = old.get(rel, []), new.get(rel, [])
+            edit = edit_toml if rel.endswith(".toml") else edit_json
+        if before is None and not want:
+            created.discard(rel)
+            continue
+        try:
+            text = before.decode("utf-8") if before is not None else ("{}" if edit == edit_json else "")
+            if text.startswith("\ufeff") or "\0" in text:
+                raise BuildError(f"{rel}: invalid text or byte order mark")
+            after = edit(text, prev if before is not None else [], want, rel)
+            if before is None and edit == edit_json:
+                after = json.dumps(json.loads(after), indent=2, ensure_ascii=False) + "\n"
+            data = after.encode("utf-8")
+            if not want and rel in created and (not after.strip() or (edit == edit_json and not json.loads(after))):
+                data = None
+            if before is None:
+                created.add(rel)
+            if not want:
+                created.discard(rel)
+            if before != data:
+                result.files[rel] = data
+                result.actions.append((rel, "delete" if data is None else "create" if before is None else "update"))
+            elif prev != want:
+                result.actions.append((rel, "adopt"))
+        except UnicodeError:
+            result.conflicts.append(f"{rel}: invalid UTF-8")
+        except BuildError as err:
+            result.conflicts.append(str(err))
+    if result.conflicts:
+        result.files.clear()
+        result.actions.clear()
+    elif declared:
+        result.lock = dict(declared, created=sorted(created))
+    return result
+
+
 def desired_files(src, selected, params=None):
     """(installation path -> (bytes, executable), {pack: {'agents'|'claude': fragment text}}) for the selected packs.
 
