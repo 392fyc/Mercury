@@ -6,3 +6,4 @@ After approval mark it current. Check its assignment before starting or resuming
 
 | Document | Status | Read when |
 |---|---|---|
+| [superpowers 自动配置与 Paseo 整合](2026-12-23-superpowers-auto.md) | current | Implementing or reviewing #893: installer settings, host command, required skills, dispatch and cleanup |
