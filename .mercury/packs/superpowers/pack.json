@@ -1,5 +1,94 @@
 {
   "schema_version": 1,
   "name": "superpowers",
-  "skills": {}
+  "skills": {},
+  "settings": {
+    "files": {
+      ".claude/settings.json": [
+        {
+          "path": [
+            "extraKnownMarketplaces",
+            "superpowers-dev"
+          ],
+          "value": {
+            "source": {
+              "source": "github",
+              "repo": "obra/superpowers",
+              "ref": "522986dabe61efd8bee711a6ffe30df679cf6195"
+            }
+          }
+        },
+        {
+          "path": [
+            "enabledPlugins",
+            "superpowers@superpowers-dev"
+          ],
+          "value": true
+        },
+        {
+          "path": [
+            "env",
+            "CLAUDE_CODE_SYNC_PLUGIN_INSTALL"
+          ],
+          "value": "1"
+        },
+        {
+          "path": [
+            "env",
+            "SUPERPOWERS_DISABLE_TELEMETRY"
+          ],
+          "value": "1"
+        }
+      ],
+      ".codex/config.toml": [
+        {
+          "path": [
+            "marketplaces",
+            "superpowers-dev",
+            "source_type"
+          ],
+          "value": "git"
+        },
+        {
+          "path": [
+            "marketplaces",
+            "superpowers-dev",
+            "source"
+          ],
+          "value": "https://github.com/obra/superpowers.git"
+        },
+        {
+          "path": [
+            "marketplaces",
+            "superpowers-dev",
+            "ref"
+          ],
+          "value": "522986dabe61efd8bee711a6ffe30df679cf6195"
+        },
+        {
+          "path": [
+            "plugins",
+            "superpowers@superpowers-dev",
+            "enabled"
+          ],
+          "value": true
+        }
+      ],
+      ".pi/settings.json": [
+        {
+          "path": [
+            "packages"
+          ],
+          "value": "git:github.com/obra/superpowers@522986dabe61efd8bee711a6ffe30df679cf6195"
+        }
+      ]
+    },
+    "ignore": [
+      "/.superpowers/",
+      "/.pi/git/",
+      "!/.claude/settings.json",
+      "!/.codex/config.toml",
+      "!/.pi/settings.json"
+    ]
+  }
 }

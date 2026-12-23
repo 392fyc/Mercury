@@ -72,6 +72,15 @@ every project and cannot be combined with `enabled: false`.
 - `claude_entry` (optional, path inside the skill directory): a Claude-specific entry file. The Claude stub
   takes its description from that file and tells the agent to read it instead of `SKILL.md`.
 - A pack without skills has `"skills": {}`.
+- An optional `settings` declaration lists `files` (a path and value per managed key) and `ignore`.
+  Only the exact keys, value shapes and ignore lines in `tools/mercury.py` are allowed. Superpowers
+  supplies this declaration. It owns the pinned marketplace and enabled plugin in the Claude and
+  Codex project settings, the two Claude environment switches and one Pi package. The installer
+  preserves other keys, comments and ordering. Editing Codex TOML requires Python 3.11 or later.
+  The lock's separate `settings` field records those values and which files the installer created.
+  A missing field means no prior ownership. An identical setting can be adopted. Other values
+  conflict unless they match the previous lock. Removal deletes only unchanged managed entries
+  and files the installer created that have become empty.
 
 ## Installation
 
@@ -118,7 +127,13 @@ Two ways to read the packs:
 from `--packs` (default list: `core`). Required packs install even if omitted from the list.
 The project owns this file. With an existing configuration, a `--packs` list that selects a different set is an error.
 
-Before any write (and in `check`), every managed path, `.mercury/config.json`, the lock, `AGENTS.md` and `CLAUDE.md` is
+Host settings have a separate ignore check. The installer appends a managed `.gitignore` block
+that ignores `/.superpowers/` and `/.pi/git/` and unignores only the three project settings files.
+An excluded parent or a nested ignore rule can still prevent tracking. Before first adoption,
+`install` (including `--dry-run`) and `apply` stop on ignored private copies in the target or linked
+worktrees. Preserve local-only settings outside those files before retrying.
+
+Before any write (and in `check`), every other managed path, `.mercury/config.json`, the lock, `AGENTS.md` and `CLAUDE.md` is
 passed through `git check-ignore` of the target. An ignored path stops the run (exit 2) because the file would never be
 committed. `--dry-run` prints the plan and writes nothing: the files to create, update, adopt and delete; where the
 managed section goes in `AGENTS.md` and what leaves `CLAUDE.md`; the tracked text files of the target that mention a path about to be

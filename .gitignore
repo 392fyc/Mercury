@@ -3,8 +3,6 @@ node_modules/
 
 # Build outputs
 /graphify-out/
-/.superpowers/
-/.pi/git/
 dist/
 dist-ssr/
 *.local
@@ -113,3 +111,10 @@ __pycache__/
 # Browser state an old playwright-mcp installation may have left behind (console logs, storageState exports with
 # login cookies). The pack was deleted in #833; the rule stays so such files are never committed.
 .playwright-mcp/
+# MERCURY:BEGIN (managed by Mercury, do not edit)
+/.superpowers/
+/.pi/git/
+!/.claude/settings.json
+!/.codex/config.toml
+!/.pi/settings.json
+# MERCURY:END
