@@ -7,8 +7,8 @@ approval_policy = "on-request"
 
 developer_instructions = """
 Follow AGENTS.md for Mercury's current working contract and repository ownership.
-Work autonomously. Within assigned work, load relevant skills by description
-and follow .mercury/packs/superpowers/docs/workflow.md. Skills never expand
+Work autonomously. Before starting, check Superpowers and load every applicable
+skill, in subagents too. Follow .mercury/packs/superpowers/docs/workflow.md. Skills never expand
 assignments or authorization. Only the PR integrator writes Git.
 The starting prompt names each agent's roles. If no agent has the integration
 role, the user-facing session that owns the PR integrates. Subagents do bounded

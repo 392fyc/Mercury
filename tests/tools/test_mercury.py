@@ -793,6 +793,25 @@ class MercuryToolTest(unittest.TestCase):
         self.assertTrue(head.startswith("---\n"))
         return head[4:].split("\n")
 
+    def test_role_skills_are_preloaded_on_claude_only(self):
+        tool = load_tool()
+
+        def parse(value, host="claude"):
+            entry = f"{host}:\n"
+            text = self.ROLE.replace(entry, entry + f"  skills: {value}\n")
+            return tool.parse_role(text.encode(), "test")
+
+        role = parse('"superpowers:test-driven-development, verify"')
+        args = ("mercury-r", ".mercury/packs/core/roles/r.md", role)
+        row = 'skills: ["superpowers:test-driven-development", "verify"]\n'
+        self.assertEqual(tool.role_claude(*args).decode(), self.generated_of("claude").replace("hooks:\n", row + "hooks:\n", 1))
+        self.assertEqual(tool.role_codex(*args).decode(), self.generated_of("codex"))
+        for value in ('""', '"a, "', '"a, a"', '"a\\nb"', '"a:b:c"', '"a B"', 'bare'):
+            with self.subTest(value=value), self.assertRaises(tool.BuildError):
+                parse(value)
+        with self.assertRaises(tool.BuildError):
+            parse('"a"', "codex")
+
     def test_roles_are_generated_in_both_formats(self):
         import tomllib
         self.add_role("reviewer", self.ROLE)

@@ -880,7 +880,8 @@ class CommitSource:
 ROLE_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ROLE_SECTIONS = {
-    "claude": {"model": "token", "tools": "text", "disallowedTools": "text", "permissionMode": "enum", "readonly_guard": "bool"},
+    "claude": {"model": "token", "tools": "text", "disallowedTools": "text", "permissionMode": "enum",
+               "skills": "skills", "readonly_guard": "bool"},
     "codex": {"model": "token", "model_reasoning_effort": "enum", "sandbox_mode": "enum", "web_search": "enum"},
 }
 ROLE_ENUMS = {
@@ -991,6 +992,12 @@ def parse_role(data, what):
             if (kind == "bool") != isinstance(val, bool) or (kind == "token" and not TOKEN_RE.match(val)) \
                     or (kind == "enum" and val not in ROLE_ENUMS[key]) or (kind == "text" and not val.strip()):
                 raise BuildError(f"{what}: bad value for {section}.{key}")
+            if kind == "skills":
+                names = [s.strip(" ") for s in val.split(",")]
+                if (not sub.group(2).startswith('"') or len(set(names)) != len(names)
+                        or any(not re.fullmatch(r"[a-z0-9-]+(:[a-z0-9-]+)?", s) for s in names)):
+                    raise BuildError(f"{what}: expected a quoted list of distinct Claude skill names")
+                val = names
             role[section][key] = val
         else:
             raise BuildError(f"{what}: unsupported frontmatter line: {line!r}")
@@ -1021,7 +1028,7 @@ def role_claude(name, src, role):
     c = role["claude"]
     q = lambda v: json.dumps(v, ensure_ascii=False)
     fm = [f"name: {q(name)}", f"description: {q(role['description'])}", f"model: {q(c['model'])}"]
-    for key in ("tools", "disallowedTools", "permissionMode"):
+    for key in ("tools", "disallowedTools", "permissionMode", "skills"):
         if key in c:
             fm.append(f"{key}: {q(c[key])}")
     fm += ["hooks:", "  PreToolUse:", '    - matcher: "Bash|PowerShell"', "      hooks:"]

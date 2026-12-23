@@ -1,21 +1,35 @@
 # Working with Superpowers
 
-Use the [pinned native plugin](../UPSTREAM.md) when available. If missing, report it and follow
-this workflow manually. Read applicable rules, decisions and the project's KB entry if present.
+Use the [pinned native plugin](../UPSTREAM.md). Read applicable rules, decisions and the project's KB entry if present.
 Carry forward earlier results and requirements added in conversation. Check
 external facts against their sources. These rules take precedence over conflicting skill steps.
 Where a project has no issue tracker and no Issue requirement, use its approved local task
 record wherever this guide says Issue, including approval status and verification results.
+
+## If the skills are missing
+
+Run `python -B .mercury/packs/superpowers/scripts/superpowers_host.py check --host HOST --retry`
+for your host (`claude`, `codex`, `pi` or `antigravity`) to allow time for the download.
+If still `missing`, a seat with permission runs the same script with `repair --host HOST`.
+`ready` means the files are available locally. Resume or reopen the session and verify it lists
+the skills. If still absent, an authorized Claude seat runs `repair --host claude` once more to
+check project trust. Report the cause or what remains unknown.
+
+Read-only or restricted roles only report the gap for an authorized seat to handle. Never use
+repair or permission changes to bypass a denial, an `ask` rule or a role or project limit.
+`allow-helpers` needs explicit consent from the user of this computer. No one else can consent for them.
 
 ## Who does the work
 
 - A user assignment or approved plan defines team work. Missing labels do not cancel assignments.
   Check the Issue, plan and request records. Hold only the unclear part. For individual work use
   the native workflow within the same authorization, Git and project limits.
-- Assign work to the responsible seats first. Within their own tasks, seats may load applicable
-  skills by description and use native helpers, including subagent-driven development and parallel
-  investigation. A skill grants no new task, permission, model budget or background work.
-  Use approved models. Start the visual companion only on user request, with telemetry off by default.
+- Assign work to the responsible seats first. Before starting their own tasks, seats and their
+  subagents must check Superpowers and load all applicable skills. They may use native helpers,
+  including subagent-driven development and parallel investigation. A skill grants no new task, permission, model budget or background work.
+  Use approved models. Offer the visual companion the way the skill describes. Telemetry stays off through
+  `SUPERPOWERS_DISABLE_TELEMETRY=1`. The installer sets it for Claude Code. Set it in the environment
+  on other hosts before starting the companion.
 - Each child inherits at most the intersection of the seat's roles, the parent's current assignment,
   its named task and paths, and project and host limits. Pass these limits and the checks explicitly.
   Give it only its part of a shared plan. An assignment to verify does not authorize implementation.

@@ -718,7 +718,10 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   the hash of each managed section; a project area adds its own `local` section (see "The project area").
 - Roles: every `roles/<role>.md` of a selected pack (lowercase name) becomes `.claude/agents/mercury-<role>.md` and
   `.codex/agents/mercury-<role>.toml`. The source has a frontmatter with a one-line `description` and per-host sections
-  (`claude:` with `model` (required), `tools`, `disallowedTools`, `permissionMode`, `readonly_guard`; `codex:` with
+  (`claude:` with `model` (required), `tools`, `disallowedTools`, `permissionMode`, `skills` and `readonly_guard`.
+  To preload Claude skills, use a double-quoted, comma-separated list of distinct names such as
+  `skills: "superpowers:test-driven-development, verify"`. Use lowercase letters, digits and hyphens,
+  with an optional plugin prefix and colon. `codex:` with
   the optional `model`, `model_reasoning_effort`, `web_search` and `sandbox_mode`. Pack roles leave `sandbox_mode` out: a
   subagent follows the parent's current sandbox and approval settings (including changes made during the session) and
   a custom agent file cannot override them. Checked on Codex CLI 0.160.1: a subagent with `sandbox_mode = "read-only"`
