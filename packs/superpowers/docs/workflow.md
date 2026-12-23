@@ -8,11 +8,13 @@ record wherever this guide says Issue, including approval status and verificatio
 
 ## If the skills are missing
 
-The host may still be downloading the plugin, or the project is not trusted there yet. Tell the user
-which host lacks the skills and ask them to check again in a resumed or new session. Until then follow
-this workflow manually. A subagent or short-lived worker says so in its final reply. Do not start another
-session yourself, skip the rules silently, or change settings or permissions to load the plugin. The user
-of that computer handles installation and repair.
+The host may still be downloading the plugin, or the project is not trusted there yet. Claude Code also
+lacks the skills when it is started below the project root, because it
+[reads the project settings only from the folder it starts in](https://code.claude.com/docs/en/settings).
+Tell the user which host lacks the skills and ask them to check again in a resumed or new session at the
+project root. Until then follow this workflow manually. A subagent or short-lived worker says so in its
+final reply. Do not start another session yourself, skip the rules silently, or change settings or permissions
+to load the plugin. The user of that computer handles installation and repair.
 
 On Claude Code, Mercury's read-only roles (reviewer, acceptance, design, research) have no skill tool.
 They follow their role file and do not report missing skills.
