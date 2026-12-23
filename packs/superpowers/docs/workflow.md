@@ -8,10 +8,14 @@ record wherever this guide says Issue, including approval status and verificatio
 
 ## If the skills are missing
 
-The host may still be downloading the plugin. Resume or open a new session and check once more.
-If the skills are still missing, tell the user which host lacks them and follow this workflow manually.
-Do not skip the rules silently or change settings or permissions to load the plugin. The user of that
-computer handles installation and repair.
+The host may still be downloading the plugin, or the project is not trusted there yet. Tell the user
+which host lacks the skills and ask them to check again in a resumed or new session. Until then follow
+this workflow manually. A subagent or short-lived worker says so in its final reply. Do not start another
+session yourself, skip the rules silently, or change settings or permissions to load the plugin. The user
+of that computer handles installation and repair.
+
+On Claude Code, Mercury's read-only roles (reviewer, acceptance, design, research) have no skill tool.
+They follow their role file and do not report missing skills.
 
 ## Who does the work
 
@@ -66,13 +70,14 @@ plan header. Omit the spec review field when the spec was waived.
 > | Task | Seat | Skill | Files | Checks | Dependencies |
 > |---|---|---|---|---|---|
 > | 1. Implement | Builder | test-driven-development | Named write paths | Targeted tests | Approved plan |
-> | 2. Review | Reviewer | Read-only review | Frozen diff | Acceptance criteria | Task 1 committed |
+> | 2. Review | Reviewer | none (read-only role) | Frozen diff | Acceptance criteria | Task 1 committed |
 
-After the user approves the plan, the integrator sends one Paseo request for each task that belongs to another seat and
-names the skill, files, checks and starting commit in the body. The integrator does its own tasks locally. Tasks may run
-at the same time when their dependencies are met and their files do not overlap. Freeze a candidate while it is reviewed
-or accepted. The seat returns its result, evidence and the plugin's own task record. The integrator checks them, commits
-changes or settles a read-only result, updates the plan and sends the next task. A result that fails goes back to its seat.
+After the user approves the plan, the integrator hands each task that belongs to another seat to that seat
+and names the skill, files, checks and starting commit. With Paseo, send one request per task.
+The integrator does its own tasks locally. Tasks may run at the same time when their dependencies are met
+and their files do not overlap. Freeze a candidate while it is reviewed or accepted. The seat returns its
+result, evidence and the plugin's own task record. The integrator checks them, commits changes or settles
+a read-only result, updates the plan and sends the next task. A result that fails goes back to its seat.
 
 Keep the short plan, progress and decisions in the Issue. Keep private content out of public documents.
 

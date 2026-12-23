@@ -1,16 +1,19 @@
 # DEC-2026-12-23 · Superpowers is configured with Mercury
 
-The [approved plan](https://github.com/392fyc/Mercury/issues/893#issuecomment-7984431793)
-keeps Superpowers settings consistent across projects and worktrees. As the user clarified in
-[#893](https://github.com/392fyc/Mercury/issues/893), Mercury configures projects and leaves plugin
-installation and repair to the user of each computer.
+On 2026-12-23 the user decided that Superpowers is Mercury's standard workflow and that every
+connected project gets it configured automatically. The user said “已经在利用Mercury的项目，或新引入Mercury的项目，都应该自动配置superpowers的全部原生能力”
+([decision](https://github.com/392fyc/Mercury/issues/893#issuecomment-7976163502),
+[approved plan](https://github.com/392fyc/Mercury/issues/893#issuecomment-7984431793)).
+Mercury configures projects and does not install or repair the plugin. The user clarified
+“插件没装上或坏了自己负责，Mercury不是installer” ([source](https://github.com/392fyc/Mercury/issues/893#issuecomment-7995928387)).
 
 There is no per-project opt-out. The installer manages the marketplace pins and plugin switches
 for Claude Code and Codex, the Claude installation and telemetry variables, the Pi package declaration
 and one ignore block. The lock identifies those entries. The project owns all other settings.
 Antigravity needs installation per computer. Claude Code's terminal interface needs it per project.
 
-Every seat and subagent checks and follows the applicable skills. Mercury adds team assignments,
+Every seat and subagent checks and follows the applicable skills. On Claude Code the read-only roles have no
+skill tool and follow their role file. Mercury adds team assignments,
 controlled Git and independent review. The approved [task plan](../superpowers/plans/README.md) assigns
 the work. Only the integrator writes Git. Independent review covers the full range before push.
 

@@ -115,12 +115,18 @@ class ExternalTarget(unittest.TestCase):
     # --- first installation, pinning, lock ---
 
     def test_installer_disables_fsmonitor_only_for_its_git_commands(self):
+        from unittest.mock import patch
+
         self.settings_release()
         git(self.dst, "config", "core.fsmonitor", "true")
         tool = load_tool()
-        self.assertEqual(tool.git_bytes(self.dst, ["config", "--get", "core.fsmonitor"], "monitor").strip(), b"false")
-        code, out = self.install("--packs", "core,extra")
-        self.assertEqual(code, 0, out)
+        with patch.object(tool.subprocess, "run", wraps=subprocess.run) as run:
+            code = tool.main(["install", "--source", str(self.src), "--target", str(self.dst), "--packs", "core,extra"])
+        self.assertEqual(code, 0)
+        commands = [call.args[0] for call in run.call_args_list if call.args[0][0] == "git"]
+        self.assertTrue(any("check-ignore" in cmd for cmd in commands))
+        for cmd in commands:
+            self.assertIn(("-c", "core.fsmonitor=false"), list(zip(cmd, cmd[1:])), cmd)
         self.assertEqual(git(self.dst, "config", "--get", "core.fsmonitor").strip(), "true")
 
     def test_first_install_creates_config_and_records_the_source(self):

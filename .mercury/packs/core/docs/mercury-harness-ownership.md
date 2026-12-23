@@ -21,9 +21,11 @@ Mercury owns the following files and sections. The lock records file and section
 - the settings recorded in the lock for `.claude/settings.json`, `.codex/config.toml` and `.pi/settings.json`,
   and the Mercury block in `.gitignore`. The project owns the rest of each file.
 
-Do not edit managed content by hand. A conflicting value stops `apply`. Missing managed settings are restored.
+Do not edit managed content by hand. A hand edit or a conflicting value stops the next `apply`.
+Missing managed settings are restored.
 Change managed content through a Mercury Issue and pull request against the pack source or installer.
-Run `python tools/mercury.py apply --target <project>` from a Mercury checkout to deliver the change.
+Run `python tools/mercury.py apply --target <project> --source-commit <released-commit>` from a Mercury
+checkout to deliver the change.
 
 ## Claude Code and AGENTS.md
 

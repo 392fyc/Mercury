@@ -37,10 +37,16 @@ Use each script's full absolute path, with no wildcards in the path. Do not allo
 can run any command after `--`. The host may see only the outer command. Check each invocation
 against the approved plan and never route a forbidden command through a helper.
 
+In Codex, an [`allow` rule](https://developers.openai.com/codex/rules/) runs the command outside the
+sandbox without asking. On Windows, Antigravity's [command sandbox](https://antigravity.google/docs/sandbox/)
+hides the user folder that holds the plugin, so its helper commands must run outside that sandbox.
+
 ## Updating the pin
 
 Mercury maintainers verify the release, license and commit, then update this file, the settings in
 `packs/superpowers/pack.json` and `.mercury/state/upstream-manifest.json`. Review the skill and helper
-changes against `docs/workflow.md`. Regenerate the managed settings, installed files and lock with
+changes against `docs/workflow.md`. Check that the skill names in `packs/core/roles/dev.md` still exist.
+Claude Code skips an unknown name and only writes a [debug message](https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents).
+Regenerate the managed settings, installed files and lock with
 `python tools/mercury.py apply --target .` and verify with `check --target .`. Recheck skill loading
 on each host. Review existing helper permissions with the user before allowing new paths.
