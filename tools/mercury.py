@@ -1564,7 +1564,7 @@ def pi_source(item):
     if not isinstance(source, str):
         return False
     repo = source.removeprefix("git:").removeprefix("https://").split("@", 1)[0]
-    return repo.removesuffix(".git") == "github.com/obra/superpowers"
+    return repo.lower().removesuffix(".git") == "github.com/obra/superpowers"
 
 
 def setting_changes(data, old, new, what):

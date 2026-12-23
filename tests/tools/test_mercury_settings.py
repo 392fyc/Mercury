@@ -62,7 +62,9 @@ class Settings(unittest.TestCase):
         self.assertEqual(T.edit_json(data, [], old, PI), data)
         self.assertEqual(T.edit_json(data, old, new, PI), data.replace(one, two))
         self.assertEqual(json.loads(T.edit_json(data, old, [], PI)), {"packages": [other]})
-        for entries in [[one, two], [{"source": one, "skills": []}], ["https://github.com/obra/superpowers.git"]]:
+        mixed = one.replace("obra/superpowers", "Obra/Superpowers")
+        for entries in [[one, two], [mixed], [{"source": mixed}], [{"source": one, "skills": []}],
+                        ["https://github.com/obra/superpowers.git"]]:
             with self.subTest(entries=entries), self.assertRaises(T.BuildError):
                 T.edit_json(json.dumps({"packages": entries}), [], new, PI)
 
