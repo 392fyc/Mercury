@@ -1446,6 +1446,15 @@ class Verify(Fixture):
         branch, head, _ = self.published(self.settings_release())
         git(self.target, "switch", "-q", "--detach", head)
         lock = json.loads((self.target / LOCK).read_bytes())
+        bad = json.loads((self.target / LOCK).read_bytes())
+        bad["settings"]["files"][".claude/settings.json"][0]["value"]["source"]["ref"] = "a" * 40
+        U.inst.parse_settings_lock(bad)  # valid shape, but not what the release declared
+        write(self.target / LOCK, json.dumps(bad))
+        git(self.target, "add", LOCK)
+        git(self.target, "commit", "-qm", "different marketplace pin")
+        rc, out, err = self.run_verify(branch)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("settings", err)
         lock["settings"]["created"] = []
         write(self.target / LOCK, json.dumps(lock))
         git(self.target, "add", LOCK)

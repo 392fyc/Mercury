@@ -1505,6 +1505,7 @@ MANAGED_SETTINGS = {
         ("plugins", "superpowers@superpowers-dev", "enabled"): True},
     ".pi/settings.json": {("packages",): "git:github.com/obra/superpowers@<sha>"}}  # One package, never the array.
 IGNORE_REL = ".gitignore"
+# Older locks must still match when these lines change. Add their accepted forms before updating them.
 IGNORE_LINES = ("/.superpowers/", "/.pi/git/", "!/.claude/settings.json", "!/.codex/config.toml", "!/.pi/settings.json")
 
 IGNORE_BEGIN = "# MERCURY:BEGIN (managed by Mercury, do not edit)"
@@ -1561,7 +1562,8 @@ def setting_changes(data, old, new, what):
     """Yield one verified edit at a time. data becomes the expected document for the final parse."""
     previous, wanted = ({tuple(e["path"]): e["value"] for e in entries} for entries in (old, new))
     for path in dict.fromkeys([*previous, *wanted]):
-        error = BuildError(f"{what}: conflict at {'.'.join(path)}")
+        expected_text = json.dumps(wanted[path]) if path in wanted else "the previous managed value for removal"
+        error = BuildError(f"{what}: conflict at {'.'.join(path)}; expected {expected_text}")
         node, parents = data, []
         for key in path[:-1]:
             parents.append((node, key))
@@ -1752,18 +1754,19 @@ def edit_ignore(text, old, new, what):
     lines = text.splitlines(keepends=True)
     clean = [line.rstrip("\r\n") for line in lines]
     block = [IGNORE_BEGIN, *new, IGNORE_END] if new else []
-    if old:
+    # An interrupted apply can leave the block one step ahead of the lock.
+    if not new and IGNORE_BEGIN not in clean and IGNORE_END not in clean:
+        return text
+    if old or IGNORE_BEGIN in clean or IGNORE_END in clean:
         if clean.count(IGNORE_BEGIN) != 1 or clean.count(IGNORE_END) != 1:
             raise BuildError(f"{what}: missing or repeated managed ignore markers")
         i, j = clean.index(IGNORE_BEGIN), clean.index(IGNORE_END)
-        if j <= i or clean[i+1:j] != old:
+        if j <= i or clean[i+1:j] != (old or new):
             raise BuildError(f"{what}: modified managed ignore rules")
-        if old == new:
+        if not old or old == new:
             return text
         lines[i:j+1] = [s + eol for s in block]
         return "".join(lines)
-    if IGNORE_BEGIN in clean or IGNORE_END in clean:
-        raise BuildError(f"{what}: unexpected managed ignore markers")
     rest = "".join(line for line, rule in zip(lines, clean) if rule not in new)
     return rest + (eol if rest and not rest.endswith("\n") else "") + "".join(s + eol for s in block)
 
@@ -1912,36 +1915,29 @@ def parse_settings_lock(data):
     return check_settings(data.get("settings", {}), "lock")
 
 
-def ignore_matches(target, paths):
-    """Return only positive matches. With -v Git also reports matching negations."""
-    args = ["git", "-C", str(target), "check-ignore", "-v", "-z", "--no-index", "--stdin"]
-    r = subprocess.run(args, input=("\0".join(paths) + "\0").encode(), capture_output=True)
-    if r.returncode not in (0, 1):
-        raise BuildError("cannot inspect settings ignore rules")
-    fields = iter(r.stdout.decode("utf-8").split("\0"))
-    return {path: (src, line, rule) for src, line, rule, path in zip(fields, fields, fields, fields)
-            if rule and not rule.startswith("!")}
-
-
-def settings_ignore_problems(target, written):
-    # Before the first append, root-level exclusions will be overridden by the exact
-    # exceptions. Excluded parents and more specific .gitignore files take precedence.
-    parents = [p.split("/")[0] + "/" for p in MANAGED_SETTINGS]
+def settings_ignore_problems(target, proposed):
+    """Evaluate the proposed rules with the actual index, including local excludes and tracked files."""
+    gitdir = git_bytes(target, ["rev-parse", "--absolute-git-dir"], "settings index").decode().rstrip("\r\n")
     dirs = [rule[1:] for rule in IGNORE_LINES if rule.startswith("/")]
-    matches = ignore_matches(target, [*parents, *MANAGED_SETTINGS, *dirs])
-    problems = []
-    for rel in MANAGED_SETTINGS:
-        parent = rel.split("/")[0] + "/"
-        # A trailing '*' can match the empty suffix in '.claude/' even though
-        # '.claude/*' only excludes children. A directory rule ends in '/'.
-        parent_hit = matches.get(parent)
-        if parent_hit and "/" in parent_hit[2].lstrip("/") and not parent_hit[2].endswith("/"):
-            parent_hit = None
-        hit = parent_hit or matches.get(rel)
-        if hit and (written or parent_hit or hit[0] == parent + ".gitignore"):
-            problems.append(f"{rel}: ignored by {hit[0]}:{hit[1]}")
-    if written:
-        problems.extend(f"{p}: must be ignored" for p in dirs if p not in matches)
+    paths = [*MANAGED_SETTINGS, *dirs]
+    with tempfile.TemporaryDirectory(prefix="mercury-settings-") as tmp:
+        root = Path(tmp)
+        (root / IGNORE_REL).write_bytes(proposed)
+        for rel in MANAGED_SETTINGS:
+            nested = (Path(rel).parent / IGNORE_REL).as_posix()
+            check_inside(target, nested, "ignore rules")
+            (root / rel).parent.mkdir(exist_ok=True)
+            if (target / nested).is_file():
+                (root / nested).write_bytes((target / nested).read_bytes())
+        args = ["git", "--git-dir", gitdir, "--work-tree", tmp, "check-ignore", "-v", "-z", "--stdin"]
+        r = subprocess.run(args, cwd=tmp, input=("\0".join(paths) + "\0").encode(), capture_output=True)
+    if r.returncode not in (0, 1):
+        raise BuildError(f"cannot inspect settings ignore rules in {target}")
+    fields = iter(r.stdout.decode("utf-8").split("\0"))
+    matches = {path: f"{src}:{line}" for src, line, rule, path in zip(fields, fields, fields, fields)
+               if rule and not rule.startswith("!")}
+    problems = [f"{p}: ignored by {matches[p]}" for p in MANAGED_SETTINGS if p in matches]
+    problems.extend(f"{p}: must be ignored" for p in dirs if p not in matches)
     return problems
 
 
@@ -1954,17 +1950,26 @@ def private_settings(target, rels):
     if not paths:
         return []
     records = git_bytes(target, ["worktree", "list", "--porcelain", "-z"], "worktrees")
-    problems = []
+    # A separate gitdir can appear in the list instead of the main worktree.
+    roots = [target]
     for record in records.split(b"\0\0"):
         if not record.startswith(b"worktree ") or b"\0bare\0" in record + b"\0":
             continue
         root = Path(os.fsdecode(record[9:].split(b"\0", 1)[0]))
         if not root.is_dir():
-            continue
+            raise BuildError(f"cannot inspect worktree {root}")
+        if not root.samefile(target):
+            roots.append(root)
+    problems = []
+    for root in roots:
         existing = [rel for rel in paths if os.path.lexists(root / rel)]
         if not existing:
             continue
-        for rel in ignored_paths(root, existing):
+        try:
+            private = ignored_paths(root, existing)
+        except BuildError as err:
+            raise BuildError(f"cannot inspect worktree {root}: {err}") from err
+        for rel in private:
             detail = ""
             if root.samefile(target):
                 check_inside(root, rel, "private settings")
@@ -1999,7 +2004,8 @@ def checkout_settings(target, declared, recorded, installing):
             return result
     result = plan_settings(read, declared, recorded)
     if declared and not result.conflicts:
-        result.conflicts.extend(settings_ignore_problems(target, bool(recorded)))
+        proposed = result.files.get(IGNORE_REL) or read(IGNORE_REL)
+        result.conflicts.extend(settings_ignore_problems(target, proposed))
     return result
 
 

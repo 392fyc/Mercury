@@ -163,3 +163,27 @@ class Settings(unittest.TestCase):
                                               value=True)["files"][CLAUDE]
         result = T.edit_json('{"env": {}, "enabledPlugins": {"superpowers@superpowers-dev": true}}', old, [], CLAUDE)
         self.assertEqual(result, '{"env": {}}')
+
+    def test_an_interrupted_write_can_be_resumed(self):
+        files = {name: [{"path": list(key), "value": json.loads(json.dumps(value).replace("<sha>", "a"*40))}
+                        for key, value in table.items()] for name, table in T.MANAGED_SETTINGS.items()}
+        settings = {"files": files, "ignore": IGNORE}
+        initial = {CLAUDE: b'{"user":true}', CODEX: b'# project\n', PI: b'{"packages":["npm:keep"]}',
+                   ".gitignore": b"# project\n"}
+        first = T.plan_settings(initial.get, settings, {})
+        for base, new, old in [(initial, settings, {}), (first.files, {}, first.lock)]:
+            expected = T.plan_settings(base.get, new, old)
+            self.assertEqual(len(expected.files), 4)
+            for n in range(5):
+                partial = dict(base, **dict(list(expected.files.items())[:n]))
+                resumed = T.plan_settings(partial.get, new, old)
+                self.assertFalse(resumed.conflicts, (n, resumed.conflicts))
+                self.assertEqual({**partial, **resumed.files}, expected.files)
+
+    def test_only_exact_ignore_block_is_adopted(self):
+        block = T.edit_ignore("", [], IGNORE, ".gitignore")
+        for invalid in [block + block, block.replace(".pi/", ".other/"), block.splitlines(True)[0]]:
+            with self.assertRaises(T.BuildError):
+                T.edit_ignore(invalid, [], IGNORE, ".gitignore")
+            with self.assertRaises(T.BuildError):
+                T.edit_ignore(invalid, IGNORE, [], ".gitignore")

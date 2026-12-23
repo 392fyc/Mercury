@@ -21,7 +21,9 @@ merge    Merges the one update pull request (squash, `--match-head-commit`) only
            1. it is from a same-repository `mercury/update-<12 hex>` branch and is the only such open pull request;
            2. every changed path (merge base to head) is Mercury-managed: in the old or the new lock, a v1 file being
               adopted or deleted, the lock itself, AGENTS.md where only the bytes between the Mercury markers
-              changed, or CLAUDE.md where only the retired Mercury section was removed (#833); `.mercury/config.json` never changes, and neither does the project area
+              changed, CLAUDE.md where only the retired Mercury section was removed (#833), or the three project settings
+              files and .gitignore where the change exactly matches replay of the released declaration on the merge base;
+              `.mercury/config.json` never changes, and neither does the project area
               (`.mercury/local.json`, anything under `.mercury/local/`, every path in either lock's `local` section, and
               that section itself), except an output both locks record, modified because the new commit renders the
               unchanged sources differently (same sources and outputs in the `local` section; 4 verifies the bytes);

@@ -129,7 +129,7 @@ The project owns this file. With an existing configuration, a `--packs` list tha
 
 Host settings have a separate ignore check. The installer appends a managed `.gitignore` block
 that ignores `/.superpowers/` and `/.pi/git/` and unignores only the three project settings files.
-An excluded parent or a nested ignore rule can still prevent tracking. Before first adoption,
+An excluded parent or a nested ignore rule can still prevent tracking of a new file. Files already tracked are unaffected. Before first adoption,
 `install` (including `--dry-run`) and `apply` stop on ignored private copies in the target or linked
 worktrees. Preserve local-only settings outside those files before retrying.
 

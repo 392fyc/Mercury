@@ -104,7 +104,7 @@ def plan_settings(read, declared, recorded) -> SettingsPlan
 - JSON 按成员的文本位置插入、替换或删除，沿用所在对象的缩进和文件换行。新文件用两个空格缩进和 LF。用 `object_pairs_hook` 拒绝重复键，现有的 `parse_json` 不检查这一点。
 - TOML 只改写标准表头下的单行键，新表加在文件末尾。内联表或点号写法的值相同时接管。这种写法以后需要升级或移除时报冲突并保留锁记录，不静默漏管。
 - 每次编辑后重新解析，结果必须等于“原数据只应用声明项”。不相等、有重复键、有 JSON 注释、有 BOM 或不是 UTF-8 时都是冲突。
-- `.gitignore` 段以 `# MERCURY:BEGIN (managed by Mercury, do not edit)` 开始，以 `# MERCURY:END` 结束，中间固定为 `IGNORE_LINES`，首次加在文件末尾。首次写入时删除段外与这五行完全相同的行，注释保留。段内容与锁不一致时冲突。
+- `.gitignore` 段以 `# MERCURY:BEGIN (managed by Mercury, do not edit)` 开始，以 `# MERCURY:END` 结束，中间固定为 `IGNORE_LINES`，首次加在文件末尾。首次写入时删除段外与这五行完全相同的行，注释保留。段内容与锁不一致时冲突。锁中没有记录、文件里恰好有一段内容相同时接管；移除时两个标记都已不在，视为已移除。
 - 三条例外总是写入，不按项目现状推导。原来没有忽略这些文件时它们不起作用（2026-12-23 实测）。
 - 安装器创建的文件，移除后只剩空对象或空白时删除。
 
@@ -209,8 +209,8 @@ Expected: 失败，`module has no attribute 'edit_json'`
 - [ ] **Step 2: 确认失败** `python -B -m unittest discover -s tests/tools -p test_mercury_install.py`，失败项只应是新增和改写的测试
 - [ ] **Step 3: 实现接入。** `plan` 用读取目标目录的 `read` 调用 `plan_settings`，冲突并入 `P.conflicts`，状态写入锁。读取前用 `check_inside` 和 `is_link` 检查。写入用 `atomic_write`，在锁之前完成。`report_lines` 用 `<动作>: <文件> (managed settings)`。
 - [ ] **Step 4: 实现两项只读的本机检查，都不建临时仓库。**
-  - `settings_ignore_problems`：段尚未写入时，用 `git check-ignore -v --no-index` 找出上级目录被忽略，或规则来自子目录 `.gitignore` 的设置文件。段已写入时，直接判断三个设置文件未被忽略、两个目录被忽略。`-v` 的输出要识别 `!` 否定规则，有输出不等于被忽略。`ignored_paths` 继续检查其余受管路径。
-  - `private_settings`：只在安装或演练将首次把某个设置文件纳入管理，且目标中该文件未被跟踪时运行。当前目录中有被忽略的副本时，报告文件和顶层项名。`git worktree list --porcelain` 的其他工作树中有被忽略且未跟踪的副本时，只报告位置，不读内容。
+  - `settings_ignore_problems`：把写入后的根 `.gitignore` 和三个目录中的 `.gitignore` 放进临时目录，用目标的 Git 目录和暂存区运行 `git check-ignore`，不按规则写法猜测。三个设置文件不得被忽略，已跟踪的不受忽略规则影响。两个目录必须被忽略。`ignored_paths` 继续检查其余受管路径。
+  - `private_settings`：只在安装或演练将首次把某个设置文件纳入管理，且目标中该文件未被跟踪时运行。当前目录中有被忽略的副本时，报告文件和顶层项名。`git worktree list --porcelain` 的其他工作树中有被忽略且未跟踪的副本时，只报告位置，不读内容。目标自己始终检查，不依赖 `git worktree list` 列出它。
 - [ ] **Step 5: 重跑 Step 2 的命令和 `test_mercury_settings.py`、`test_mercury.py`、`test_mercury_local.py`，全部通过**
 - [ ] **Step 6: 对 Mercury 自己运行** `apply`，再运行 `check`。Expected: `.claude/settings.json` 只增加 `CLAUDE_CODE_SYNC_PLUGIN_INSTALL`，`.codex/config.toml` 和 `.pi/settings.json` 无差异，`.gitignore` 的两行移入段内，`check` 退出 0
 - [ ] **Step 7: 提交** `feat(superpowers): let the installer own the host switches (#893)`
