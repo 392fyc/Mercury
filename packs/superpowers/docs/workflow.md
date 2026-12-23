@@ -4,6 +4,8 @@ Use the [pinned native plugin](../UPSTREAM.md) when available. If missing, repor
 this workflow manually. Read applicable rules, decisions and the project's KB entry if present.
 Carry forward earlier results and requirements added in conversation. Check
 external facts against their sources. These rules take precedence over conflicting skill steps.
+Where a project has no issue tracker and no Issue requirement, use its approved local task
+record wherever this guide says Issue, including approval status and verification results.
 
 ## Who does the work
 
@@ -34,7 +36,10 @@ the normal approval process. Assignment boundaries, Git limits and independent r
 the full range before push still apply.
 
 Keep drafts under review unchanged until feedback arrives or you withdraw the request.
-When a team task needs a spec, name a non-author reviewer before brainstorming.
+For an individual task needing a spec, present the draft directly to the user for approval
+before marking it `current` and planning. All required independent reviews still apply.
+
+Only team specs use the following seat review. Name a non-author reviewer before brainstorming.
 
 1. Chat approval allows writing the spec. Record it as `draft` and send the written version to the
    reviewer seat. Stop here. Resolve required changes and get the revised text reviewed.
@@ -44,8 +49,8 @@ When a team task needs a spec, name a non-author reviewer before brainstorming.
 3. Mark the approved spec `current` before writing the plan.
 
 Register each plan as `draft`, get user approval, then mark it `current`. Confirm implementation
-is authorized before starting. Keep the native plan header and insert the team assignment directly
-below it. Omit the spec review field when the spec was waived.
+is authorized before starting. For team tasks, insert the assignment directly below the native
+plan header. Omit the spec review field when the spec was waived.
 
 > **Mercury assignment** (takes precedence over REQUIRED SUB-SKILL above).
 > Issue: project task link. Integrator: owning seat. Spec review: non-author seat.
@@ -68,7 +73,8 @@ do not dispatch work already in flight.
 ## Git and handback
 
 Only the task's PR integrator writes Git, including local commits for specs, plans and fixes.
-Before file changes the integrator prepares the named task branch and worktree under `.worktrees/`.
+Before edits the integrator prepares or confirms the assigned branch and worktree at the location
+required by user and project rules (under `.worktrees/` in Mercury).
 Use the project's controlled entry. Do not let skills create nested worktrees, switch branches,
 merge locally, discard a branch or publish. Follow the project PR and worktree procedures.
 
