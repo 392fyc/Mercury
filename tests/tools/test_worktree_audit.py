@@ -947,7 +947,7 @@ class NativeRetirement(unittest.TestCase):
             def retire(path, caller=project):
                 return subprocess.run(
                     [PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver), "retire-worktree",
-                     "feature/topic", tip, "7", "-WorktreePath", str(path)], cwd=caller, env=env,
+                     "feature/topic", tip, "7", *(["-WorktreePath", str(path)] if path else [])], cwd=caller, env=env,
                     # Replace undecodable bytes: a localized Windows host can print errors in its ANSI code page.
                     text=True, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
                 )
@@ -1001,12 +1001,44 @@ class NativeRetirement(unittest.TestCase):
             self.assertEqual(git("rev-parse", "feature/topic"), tip)
             audit_file.write_text(original, encoding="utf-8")
             git("worktree", "add", str(tree), "feature/topic")
+            git("config", "branch.feature/topic.description", "note")
             deleted = retire(alternate if os.name == "nt" else tree)
             self.assertEqual(deleted.returncode, 0, deleted.stdout + deleted.stderr)
             self.assertFalse(tree.exists())
             self.assertEqual(proof.read_text(), "outside the worktree\n")
             self.assertEqual(git("branch", "--list", "feature/topic"), "")
             self.assertEqual(git("branch", "--show-current"), "main")
+            self.assertNotIn("branch.feature/topic.", git("config", "--list"))
+            with self.subTest("a worktree is rebasing the branch"):
+                git("worktree", "add", "-b", "feature/topic", str(tree), tip)
+                with self.assertRaises(subprocess.CalledProcessError):  # stops at the failing command, HEAD detached
+                    git("-C", str(tree), "rebase", "--exec", "false", "HEAD~1")
+                kept = retire(None)
+                self.assertNotEqual(kept.returncode, 0, kept.stdout + kept.stderr)
+                self.assertIn("used by worktree", kept.stdout + kept.stderr)
+                self.assertEqual(git("rev-parse", "feature/topic"), tip)
+                git("worktree", "remove", "--force", str(tree))
+            with self.subTest("a commit that arrives after the last check"):
+                git("branch", "-f", "feature/topic", tip)
+                late = git("commit-tree", "-p", tip, "-m", "late", f"{tip}^{{tree}}")
+                # A git first on PATH adds the commit right before the deletion, then runs the real git.
+                real = shutil.which("git")
+                move = f'"{real}" -C "{project}" update-ref refs/heads/feature/topic {late}'
+                steps = "branch -D", "update-ref --no-deref -d"
+                fake = root / "bin" / ("git.cmd" if os.name == "nt" else "git")
+                fake.parent.mkdir()
+                if os.name == "nt":
+                    find = " ".join(f'/C:"{step}"' for step in steps)
+                    fake.write_text(f'@echo off\necho %* | findstr {find} >nul && {move}\n"{real}" %*\n')
+                else:
+                    find = "|".join(f'*"{step}"*' for step in steps)
+                    fake.write_text(f'#!/bin/sh\ncase "$*" in {find}) {move} ;; esac\nexec "{real}" "$@"\n')
+                    fake.chmod(0o755)
+                env["PATH"] = str(fake.parent) + os.pathsep + env["PATH"]
+                raced = retire(None)
+                output = raced.stdout + raced.stderr
+                self.assertEqual(git("for-each-ref", "--format=%(objectname)", "refs/heads/feature/topic"), late, output)
+                self.assertNotEqual(raced.returncode, 0, output)
             with self.subTest("tracked directory symlink"):
                 # Report the gap instead of passing silently: the link part proves Git's removal does not follow it.
                 if not linked:

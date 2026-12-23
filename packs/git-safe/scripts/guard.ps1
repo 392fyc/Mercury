@@ -136,8 +136,8 @@ function Get-ReviewExemptPaths {
 }
 
 function Assert-ReviewExemptChanges {
-  # The receipt names an earlier commit. Accept it only when that commit is an ancestor of HEAD and every file changed
-  # since then lies under params.review_exempt_paths; otherwise the current HEAD needs its own review.
+  # The receipt names an earlier commit. Accept it only when that commit is an ancestor of HEAD and every file that any
+  # commit since then changed lies under params.review_exempt_paths; otherwise the current HEAD needs its own review.
   param([string]$ReviewedHead, [string]$Head)
 
   $stale = "Native review receipt head does not match the current HEAD."
@@ -158,14 +158,21 @@ function Assert-ReviewExemptChanges {
   if ($merges.Count -gt 0) {
     throw "$stale A merge commit came in since the reviewed head $ReviewedHead ($($merges[0])), so the current HEAD needs its own review."
   }
-  # NUL-separated names, taken as they are; both sides of a rename; submodule pointers even where .gitmodules says
-  # ignore = all (Argus on #839).
-  $names = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "diff", "--no-renames", "--ignore-submodules=none",
-    "--no-ext-diff", "--name-only", "-z", $ReviewedHead, $Head))
+  $commits = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "rev-list", "${ReviewedHead}..${Head}"))
   if ($LASTEXITCODE -ne 0) {
-    throw "Unable to list the files changed since the reviewed head $ReviewedHead."
+    throw "Unable to list the commits since the reviewed head $ReviewedHead."
   }
-  $files = @((($names -join "`n") -split "`0") | Where-Object { $_ -ne "" })
+  # Commit by commit: a change that a later commit undoes does not show between the two ends (#900). NUL-separated
+  # names, taken as they are; both sides of a rename; submodule pointers even where .gitmodules says ignore = all
+  # (Argus on #839).
+  $files = @($commits | ForEach-Object {
+    $names = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "diff-tree", "-r", "--no-commit-id", "--no-renames",
+      "--ignore-submodules=none", "--no-ext-diff", "--name-only", "-z", $_))
+    if ($LASTEXITCODE -ne 0) {
+      throw "Unable to list the files changed by commit $_."
+    }
+    ($names -join "`n") -split "`0"
+  } | Where-Object { $_ -ne "" } | Select-Object -Unique)
   # Conservative review policy: these instruction-name suffixes and any path with a segment that starts with a dot
   # are not exempt, even under a listed prefix (Argus on #839). This list is not a guarantee that every host loads
   # each filename at every path.
@@ -179,7 +186,7 @@ function Assert-ReviewExemptChanges {
     -not $underPrefix -or $ruleText
   })
   if ($outside.Count -gt 0) {
-    throw "$stale Files changed since the reviewed head $ReviewedHead lie outside params.review_exempt_paths ($($exempt -join ', ')), so the current HEAD needs its own review: $($outside -join ', ')"
+    throw "$stale Commits since the reviewed head $ReviewedHead changed files outside params.review_exempt_paths ($($exempt -join ', ')), so the current HEAD needs its own review: $($outside -join ', ')"
   }
   Write-Output "native_review_receipt=accepted_by_review_exempt_paths (reviewed head $ReviewedHead is an ancestor of HEAD; every file changed since then lies under $($exempt -join ', '))"
   foreach ($file in $files) { Write-Output "review_exempt_file=$file" }

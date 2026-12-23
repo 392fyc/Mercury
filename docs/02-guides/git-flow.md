@@ -208,8 +208,8 @@ under the condition below (user decision of 2026-11-30, #831).
   authorization.
 - Repair concrete blocking findings and run relevant checks. After a push
   changes head, obtain a new independent review bound to that exact head, unless
-  every file changed since the reviewed head lies under the review-exempt paths
-  (Merge requirements below). Give
+  every file changed by any commit since the reviewed head lies under the
+  review-exempt paths (Merge requirements below). Give
   the reviewer the complete current PR diff, the previous reviewed revision and
   observations, and the full delta since that revision. Inspect previous findings,
   the delta, dependencies, and affected behavior; do not repeat unchanged checks

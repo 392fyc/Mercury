@@ -360,6 +360,17 @@ class GuardPreMergeTests(unittest.TestCase):
                 self.assertIn("outside params.review_exempt_paths", result.stderr)
                 self.assertIn(rel, result.stderr)
 
+    def test_a_later_change_outside_exempt_paths_is_rejected_even_when_undone(self):
+        self.set_exempt(["tests/"])
+        self.commit_after_review("tracked.txt")
+        self._git("revert", "--no-edit", "HEAD")
+        self.fixture["pr"]["headRefOid"] = self._git("rev-parse", "HEAD").strip()
+        self.write_fixture()
+        self.assertEqual(self._git("diff", "--name-only", self.head, "HEAD"), "")  # the two ends are the same
+        result = self.assert_rejected()
+        self.assertIn("outside params.review_exempt_paths", result.stderr)
+        self.assertIn("tracked.txt", result.stderr)
+
     def test_policy_instruction_names_and_dot_directories_under_an_exempt_path_are_not_exempt(self):
         # This verifies the guard's conservative policy, not whether a host loads files from these paths.
         self.set_exempt(["tests/"])
