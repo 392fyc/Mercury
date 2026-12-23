@@ -76,7 +76,8 @@ plan header. Omit the spec review field when the spec was waived.
 
 After the user approves the plan, the integrator hands each task that belongs to another seat to that seat
 and names the skill, files, checks and starting commit. With Paseo, send one request per task.
-Start Claude Code seats at the root of their assigned worktree so they load its project settings.
+Start Claude Code seats at the root of the main checkout or a worktree, not in a subfolder, so they
+load the project settings.
 The integrator does its own tasks locally. Tasks may run at the same time when their dependencies are met
 and their files do not overlap. Freeze a candidate while it is reviewed or accepted. The seat returns its
 result, evidence and the plugin's own task record. The integrator checks them, commits changes or settles

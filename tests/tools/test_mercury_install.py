@@ -345,6 +345,9 @@ class ExternalTarget(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
         git(self.dst, "worktree", "unlock", str(other))
         self.assertIn("prunable", git(self.dst, "worktree", "list", "--porcelain"))
+        self.assertEqual(self.install("--packs", "core,extra", "--dry-run")[0], 0)
+        other.mkdir()  # The old worktree folder remains, but its .git file is gone.
+        self.assertIn("prunable", git(self.dst, "worktree", "list", "--porcelain"))
         code, out = self.install("--packs", "core,extra")
         self.assertEqual(code, 0, out)
 

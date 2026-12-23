@@ -1989,9 +1989,9 @@ def private_settings(target, paths):
         if not record.startswith(b"worktree ") or b"\0bare\0" in record + b"\0":
             continue
         root = Path(os.fsdecode(record[9:].split(b"\0", 1)[0]))
+        if any(field.split(b" ", 1)[0] == b"prunable" for field in record.split(b"\0")):
+            continue  # Git no longer uses the record, even if the folder remains.
         if not root.is_dir():
-            if any(field.split(b" ", 1)[0] == b"prunable" for field in record.split(b"\0")):
-                continue
             raise BuildError(f"cannot inspect worktree {root}: mount it and retry. Only for a retired worktree, "
                              "run git worktree unlock on that path, then git worktree prune.")
         if root.samefile(target):
