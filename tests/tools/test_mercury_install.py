@@ -289,6 +289,34 @@ class ExternalTarget(unittest.TestCase):
                     self.assertNotIn("secret-x", out)
                     self.assertEqual(self.snapshot(), before)
 
+    def test_private_copy_in_a_separate_gitdir_main_checkout(self):
+        main = self.dst.parent / "main"
+        git(self.dst.parent, "init", "-q", "--separate-git-dir", str(main.parent / "metadata"), str(main))
+        self.dst = main
+        self.private_copy(other=True)
+        before = self.snapshot()
+        for args in [("--dry-run",), ()]:
+            code, out = self.install("--packs", "core,extra", *args)
+            self.assertNotEqual(code, 0, out)
+            self.assertRegex(out, "main worktree|private ignored copy")
+            self.assertNotIn("private-value", out)
+            self.assertEqual(self.snapshot(), before)
+
+    def test_sparse_settings_are_not_recreated(self):
+        self.settings_release()
+        write(self.dst / ".claude/settings.json", '{"permissions":{"deny":["WebFetch"]}}')
+        git(self.dst, "add", ".claude/settings.json")
+        git(self.dst, "commit", "-qm", "shared permissions")
+        git(self.dst, "sparse-checkout", "set", "--no-cone", "/other/")
+        before = self.snapshot()
+        self.assertNotIn(".claude/settings.json", before)
+        for args in [("--dry-run",), ()]:
+            code, out = self.install("--packs", "core,extra", *args)
+            self.assertNotEqual(code, 0, out)
+            self.assertIn(".claude/settings.json", out)
+            self.assertIn("sparse", out)
+            self.assertEqual(self.snapshot(), before)
+
     def test_only_prunable_missing_worktrees_are_skipped(self):
         self.settings_release()
         git(self.dst, "commit", "--allow-empty", "-qm", "initial")

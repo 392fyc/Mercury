@@ -77,6 +77,8 @@ every project and cannot be combined with `enabled: false`.
   supplies this declaration. It owns the pinned marketplace and enabled plugin in the Claude and
   Codex project settings, the two Claude environment switches and one Pi package. The installer
   preserves other keys, comments and ordering. Editing Codex TOML requires Python 3.11 or later.
+  Use ordinary table headers and single-line keys for changes. Matching inline values are adopted
+  as written. If an inline table needs an edit, convert it to ordinary tables before retrying.
   The lock's separate `settings` field records those values and which files the installer created.
   A missing field means no prior ownership. An identical setting can be adopted. Other values
   conflict unless they match the previous lock. Removal deletes only unchanged managed entries
@@ -131,7 +133,9 @@ Host settings have a separate ignore check. The installer appends a managed `.gi
 that ignores `/.superpowers/` and `/.pi/git/` and unignores only the three project settings files.
 An excluded parent or a nested ignore rule can still prevent tracking of a new file. Files already tracked are unaffected. Before first adoption,
 `install` (including `--dry-run`) and `apply` stop on ignored private copies in the target or linked
-worktrees. Preserve local-only settings outside those files before retrying.
+worktrees. Preserve local-only settings outside those files before retrying. Run first adoption in
+the main checkout if Git reports its separate metadata directory instead of the worktree path.
+Include tracked settings and the root ignore file in a sparse checkout before installing.
 
 Before any write (and in `check`), every other managed path, `.mercury/config.json`, the lock, `AGENTS.md` and `CLAUDE.md` is
 passed through `git check-ignore` of the target. An ignored path stops the run (exit 2) because the file would never be

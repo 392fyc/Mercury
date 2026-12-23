@@ -1968,12 +1968,8 @@ def settings_ignore_problems(target, proposed):
     return problems
 
 
-def private_settings(target, rels):
+def private_settings(target, paths):
     """Do not expose a private config, including one Git might overwrite in another worktree."""
-    if not rels:
-        return []
-    tracked = git_bytes(target, ["ls-files", "-z", "--", *rels], "settings index").decode().split("\0")
-    paths = sorted(set(rels) - set(tracked))
     if not paths:
         return []
     records = git_bytes(target, ["worktree", "list", "--porcelain", "-z"], "worktrees")
@@ -1988,8 +1984,15 @@ def private_settings(target, rels):
                 continue
             raise BuildError(f"cannot inspect worktree {root}: mount it and retry. Only for a retired worktree, "
                              "run git worktree unlock on that path, then git worktree prune.")
-        if not root.samefile(target):
-            roots.append(root)
+        if root.samefile(target):
+            continue
+        if not (root / ".git").exists():
+            # Git can list the main checkout's separate gitdir instead of its path.
+            here = git_bytes(target, ["rev-parse", "--absolute-git-dir"], "worktrees").rstrip(b"\r\n")
+            if root.samefile(os.fsdecode(here)):
+                continue  # The target itself is the main checkout and is already included.
+            raise BuildError(f"cannot locate the main worktree from {root}. Run first adoption in the main worktree.")
+        roots.append(root)
     problems = []
     for root in roots:
         existing = [rel for rel in paths if os.path.lexists(root / rel)]
@@ -2031,8 +2034,20 @@ def checkout_settings(target, declared, recorded, installing):
             raise BuildError(f"{rel}: expected a regular settings file")
         return path.read_bytes()
 
+    tracked = set()
+    if declared or recorded:
+        index = git_bytes(target, ["ls-files", "-t", "-z", "--", IGNORE_REL, *MANAGED_SETTINGS], "settings index")
+        for entry in index.split(b"\0"):
+            if not entry:
+                continue
+            rel = os.fsdecode(entry[2:])
+            tracked.add(rel)
+            if entry.startswith(b"S ") and not (target / rel).exists():
+                raise BuildError(f"{rel}: omitted by sparse checkout. Check out the full file before retrying.")
+
     if installing and declared:
-        problems = private_settings(target, declared["files"].keys() - recorded.get("files", {}).keys())
+        untracked = declared["files"].keys() - recorded.get("files", {}).keys() - tracked
+        problems = private_settings(target, sorted(untracked))
         if problems:
             result = SettingsPlan()
             result.conflicts = problems
