@@ -6,4 +6,3 @@ After approval mark it current. Check its assignment table, dependencies and com
 
 | Document | Status | Read when |
 |---|---|---|
-| [superpowers 自动配置与 Paseo 整合](2026-12-23-superpowers-auto.md) | current | Implementing or reviewing #893: project settings, required skills, dispatch and cleanup |

@@ -193,7 +193,8 @@ outputs the same tool generates, checks and retires. The project owns `.mercury/
   runs that commit's copy (the commit must be in the history of `--source` HEAD), so a release that changes a renderer
   does not make existing installations look modified before they update (#708). The checking logic is then that
   commit's too: a lock that names an older released commit is checked by that older tool, and only the update merge
-  (condition 3) refuses going back.
+  (condition 3) refuses going back. That copy runs alone from a temporary folder, so `tools/mercury.py` must stay one
+  file that uses only the standard library.
 - Lifecycle, all through `apply` (or `install`): create = add the manifest entry and the source; update = change the
   source; retire = remove the entry (or the whole manifest). Retiring deletes only outputs that the `local` section
   recorded, at the four output locations (`.claude/agents/<name>.md`, `.codex/agents/<name>.toml`,

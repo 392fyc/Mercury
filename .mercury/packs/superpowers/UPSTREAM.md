@@ -33,6 +33,8 @@ Before allowing any of these scripts, verify all six against the pinned commit u
 - `executing-plans/scripts/` — `task-start`, `task-done`
 
 Use each script's full absolute path, with no wildcards in the path. Do not allow the entire shell.
+A wildcard path would also allow a script of the same name in another folder. For Claude Code, list each path both
+with and without quotes (tested with 2.1.355).
 [task-done](https://github.com/obra/superpowers/blob/522986dabe61efd8bee711a6ffe30df679cf6195/skills/executing-plans/scripts/task-done#L20-L45)
 can run any command after `--`. The host may see only the outer command. Check each invocation
 against the approved plan and never route a forbidden command through a helper.
