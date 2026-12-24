@@ -370,20 +370,23 @@ function Test-GitPath {
   return (Test-Path -LiteralPath (Get-GitPath -Name $Name))
 }
 
-# The merge that sync, pull or merge left uncommitted is remembered by its MERGE_HEAD, so that abort-sync abandons only
-# a merge this script started. A stale record is harmless: it is compared with the merge actually in progress.
+# The merge that sync, pull or merge left uncommitted is remembered by the commit in MERGE_HEAD and that file's last
+# write time, so that abort-sync abandons only a merge this script started, not one of the same commit redone by hand.
+# A stale record is harmless: it is compared with the merge actually in progress.
 $mergeRecordName = "mercury-git-safe-merge"
 
-function Get-MergeHeads {
-  if (-not (Test-GitPath -Name "MERGE_HEAD")) { return @() }
-  return @(Get-Content -LiteralPath (Get-GitPath -Name "MERGE_HEAD") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
+function Get-MergeRecord {
+  # "<commit> <last write time>" of the merge in progress; empty without one, or when it merges several commits.
+  $path = Get-GitPath -Name "MERGE_HEAD"
+  if (-not (Test-Path -LiteralPath $path)) { return "" }
+  $heads = @(Get-Content -LiteralPath $path | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+  if ($heads.Count -ne 1) { return "" }
+  return "$($heads[0].Trim()) $([System.IO.File]::GetLastWriteTimeUtc($path).Ticks)"
 }
 
 function Save-MergeRecord {
-  $heads = @(Get-MergeHeads)
-  if ($heads.Count -eq 1) {
-    [System.IO.File]::WriteAllText((Get-GitPath -Name $mergeRecordName), $heads[0])
-  }
+  $record = Get-MergeRecord
+  if ($record) { [System.IO.File]::WriteAllText((Get-GitPath -Name $mergeRecordName), $record) }
 }
 
 function Test-RemoteBranch {
@@ -468,11 +471,12 @@ function Assert-NoLocalFileInTheWay {
 }
 
 function Complete-GuardedMerge {
-  # Merge $Ref into the current branch without committing, and report under the action's name.
-  param([string]$Ref, [string]$Label, [string]$Verb)
+  # Merge $Commit into the current branch without committing, and report under the action's name. A commit, not a ref:
+  # all worktrees share the refs, so a fetch in another one could move a ref between two steps.
+  param([string]$Commit, [string]$Label, [string]$Verb)
 
-  Assert-NoLocalFileInTheWay -Ref $Ref -Label $Label
-  & git -C $repoRoot merge --no-ff --no-commit --no-autostash --no-overwrite-ignore $Ref
+  Assert-NoLocalFileInTheWay -Ref $Commit -Label $Label
+  & git -C $repoRoot merge --no-ff --no-commit --no-autostash --no-overwrite-ignore $Commit
   $mergeExit = $LASTEXITCODE
   Save-MergeRecord
   $unmerged = @(git -C $repoRoot diff --name-only --diff-filter=U)
@@ -656,14 +660,26 @@ switch ($Action) {
 
     Confirm-Retirement
     Confirm-BranchTip
-    $deleted = Invoke-Utf8Native "git" @("-C", $repoRoot, "branch", "-d", "--", $branch) -WithStderr
-    $deleteExit = $LASTEXITCODE
+    # The reason for a refusal decides what follows, so Git must give it in English.
+    $locale = $env:LC_ALL
+    try {
+      $env:LC_ALL = "C"
+      $deleted = @(Invoke-Utf8Native "git" @("-C", $repoRoot, "branch", "-d", "--", $branch) -WithStderr)
+      $deleteExit = $LASTEXITCODE
+    } finally {
+      $env:LC_ALL = $locale
+    }
     $deleted | Write-Output
     if ($deleteExit -ne 0) {
-      # Squash/rebase: repeat the PR and tip checks after Git refuses its normal fast-forward check.
-      Confirm-Retirement
-      Confirm-BranchTip
-      Invoke-Git -GitArgs @("-C", $repoRoot, "branch", "-D", "--", $branch)
+      if (-not ($deleted -match "^error: the branch '.+' is not fully merged")) {
+        # For example a worktree that is rebasing or bisecting the branch, which the audit sees only as detached.
+        throw "Git refused to delete the branch for the reason above. Keep the branch."
+      }
+      # Squash/rebase: Git has just found no worktree that uses the branch. Now it compares the tip and deletes in one step.
+      Invoke-Git -GitArgs @("-C", $repoRoot, "update-ref", "--no-deref", "-d", "refs/heads/$branch", $head)
+      Write-Output "Deleted branch $branch (was $head)."
+      # Unlike git branch, update-ref leaves the branch's configuration; without any, this fails and that is fine.
+      $null = Invoke-Utf8Native "git" @("-C", $repoRoot, "config", "--remove-section", "branch.$branch") -WithStderr
     }
     exit 0
   }
@@ -766,12 +782,13 @@ switch ($Action) {
     Invoke-Guard -GuardAction "pre-stage"
     Assert-ReadyToSync
     Invoke-Git -GitArgs @("-C", $repoRoot, "fetch", "--no-tags", "origin", "+refs/heads/${trunk}:$trunkRef")
-    & git -C $repoRoot merge-base --is-ancestor $trunkRef HEAD
+    $target = (git -C $repoRoot rev-parse --verify $trunkRef).Trim()
+    & git -C $repoRoot merge-base --is-ancestor $target HEAD
     if ($LASTEXITCODE -eq 0) {
       Write-Output "sync=up-to-date"
       exit 0
     }
-    Complete-GuardedMerge -Ref $trunkRef -Label "origin/$trunk" -Verb "sync"
+    Complete-GuardedMerge -Commit $target -Label "origin/$trunk" -Verb "sync"
   }
   "pull" {
     # Bring the current task branch up to origin/<the same branch> (#783): commits that reached the remote branch
@@ -792,17 +809,17 @@ switch ($Action) {
     }
     Invoke-Git -GitArgs @("-C", $repoRoot, "fetch", "--no-tags", "--no-recurse-submodules", "origin", "+refs/heads/${branch}:$remoteRef")
     $before = (git -C $repoRoot rev-parse HEAD).Trim()
-    $target = (git -C $repoRoot rev-parse $remoteRef).Trim()
-    & git -C $repoRoot merge-base --is-ancestor $remoteRef HEAD
+    $target = (git -C $repoRoot rev-parse --verify $remoteRef).Trim()
+    & git -C $repoRoot merge-base --is-ancestor $target HEAD
     if ($LASTEXITCODE -eq 0) {
       Write-Output "pull=up-to-date"
       Write-Output "head=$before"
       exit 0
     }
-    & git -C $repoRoot merge-base --is-ancestor HEAD $remoteRef
+    & git -C $repoRoot merge-base --is-ancestor HEAD $target
     if ($LASTEXITCODE -eq 0) {
       # --no-autostash: with merge.autoStash set, Git would stash local changes, move HEAD and possibly leave them stashed.
-      & git -C $repoRoot merge --ff-only --no-autostash --no-overwrite-ignore --quiet $remoteRef
+      & git -C $repoRoot merge --ff-only --no-autostash --no-overwrite-ignore --quiet $target
       if ($LASTEXITCODE -ne 0 -or (git -C $repoRoot rev-parse HEAD).Trim() -ne $target) {
         throw "The fast-forward to origin/$branch was refused, usually because it would overwrite an untracked or ignored local file. HEAD was not moved; check git status."
       }
@@ -812,7 +829,7 @@ switch ($Action) {
       exit 0
     }
     # Both sides have commits (also after the remote branch was rewritten): stop as a merge for review.
-    Complete-GuardedMerge -Ref $remoteRef -Label "origin/$branch" -Verb "pull"
+    Complete-GuardedMerge -Commit $target -Label "origin/$branch" -Verb "pull"
   }
   "merge" {
     # Merge another task branch into the current one (#783), for example a helper branch whose work belongs in this
@@ -856,16 +873,15 @@ switch ($Action) {
         throw "There is no local branch '$name'. For a branch on origin, name it origin/$name. Nothing was changed."
       }
     }
-    & git -C $repoRoot merge-base --is-ancestor $ref HEAD
+    $target = (git -C $repoRoot rev-parse --verify $ref).Trim()
+    & git -C $repoRoot merge-base --is-ancestor $target HEAD
     if ($LASTEXITCODE -eq 0) {
       Write-Output "merge=up-to-date"
       exit 0
     }
-    Complete-GuardedMerge -Ref $ref -Label $source -Verb "merge"
+    Complete-GuardedMerge -Commit $target -Label $source -Verb "merge"
   }
   "abort-sync" {
-    $trunk = Get-IntegrationBranch
-    $trunkRef = "refs/remotes/origin/$trunk"
     # Abandon a merge that sync, pull or merge left unconcluded (#719, #783); raw `git merge --abort` stays forbidden.
     # Only a merge this script recorded when it started it is abandoned, so this never discards some other operation.
     if (($Arguments -and $Arguments.Count -gt 0) -or -not [string]::IsNullOrEmpty($Message)) {
@@ -875,20 +891,12 @@ switch ($Action) {
     if (-not (Test-GitPath -Name "MERGE_HEAD")) {
       throw "No merge is in progress; there is nothing for git-safe abort-sync to abandon."
     }
-    $mergeHeads = @(Get-MergeHeads)
-    $ours = $false
-    if ($mergeHeads.Count -eq 1) {
-      $recordPath = Get-GitPath -Name $mergeRecordName
-      if (Test-Path -LiteralPath $recordPath) {
-        $ours = ((Get-Content -LiteralPath $recordPath -Raw).Trim() -eq $mergeHeads[0])
-      }
-      if (-not $ours) {
-        # A sync started by a release that kept no record: a merge of trunk commits.
-        & git -C $repoRoot merge-base --is-ancestor $mergeHeads[0] $trunkRef
-        $ours = ($LASTEXITCODE -eq 0)
-      }
-    }
-    if (-not $ours) {
+    $current = Get-MergeRecord
+    $recordPath = Get-GitPath -Name $mergeRecordName
+    $saved = if (Test-Path -LiteralPath $recordPath) { "$(Get-Content -LiteralPath $recordPath -Raw)".Trim() } else { "" }
+    # A record of the commit alone comes from the release before this one, which may have started the sync that brings
+    # this script in.
+    if (-not $current -or @($current, $current.Split(" ")[0]) -cnotcontains $saved) {
       throw "The merge in progress was not started by git-safe sync, pull or merge; abandon it by hand or ask the user."
     }
     Invoke-Git -GitArgs @("-C", $repoRoot, "merge", "--abort")
@@ -920,18 +928,18 @@ switch ($Action) {
     Assert-NoOperationInProgress -Command "fast-forward"
     Invoke-Git -GitArgs @("-C", $repoRoot, "fetch", "--no-tags", "--no-recurse-submodules", "origin", "+refs/heads/${trunk}:$trunkRef")
     $before = (git -C $repoRoot rev-parse HEAD).Trim()
-    $target = (git -C $repoRoot rev-parse $trunkRef).Trim()
+    $target = (git -C $repoRoot rev-parse --verify $trunkRef).Trim()
     if ($before -eq $target) {
       Write-Output "fast-forward=up-to-date"
       Write-Output "head=$before"
       exit 0
     }
-    & git -C $repoRoot merge-base --is-ancestor HEAD $trunkRef
+    & git -C $repoRoot merge-base --is-ancestor HEAD $target
     if ($LASTEXITCODE -ne 0) {
       throw "$trunk has commits that origin/$trunk lacks; a fast-forward is impossible. HEAD was not moved (origin/$trunk was refreshed)."
     }
     # --no-autostash: with merge.autoStash set, Git would stash local changes, move HEAD and possibly leave them stashed.
-    & git -C $repoRoot merge --ff-only --no-autostash --no-overwrite-ignore --quiet $trunkRef
+    & git -C $repoRoot merge --ff-only --no-autostash --no-overwrite-ignore --quiet $target
     if ($LASTEXITCODE -ne 0 -or (git -C $repoRoot rev-parse HEAD).Trim() -ne $target) {
       throw "The fast-forward was refused, usually because it would overwrite local changes. HEAD was not moved; check git status."
     }

@@ -58,9 +58,10 @@ Checking fenced examples or looking up references is outside the local guard's t
    - **Review-exempt paths** (Mercury #833, user decision of 2026-12-01). A project may list directory prefixes in
      `params.review_exempt_paths` of `.mercury/config.json` (none by default, which keeps the rule above for every
      commit). Commits made after a passing review that change only files under those prefixes need no new review:
-     `pre-merge` accepts the earlier receipt when its head is an ancestor of the current head and every file changed
-     since then (`git diff --name-only --no-renames`, submodule pointers included) lies under a prefix that the
-     reviewed commit's `.mercury/config.json` lists, with no merge commit in between, and prints those files.
+     `pre-merge` accepts the earlier receipt when its head is an ancestor of the current head and every file that any
+     commit since then changed lies under a prefix that the reviewed commit's `.mercury/config.json` lists, with no
+     merge commit in between, and prints those files. It checks commit by commit (`git diff-tree --no-renames`,
+     submodule pointers included), so a change to another file counts even when a later commit undoes it.
      Anything else, including any sync with the integration branch, needs a review of the new head, and so does an
      instruction file (`AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`) or a path with a
      segment that starts with a dot (such as `.claude/` or `.gitattributes`), even under a listed prefix. List

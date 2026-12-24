@@ -322,6 +322,19 @@ class ImageCheckTests(unittest.TestCase):
               patch.object(check, "request", return_value=self.response())):
             self.assertEqual(check.main(), 0)
 
+    def test_a_charge_over_the_reservation_exits_5_and_keeps_the_verdict(self):
+        response = self.response()
+        response["usage"]["output_tokens"] = 20000  # 0.404 USD against a reservation of 0.30
+        argv = ["image_check.py", "--config", str(self.config), "--card", str(self.card), "--image", str(self.image),
+                "--execute"]
+        with (patch.object(sys, "argv", argv), patch("builtins.print"),
+              patch.dict(os.environ, {"MERCURY_CHECK_TEST_KEY": "synthetic-private-key"}),
+              patch.object(check, "request", return_value=response)):
+            code = check.main()
+        saved = json.loads((self.image.parent / "check.json").read_text(encoding="utf-8"))
+        self.assertEqual((saved["verdict"], saved["status"]), ("pass", "budget-exceeded"))
+        self.assertEqual(code, 5)
+
     def test_stdout_is_ascii_so_a_narrow_code_page_cannot_turn_a_paid_result_into_a_refusal(self):
         self.job["acceptance"] = ["只有一个银色徽章", "没有文字"]
         self.save()

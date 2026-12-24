@@ -519,9 +519,9 @@ test_force_keeps_dirty_worktree() {
   cleanup_sandbox "$sb"
 }
 
-# ---------- test: squash-merged branch -> -D when tip is inside a merged PR head ----------
+# ---------- test: squash-merged branch -> deleted when tip is inside a merged PR head ----------
 TOTAL=$((TOTAL + 1))
-test_squash_merged_uses_D() {
+test_squash_merged_is_deleted() {
   local sb stub
   sb=$(mk_sandbox) || { fail "setup failed"; return; }
   make_unmerged_branch "$sb" || { fail "setup failed"; cleanup_sandbox "$sb"; return; }
@@ -530,15 +530,78 @@ test_squash_merged_uses_D() {
   stub=$(mk_gh_stub "$tip" 0)
   (
     cd "$sb" || exit 1
+    git config branch.feat/test.description note
     out=$(PATH="$stub:$PATH" bash "$SCRIPT" feat/test main 2>&1)
     rc=$?
     [ "$rc" -eq 0 ] || { echo "exit $rc; $out"; exit 1; }
     git show-ref --verify --quiet refs/heads/feat/test && { echo "branch kept; $out"; exit 1; }
+    git config branch.feat/test.description >/dev/null && { echo "branch configuration kept; $out"; exit 1; }
     echo "$out" | grep -q "merged PR head $tip" || { echo "no evidence line; $out"; exit 1; }
     grep -q -- "--state merged --head feat/test" "$stub/args" || { echo "gh not queried as expected"; exit 1; }
   )
-  if [ $? -eq 0 ]; then pass "squash merge: branch deleted with -D when tip is in a merged PR head"
-  else fail "squash merge: branch deleted with -D when tip is in a merged PR head"
+  if [ $? -eq 0 ]; then pass "squash merge: branch deleted when tip is in a merged PR head"
+  else fail "squash merge: branch deleted when tip is in a merged PR head"
+  fi
+  rm -rf "$stub"
+  cleanup_sandbox "$sb"
+}
+
+# ---------- test: a worktree that takes the branch while GitHub is asked keeps it ----------
+TOTAL=$((TOTAL + 1))
+test_branch_taken_during_lookup_is_kept() {
+  local sb stub tip
+  sb=$(mk_sandbox) || { fail "setup failed"; return; }
+  make_unmerged_branch "$sb" || { fail "setup failed"; cleanup_sandbox "$sb"; return; }
+  tip=$(git -C "$sb" rev-parse feat/test)
+  stub=$(mk_gh_stub "$tip" 0)
+  # The second question to GitHub is the one before the deletion: a worktree checks the branch out meanwhile.
+  cat > "$stub/gh" <<FAKEGH
+#!/usr/bin/env bash
+echo asked >> "$stub/args"
+[ "\$(grep -c asked "$stub/args")" -eq 2 ] && git -C "$sb" worktree add -q "$sb/.worktrees/taken" feat/test >/dev/null 2>&1
+cat "$stub/out"
+FAKEGH
+  (
+    cd "$sb" || exit 1
+    out=$(PATH="$stub:$PATH" bash "$SCRIPT" feat/test main 2>&1)
+    [ -e .worktrees/taken/.git ] || { echo "no worktree took the branch; $out"; exit 1; }
+    git show-ref --verify --quiet refs/heads/feat/test || { echo "deleted while a worktree uses it; $out"; exit 1; }
+    echo "$out" | grep -q "branch kept" || { echo "no warning; $out"; exit 1; }
+  )
+  if [ $? -eq 0 ]; then pass "squash merge: a branch that a worktree takes during the GitHub check is kept"
+  else fail "squash merge: a branch that a worktree takes during the GitHub check is kept"
+  fi
+  rm -rf "$stub"
+  cleanup_sandbox "$sb"
+}
+
+# ---------- test: a commit that arrives between the merge check and the deletion is kept ----------
+TOTAL=$((TOTAL + 1))
+test_late_commit_is_kept() {
+  local sb stub tip late real_git
+  sb=$(mk_sandbox) || { fail "setup failed"; return; }
+  make_unmerged_branch "$sb" || { fail "setup failed"; cleanup_sandbox "$sb"; return; }
+  tip=$(git -C "$sb" rev-parse feat/test)
+  late=$(git -C "$sb" commit-tree -p "$tip" -m late "$tip^{tree}")
+  stub=$(mk_gh_stub "$tip" 0)
+  real_git=$(command -v git)
+  # A git that adds the commit right before the forced deletion, then runs the real git.
+  cat > "$stub/git" <<FAKEGIT
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "branch -D"|"update-ref --no-deref") "$real_git" update-ref refs/heads/feat/test $late ;;
+esac
+exec "$real_git" "\$@"
+FAKEGIT
+  chmod +x "$stub/git"
+  (
+    cd "$sb" || exit 1
+    out=$(PATH="$stub:$PATH" bash "$SCRIPT" feat/test main 2>&1)
+    [ "$(git rev-parse --verify -q refs/heads/feat/test)" = "$late" ] || { echo "late commit lost; $out"; exit 1; }
+    echo "$out" | grep -q "branch kept" || { echo "no warning; $out"; exit 1; }
+  )
+  if [ $? -eq 0 ]; then pass "squash merge: a commit that arrives after the merge check is kept"
+  else fail "squash merge: a commit that arrives after the merge check is kept"
   fi
   rm -rf "$stub"
   cleanup_sandbox "$sb"
@@ -904,7 +967,9 @@ test_worktree_path_rejects_newline
 test_force_preswitch_fail_still_deletes_branch
 test_force_wtlist_fail_still_deletes_branch
 test_force_keeps_dirty_worktree
-test_squash_merged_uses_D
+test_squash_merged_is_deleted
+test_branch_taken_during_lookup_is_kept
+test_late_commit_is_kept
 test_unverified_merge_keeps_branch
 test_gh_unavailable_keeps_branch
 test_remote_readback

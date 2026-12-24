@@ -193,7 +193,8 @@ outputs the same tool generates, checks and retires. The project owns `.mercury/
   runs that commit's copy (the commit must be in the history of `--source` HEAD), so a release that changes a renderer
   does not make existing installations look modified before they update (#708). The checking logic is then that
   commit's too: a lock that names an older released commit is checked by that older tool, and only the update merge
-  (condition 3) refuses going back.
+  (condition 3) refuses going back. That copy runs alone from a temporary folder, so `tools/mercury.py` must stay one
+  file that uses only the standard library.
 - Lifecycle, all through `apply` (or `install`): create = add the manifest entry and the source; update = change the
   source; retire = remove the entry (or the whole manifest). Retiring deletes only outputs that the `local` section
   recorded, at the four output locations (`.claude/agents/<name>.md`, `.codex/agents/<name>.toml`,
@@ -494,8 +495,9 @@ only forward to `packs/git-safe/scripts/` (Issue #723).
   before one the script compares the paths the other side adds with the files Git lists as untracked, and also
   refuses a local file that sits where a folder is needed or the reverse.
 - **Abandoning.** `abort-sync` abandons only a merge that `sync`, `pull` or `merge` started: the script records the
-  merged commit in the Git directory when it starts one and compares it with the merge in progress. A merge started
-  any other way is left alone.
+  merged commit and the write time of `MERGE_HEAD` in the Git directory when it starts one and compares both with the
+  merge in progress. A merge started any other way is left alone, also one of the same commit redone by hand. A record
+  left by an older release holds the commit only and cannot tell those two apart.
 - **Integration branch.** `sync` merges `origin/<params.integration_branch>`; `pre-merge` with `-NativeReviewReceipt`
   requires the PR to target it or the repository's default branch, which it asks GitHub for when the two differ
   (Issue #793; `docs/pr-procedure.md` says how such a release is made); it is protected like `develop`, `main` and
@@ -695,7 +697,7 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
 - `params.review_exempt_paths` (optional, git-safe): a list of at most 20 distinct directory prefixes such as
   `"tests/"` (plain segments, none starting with a dot, each ending in `/`). `guard.ps1 pre-merge` then accepts a
   native review receipt for an earlier head when that head is an ancestor of the current one, no merge commit (a
-  sync) came in since, and every file changed since (submodule pointers included) lies under a prefix listed in that
+  sync) came in since, and every file changed by any commit since (submodule pointers included) lies under a prefix listed in that
   earlier head's `.mercury/config.json`, and prints those files; an instruction file (`AGENTS.md`,
   `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`) or a path with a segment that starts with a dot is never exempt (`docs/pr-procedure.md`, step 1; #833). Absent or empty, which is
   the default, a receipt must name the current head, as before.

@@ -84,7 +84,7 @@ SQLite 的 `BEGIN IMMEDIATE` 将检查与预留放进同一事务，避免并行
 }
 ```
 
-`anthropic_key_file` 读取其中唯一的 `ANTHROPIC_API_KEY=` 行，或改用 `"anthropic_key_env"` 指名环境变量，二者选一。账本是状态目录里的 `check-usage.sqlite3`，与生图账本分开，规则相同：请求前原子预留，用量完整才结算，失败保留预留，不自动重试。这是逐次的本地消费控制；账号的月度额度由负责人在服务端管理，脚本只报告每次用量。`model` 默认 `claude-opus-5-5`，也接受 `claude-sonnet-5-5`；单次最多输出 8000 token，`reserve_usd` 应覆盖这一上限（Opus 约 0.16 美元加输入）。
+`anthropic_key_file` 读取其中唯一的 `ANTHROPIC_API_KEY=` 行，或改用 `"anthropic_key_env"` 指名环境变量，二者选一。账本是状态目录里的 `check-usage.sqlite3`，与生图账本分开，规则相同：请求前原子预留，用量完整才结算，失败保留预留，不自动重试；费用超过预留时状态为 `budget-exceeded`、退出码为 5，并拒绝后续请求。这是逐次的本地消费控制；账号的月度额度由负责人在服务端管理，脚本只报告每次用量。`model` 默认 `claude-opus-5-5`，也接受 `claude-sonnet-5-5`；单次最多输出 8000 token，`reserve_usd` 应覆盖这一上限（Opus 约 0.16 美元加输入）。
 
 任务卡新增 `acceptance`：1—30 条可以逐条判断的短句，例如“画面里没有文字、数字或边框”。没有这个字段时拒绝送检；提示词不发送给检查者。检查顺序：
 

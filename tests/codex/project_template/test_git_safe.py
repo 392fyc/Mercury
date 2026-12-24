@@ -8,7 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[3] / "packs" / "git-safe" / "scripts"
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "ci"))
@@ -32,6 +34,26 @@ def make_repo(path):
     (path / "seed.txt").write_text("seed\n")
     git(path, "add", "seed.txt")
     git(path, "commit", "-q", "-m", "seed")
+
+
+@contextmanager
+def ref_moved_before(step, repo, ref):
+    """Put a git first on PATH that moves ref one commit on right before the command with `step` in it, as a fetch or a
+    commit in another worktree could, and then runs the real git. Yields that later commit."""
+    git(repo, "fetch", "-q", "origin")
+    later = git(repo, "commit-tree", "-p", ref, "-m", "later", f"{ref}^{{tree}}").strip()
+    real = shutil.which("git")
+    move = f'"{real}" -C "{repo}" update-ref {ref} {later}'
+    with tempfile.TemporaryDirectory() as folder:
+        if os.name == "nt":
+            (Path(folder) / "git.cmd").write_text(
+                f'@echo off\necho %* | findstr /C:"{step}" >nul && {move}\n"{real}" %*\n')
+        else:
+            fake = Path(folder) / "git"
+            fake.write_text(f'#!/bin/sh\ncase "$*" in *"{step}"*) {move} ;; esac\nexec "{real}" "$@"\n')
+            fake.chmod(0o755)
+        with patch.dict(os.environ, {"PATH": folder + os.pathsep + os.environ["PATH"]}):
+            yield later
 
 
 @unittest.skipUnless(PWSH, "PowerShell is not available")
@@ -253,6 +275,14 @@ class GitSafeSyncTest(unittest.TestCase):
                 self.assertNotEqual(code, 0, out)
                 self.assertIn("not a JSON object", out)
 
+    def test_merges_the_fetched_commit_when_the_tracking_ref_moves(self):
+        self.land_on_master("theirs.txt", "theirs\n")
+        target = git(self.trunk, "rev-parse", "HEAD").strip()
+        with ref_moved_before("merge --no-ff", self.repo, "refs/remotes/origin/master") as later:
+            code, out = self.sync()
+        self.assertEqual(git(self.repo, "rev-parse", "origin/master").strip(), later, out)  # it did move in between
+        self.assertEqual((code, git(self.repo, "rev-parse", "MERGE_HEAD").strip()), (0, target), out)
+
     def test_a_clean_merge_is_staged_then_concluded_with_git_safe_commit(self):
         self.commit_on_branch("mine.txt", "mine\n")
         self.land_on_master("theirs.txt", "theirs\n")
@@ -441,7 +471,7 @@ class GitSafeSyncTest(unittest.TestCase):
                 code, out = self.run_ps("git-safe.ps1", "abort-sync", *args)
                 self.assertNotEqual(code, 0)
                 self.assertIn("takes no arguments", out)
-        # A merge of something other than trunk commits is left alone.
+        # A merge started by hand is left alone.
         git(self.repo, "checkout", "-q", "-b", "feature/side-codex")
         self.commit_on_branch("side.txt", "side\n")
         git(self.repo, "checkout", "-q", "feature/TASK-1-codex")
@@ -451,6 +481,26 @@ class GitSafeSyncTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("was not started by git-safe sync, pull or merge", out)
         self.assertTrue(self.merging())
+
+    def test_abort_sync_refuses_a_merge_of_the_same_commit_redone_by_hand(self):
+        self.commit_on_branch("mine.txt", "mine\n")
+        self.land_on_master("theirs.txt", "theirs\n")
+        self.assertEqual(self.sync()[0], 0)
+        git(self.repo, "merge", "--abort")
+        git(self.repo, "merge", "-q", "--no-ff", "--no-commit", "origin/master")
+        code, out = self.run_ps("git-safe.ps1", "abort-sync")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("was not started by git-safe sync, pull or merge", out)
+        self.assertTrue(self.merging())
+
+    def test_abort_sync_accepts_a_record_of_the_commit_alone(self):
+        """The release before #900 wrote it, and may have started the sync that brings the new script in."""
+        self.land_on_master("theirs.txt", "theirs\n")
+        self.assertEqual(self.sync()[0], 0)
+        (self.repo / ".git/mercury-git-safe-merge").write_text(git(self.repo, "rev-parse", "MERGE_HEAD").strip())
+        code, out = self.run_ps("git-safe.ps1", "abort-sync")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(self.merging())
 
     def test_abort_sync_refuses_a_protected_branch(self):
         self.land_on_master("theirs.txt", "theirs\n")
@@ -511,6 +561,19 @@ class GitSafePullTest(unittest.TestCase):
         code, out = self.pull()
         self.assertEqual(code, 0, out)
         self.assertIn("pull=up-to-date", out)
+
+    def test_takes_the_fetched_commit_when_the_tracking_ref_moves(self):
+        self.publish()
+        ref = f"refs/remotes/origin/{self.BRANCH}"
+        for step, taken in (("merge --ff-only", "HEAD"), ("merge --no-ff", "MERGE_HEAD")):
+            with self.subTest(step):
+                if taken == "MERGE_HEAD":  # commits on both sides
+                    self.commit_on_branch("mine.txt", "mine\n")
+                peer = self.peer_pushes(f"{taken}.txt", "theirs\n")
+                with ref_moved_before(step, self.repo, ref) as later:
+                    code, out = self.pull()
+                self.assertEqual(git(self.repo, "rev-parse", ref).strip(), later, out)  # it did move in between
+                self.assertEqual((code, git(self.repo, "rev-parse", taken).strip()), (0, peer), out)
 
     def test_local_commits_ahead_of_the_remote_are_up_to_date(self):
         self.publish()
@@ -656,7 +719,7 @@ class GitSafeMergeTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("merge=merged", out)
         self.assertTrue(self.merging())
-        self.assertEqual((self.repo / ".git/mercury-git-safe-merge").read_text().strip(), tip)  # recorded when started
+        self.assertEqual((self.repo / ".git/mercury-git-safe-merge").read_text().split()[0], tip)  # recorded when started
         self.assertEqual(self.run_ps("git-safe.ps1", "commit", "-Message", "chore(TASK-1): merge the helper")[0], 1)  # no review mark
         self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
         code, out = self.run_ps("git-safe.ps1", "commit", "-Message", "chore(TASK-1): merge the helper")
@@ -667,6 +730,13 @@ class GitSafeMergeTest(unittest.TestCase):
         code, out = self.merge(self.HELPER)
         self.assertEqual(code, 0, out)
         self.assertIn("merge=up-to-date", out)
+
+    def test_merges_the_resolved_commit_when_the_branch_moves(self):
+        tip = self.local_helper("helper.txt", "helper\n")
+        with ref_moved_before("merge --no-ff", self.repo, f"refs/heads/{self.HELPER}") as later:
+            code, out = self.merge(self.HELPER)
+        self.assertEqual(git(self.repo, "rev-parse", self.HELPER).strip(), later, out)  # it did move in between
+        self.assertEqual((code, git(self.repo, "rev-parse", "MERGE_HEAD").strip()), (0, tip), out)
 
     def test_a_branch_on_origin_is_fetched_and_merged(self):
         git(self.trunk, "checkout", "-q", "-b", self.HELPER)
@@ -831,6 +901,13 @@ class GitSafeFastForwardTest(unittest.TestCase):
         self.assertEqual(git(self.repo, "rev-list", "--count", "HEAD"), "2\n")  # no merge commit
         self.assertEqual((self.repo / "shared.txt").read_text(), "human edit\n")
         self.assertTrue((self.repo / "scratch.txt").exists())
+
+    def test_takes_the_fetched_commit_when_the_tracking_ref_moves(self):
+        target = self.land("theirs.txt", "theirs\n")
+        with ref_moved_before("merge --ff-only", self.repo, "refs/remotes/origin/main") as later:
+            code, out = self.ff()
+        self.assertEqual(git(self.repo, "rev-parse", "refs/remotes/origin/main").strip(), later, out)  # it did move
+        self.assertEqual((code, self.head()), (0, target), out)
 
     def test_refuses_to_overwrite_a_local_change_even_with_autostash(self):
         """Review of #741: merge.autoStash would stash the edit, move HEAD and could leave the edit stashed."""

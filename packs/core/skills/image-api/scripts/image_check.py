@@ -187,6 +187,8 @@ def main():
         args = parser.parse_args()  # a usage error refuses (3); it must not read as "unsure" (2)
         result = run(args.config, args.card, args.image, args.execute)
         print(json.dumps(result))  # ASCII escapes: a paid result must not fail on a narrow console code page
+        if result["status"] == "budget-exceeded":
+            return 5  # whatever the verdict, which stays in the report
         return {"pass": 0, "fail": 1, "unsure": 2}.get(result.get("verdict"), 4)  # 4: preflight passed, not judged
     except (Exception, SystemExit) as error:
         if isinstance(error, SystemExit) and not error.code and "args" not in locals():  # only parse_args --help
