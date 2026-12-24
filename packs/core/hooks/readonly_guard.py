@@ -1061,13 +1061,13 @@ def not_checked(exc: BaseException) -> int:
 def main() -> int:
     try:  # from the bytes: the host sends UTF-8, and sys.stdin would decode it in the local code page (#904)
         payload = json.loads(sys.stdin.buffer.read())
+        if not isinstance(payload, dict) or payload.get("tool_name") not in ("Bash", "PowerShell"):
+            return 0
+        command = (payload.get("tool_input") or {}).get("command") or ""
+        if not command.strip():
+            return 0
     except Exception as exc:  # noqa: BLE001 - input that cannot be read must block, not let the command run
         return not_checked(exc)
-    if not isinstance(payload, dict) or payload.get("tool_name") not in ("Bash", "PowerShell"):
-        return 0
-    command = (payload.get("tool_input") or {}).get("command")
-    if not isinstance(command, str):
-        return 0
     outcome: list[BaseException | None] = []
 
     def run() -> None:

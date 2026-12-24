@@ -51,9 +51,10 @@ the conclusions or output and the locations of the evidence or rules. Keep the m
 
 - **Pi**, a coding agent that is paid by API key. Write that content to a file and run the `pi_check.py` command
   from the hook’s message, which already names the session. The command gives Pi its instructions, prints the
-  report and the cost, and records the verdict. It stops Pi after nine minutes at the latest. An error, the time
-  limit or a reply without a clear verdict records nothing. `--model gpt` picks a model from another vendor than
-  the default. In the first real runs a small check took 16 to 29 seconds and cost 0.12 to 0.28 USD.
+  report and the cost, and records the verdict. After nine minutes it stops Pi. If it cannot confirm that, it warns
+  that Pi may still be running and costing money. An error, the time limit or a reply without a clear verdict
+  records nothing. `--model gpt` picks a model from another vendor than the default. In the first real runs a small
+  check took 16 to 29 seconds and cost 0.12 to 0.28 USD.
 - **A subagent** with the role `mercury-acceptance` or `mercury-reviewer`. Use it when the task allows no file to be
   written, the command is not permitted or Pi gives no result.
 

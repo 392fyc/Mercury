@@ -705,7 +705,8 @@ class GuardHook(unittest.TestCase):
                 self.assertEqual(self.run_raw(payload.encode("utf-8")).returncode, code)
 
     def test_hook_blocks_input_it_cannot_parse(self):
-        for raw in (b"", b"not json", b'{"tool_name": "Bash", "tool_input": {"command": "ls', b'{"tool_name": "\xff"}'):
+        for raw in (b"", b"not json", b'{"tool_name": "Bash", "tool_input": {"command": "ls', b'{"tool_name": "\xff"}',
+                    b'{"tool_name": "Bash", "tool_input": "ls"}', b'{"tool_name": "Bash", "tool_input": {"command": ["ls"]}}'):
             with self.subTest(raw=raw):
                 result = self.run_raw(raw)
                 self.assertEqual(result.returncode, 2)
