@@ -46,15 +46,28 @@ With a verifier, a research delivery must include `阶段性结论`, `执行中�
 and `需求用户决策事项` as nonempty sections. Write `无` for an empty subject. Put conclusions and their
 evidence in `阶段性结论` and keep unresolved questions in `待解决问题`.
 
-Give the read-only verifier the conclusions or output and the locations of the evidence or rules.
-Keep the main agent’s reasoning out of the review prompt.
+There are two ways to get the verdict, and the hook describes both when a check opens (#903). Either way, hand over
+the conclusions or output and the locations of the evidence or rules. Keep the main agent’s reasoning out.
+
+- **Pi**, a coding agent that is paid by API key. Write that content to a file and run the `pi_check.py` command
+  from the hook’s message, which already names the session. The command gives Pi its instructions, prints the
+  report and the cost, and records the verdict. It stops Pi after nine minutes at the latest. An error, the time
+  limit or a reply without a clear verdict records nothing. `--model gpt` picks a model from another vendor than
+  the default. In the first real runs a small check took 16 to 29 seconds and cost 0.12 to 0.28 USD.
+- **A subagent** with the role `mercury-acceptance` or `mercury-reviewer`. Use it when the task allows no file to be
+  written, the command is not permitted or Pi gives no result.
+
 The verifier checks claims and numbers against their sources or designs against the applicable rules.
 It must fail a delivery that asks the user to decide something already settled, deferred or delegated
 to the agent. The same constraint applies to the main agent even without an independent check.
 For a passing result, the verifier ends its reply with `RESEARCH-CHECK: pass` for research or `RULES-CHECK: pass` for
 design on a line of its own. The hook requires the latest matching verdict since opening to be a pass.
-A later matching `fail` counts as a missing requirement. The hook records verdicts from `SubagentStop`
+A later matching `fail` counts as a missing requirement. The hook records a subagent’s verdict from `SubagentStop`
 and, on Claude Code, `PostToolUse` for `SubagentHandback`. A verdict does not bind the final wording.
+
+Pi can only read files, search and run shell commands. Each command first goes through the read-only guard that
+Mercury’s roles use, and it does not run if the guard refuses or cannot answer. The guard’s limits are listed at
+the top of `packs/core/hooks/readonly_guard.py`.
 
 ## How a check ends
 
@@ -93,11 +106,12 @@ cannot establish how the agent used the material.
 
 ## Operating it
 
-Each host has its own user-level script, registration and session records. At session start and when a
-check opens, the hook removes state files older than 30 days. Record changes, backups and
-rollback steps in the Mercury Issue. On migration, an open check keeps its original start time and inherits
-the old block count. The hook checks role declarations once for that check. Earlier prompts may still
-influence a resumed conversation.
+Both hosts run one user-level script, `~/.mercury/gate/research_gate.py`, with `pi_check.py` beside it. The file
+registered with each host only starts that script. Registrations and session records stay separate, in
+`~/.claude/` and `~/.codex/`. At session start and when a check opens, the hook removes state files older than
+30 days. Record changes, backups and rollback steps in the Mercury Issue. On migration, an open check keeps its
+original start time and inherits the old block count. The hook checks role declarations once for that check.
+Earlier prompts may still influence a resumed conversation.
 
 After a change, test a new thread and resume an old one on each affected host.
 If the Codex hook registration changed, restart Codex before running either test.
