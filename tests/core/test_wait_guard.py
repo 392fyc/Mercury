@@ -3,6 +3,7 @@
 Run: python -B -m unittest discover -s tests/core -p 'test_*.py'
 """
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -152,6 +153,14 @@ class WaitGuardTest(unittest.TestCase):
     def run_hook(self, payload, launcher=False):
         script = ["sh", str(HOOKS / "wait_guard.sh")] if launcher else [sys.executable, "-B", str(HOOKS / "wait_guard.py")]
         return subprocess.run(script, input=json.dumps(payload), capture_output=True, text=True, timeout=60)
+
+    def test_hook_reads_utf8_whatever_the_code_page_is(self):
+        # #904: read as GBK, a Chinese character took the next backslash with it and the JSON broke
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": 'echo "中"; tail -f a.log'}}, ensure_ascii=False)
+        for raw, code in ((payload.encode("utf-8"), 2), (b"not json", 0)):
+            result = subprocess.run([sys.executable, "-B", str(HOOKS / "wait_guard.py")], input=raw, capture_output=True,
+                                    env={**os.environ, "PYTHONIOENCODING": "gbk"}, timeout=60)
+            self.assertEqual(result.returncode, code, raw)
 
     def test_hook_exit_codes(self):
         blocked = self.run_hook({"tool_name": "Bash", "tool_input": {"command": INCIDENT, "run_in_background": True}})

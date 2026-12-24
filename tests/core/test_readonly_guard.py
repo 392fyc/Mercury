@@ -683,13 +683,33 @@ class GuardHook(unittest.TestCase):
         # kept the real hook busy for two minutes; the hook's watchdog ends it and blocks
         script = ("import io, json, sys, time; sys.path.insert(0, sys.argv[1]); import readonly_guard as g; "
                   "g.CHECK_BUDGET_S = -4; g.check_command = lambda *a, **k: time.sleep(30); "
-                  "sys.stdin = io.StringIO(json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}})); "
+                  "sys.stdin = io.TextIOWrapper(io.BytesIO(json.dumps("
+                  "{'tool_name': 'Bash', 'tool_input': {'command': 'ls'}}).encode())); "
                   "sys.exit(g.main())")
         started = time.monotonic()
         result = subprocess.run([sys.executable, "-B", "-c", script, str(HOOKS)], capture_output=True, text=True,
                                 timeout=60)
         self.assertEqual(result.returncode, 2, result.stderr[-300:])
         self.assertLess(time.monotonic() - started, 20)
+
+    def run_raw(self, raw):
+        """The hook fed with bytes, as a host does, where the local code page is GBK."""
+        return subprocess.run([sys.executable, "-B", str(SCRIPT)], input=raw, capture_output=True,
+                              env={**os.environ, "PYTHONIOENCODING": "gbk"})
+
+    def test_hook_reads_utf8_whatever_the_code_page_is(self):
+        # #904: read as GBK, a Chinese character took the next backslash with it, the JSON broke and the command ran
+        for command, code in (('echo "中"; git push', 2), ('git commit -m "改"', 2), ('git log --grep "中"', 0)):
+            with self.subTest(command=command):
+                payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}, ensure_ascii=False)
+                self.assertEqual(self.run_raw(payload.encode("utf-8")).returncode, code)
+
+    def test_hook_blocks_input_it_cannot_parse(self):
+        for raw in (b"", b"not json", b'{"tool_name": "Bash", "tool_input": {"command": "ls', b'{"tool_name": "\xff"}'):
+            with self.subTest(raw=raw):
+                result = self.run_raw(raw)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(b"could not be checked", result.stderr)
 
     def test_hook_reads_project_extension_from_the_project_config(self):
         with tempfile.TemporaryDirectory() as tmp:
