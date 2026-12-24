@@ -18,7 +18,8 @@ write written plainly, not one written to evade it: a command after a keyword (`
 redirection before the command name, `bash -lc`, piping into a shell, brace expansion, `eval` or `iex`, a variable as
 command name, an expansion in place of a space (`git${IFS}push`), words after `pwsh -Command`'s first,
 `-EncodedCommand`, PowerShell escapes that build a character (`` `n ``, `` `0 ``, `` `u{...} ``), and quotes that
-Windows PowerShell 5.1 drops when it passes an argument to a program all pass it (as before #798).
+Windows PowerShell 5.1 drops when it passes an argument to a program all pass it (as before #798). So do a download to a
+file (`curl -o`, `wget`, `Invoke-WebRequest -OutFile`), unpacking an archive and installing a package (#904).
 
 A project adds write-type scripts of its own in `.mercury/config.json`:
     {"params": {"guard_write_scripts": ["deploy.sh"]}}
@@ -1051,23 +1052,31 @@ def write_actions(payload: dict, params: dict | None = None) -> dict:
 TOOL_SHELL = {"Bash": "bash", "PowerShell": "powershell"}  # the hook payload's tool_name decides the shell (#798)
 
 
+def not_checked(exc: BaseException) -> int:
+    print(f"Blocked by the read-only agent guard (Mercury): the command could not be checked "
+          f"({type(exc).__name__}). This agent must not write; report the needed change instead.", file=sys.stderr)
+    return 2
+
+
 def main() -> int:
-    try:
-        payload = json.load(sys.stdin)
-    except (json.JSONDecodeError, OSError, ValueError):
-        return 0
-    if not isinstance(payload, dict) or payload.get("tool_name") not in ("Bash", "PowerShell"):
-        return 0
-    command = (payload.get("tool_input") or {}).get("command")
-    if not isinstance(command, str):
-        return 0
+    try:  # from the bytes: the host sends UTF-8, and sys.stdin would decode it in the local code page (#904)
+        payload = json.loads(sys.stdin.buffer.read())
+        tool = payload["tool_name"]
+        if isinstance(tool, str) and tool not in TOOL_SHELL:
+            return 0  # another tool
+        command = payload.get("tool_input", {}).get("command", "")
+        if not command.strip():
+            return 0  # nothing to run
+        shell = TOOL_SHELL[tool]
+    except Exception as exc:  # noqa: BLE001 - input of any other form must block, not let the command run
+        return not_checked(exc)
     outcome: list[BaseException | None] = []
 
     def run() -> None:
         try:
             params = project_params(payload)
             check_command(command, extra=extra_scripts(payload, params), actions=write_actions(payload, params),
-                          shell=TOOL_SHELL[payload["tool_name"]])
+                          shell=shell)
             outcome.append(None)
         except BaseException as exc:  # noqa: BLE001 - handed to the main thread below
             outcome.append(exc)
@@ -1095,9 +1104,7 @@ def main() -> int:
               "This agent must not write; report the needed change instead.", file=sys.stderr)
         return 2
     except BaseException as exc:  # noqa: BLE001 - any failure to read the command must block, not let it run (exit 1 does)
-        print(f"Blocked by the read-only agent guard (Mercury): the command could not be checked "
-              f"({type(exc).__name__}). This agent must not write; report the needed change instead.", file=sys.stderr)
-        return 2
+        return not_checked(exc)
     return 0
 
 

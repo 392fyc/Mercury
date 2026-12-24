@@ -169,8 +169,8 @@ def problem(command: str, shell: str = "Bash") -> str | None:
 
 
 def main() -> int:
-    try:
-        payload = json.load(sys.stdin)
+    try:  # from the bytes: the host sends UTF-8, and sys.stdin would decode it in the local code page (#904)
+        payload = json.loads(sys.stdin.buffer.read())
     except (json.JSONDecodeError, OSError, ValueError):
         return 0
     if not isinstance(payload, dict) or payload.get("tool_name") not in ("Bash", "PowerShell"):
