@@ -1061,12 +1061,14 @@ def not_checked(exc: BaseException) -> int:
 def main() -> int:
     try:  # from the bytes: the host sends UTF-8, and sys.stdin would decode it in the local code page (#904)
         payload = json.loads(sys.stdin.buffer.read())
-        if not isinstance(payload, dict) or payload.get("tool_name") not in ("Bash", "PowerShell"):
-            return 0
-        command = (payload.get("tool_input") or {}).get("command") or ""
+        tool = payload["tool_name"]
+        if isinstance(tool, str) and tool not in TOOL_SHELL:
+            return 0  # another tool
+        command = payload.get("tool_input", {}).get("command", "")
         if not command.strip():
-            return 0
-    except Exception as exc:  # noqa: BLE001 - input that cannot be read must block, not let the command run
+            return 0  # nothing to run
+        shell = TOOL_SHELL[tool]
+    except Exception as exc:  # noqa: BLE001 - input of any other form must block, not let the command run
         return not_checked(exc)
     outcome: list[BaseException | None] = []
 
@@ -1074,7 +1076,7 @@ def main() -> int:
         try:
             params = project_params(payload)
             check_command(command, extra=extra_scripts(payload, params), actions=write_actions(payload, params),
-                          shell=TOOL_SHELL[payload["tool_name"]])
+                          shell=shell)
             outcome.append(None)
         except BaseException as exc:  # noqa: BLE001 - handed to the main thread below
             outcome.append(exc)
