@@ -11,7 +11,7 @@ Mercury 挂载/借鉴了若干外部组件(cherry-pick 的 skill/agent 文件、
 |---|---|---|
 | 工具 | `scripts/upstream-drift-check.sh` | 按需人工或代理审计(原 `mercury-staleness-audit` Workflow 已于 #579 退役)|
 | 触发 | `.github/workflows/upstream-drift.yml` 月度 cron(+ `workflow_dispatch`)| 人工周期例行(建议季度,或 Tier-1 告警后)|
-| 判定 | 确定性:比较 cherry-pick artifact 的上游 blob SHA(基准 vs HEAD;基准是 `accepted_upstream_sha`,没有时是导入 SHA)→ `CLEAN/CHANGED/UPSTREAM_GONE/SKIP` | LLM + 对抗验证:判「落后多少」「组件是否已失效/disabled」「上游是否 archived」「破坏性变更 Mercury 是否真触达」→ `ACTIVE-RISK/ACTION-NEEDED/ACCEPTABLE-DRIFT/DORMANT-OK/NOT-STALE/UNVERIFIED` |
+| 判定 | 确定性:比较 cherry-pick artifact 的上游 blob SHA(基准 vs HEAD;基准是 `accepted_upstream_sha`,没有时是导入 SHA)→ `CLEAN/CHANGED/UPSTREAM_GONE/SKIP/ERROR` | LLM + 对抗验证:判「落后多少」「组件是否已失效/disabled」「上游是否 archived」「破坏性变更 Mercury 是否真触达」→ `ACTIVE-RISK/ACTION-NEEDED/ACCEPTABLE-DRIFT/DORMANT-OK/NOT-STALE/UNVERIFIED` |
 | 抓得到 | cherry-pick 文件内容漂移、上游文件被删 | 版本落后幅度、失效/禁用组件仍被引用、上游 archived、纯 transitive 依赖(blob 模型抓不到)|
 | 成本 | 零 LLM,~秒级,gh api | 一次 run 数十 agent + web,~分钟级 |
 | 产出 | 有漂移→ find-or-create 单一 tracking issue(label `upstream-drift`)贴报告 | 分类报告(不开 issue),喂给 operator 裁决 |
@@ -20,6 +20,7 @@ Mercury 挂载/借鉴了若干外部组件(cherry-pick 的 skill/agent 文件、
 
 ## last_drift_check 语义(重要)
 
+- 发生 `ERROR` 时查询未完成。即使其他条目有漂移，脚本也以 4 退出，不更新时间戳，工作流报错且不发布漂移报告。
 - `last_drift_check` = **「上次人工复核日期」**,由本地 `bash scripts/upstream-drift-check.sh --write-back` 回写、经 PR 提交。它**独立于**当次 CLEAN/CHANGED 状态(状态是瞬时的,重跑即得)。
 - **GHA 只读、绝不回写**:GitHub Actions 不能 push master(Mercury PR-only 规则)。月度 GHA 是「自动告警」(检测→开/更新 tracking issue),不动 manifest。manifest 的时间戳只在人工复核 + PR 时前进。
 - 这样分工:`upstream-drift` tracking issue = 「机器说有漂移」;`last_drift_check` = 「人看过了,日期为证」。

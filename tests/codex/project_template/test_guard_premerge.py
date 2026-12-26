@@ -33,6 +33,9 @@ function global:gh {
   $global:LASTEXITCODE = 0
   $fixture = Get-Content -LiteralPath $env:GUARD_FIXTURE -Raw | ConvertFrom-Json
   if ($GhArgs.Count -ge 2 -and $GhArgs[0] -eq "auth" -and $GhArgs[1] -eq "status") {
+    if ($GhArgs -contains "offline.example") {
+      & $env:GUARD_NATIVE_PYTHON -c "import sys; sys.stderr.write('offline'); sys.exit(1)"
+    }
     return
   }
   if ($GhArgs.Count -ge 2 -and $GhArgs[0] -eq "repo" -and $GhArgs[1] -eq "view") {
@@ -42,6 +45,7 @@ function global:gh {
       Write-Output ($fixture.default_branch | ConvertTo-Json -Depth 5 -Compress)
       return
     }
+    if (-not (Test-Path -LiteralPath ./fixture.json -PathType Leaf)) { throw "repo lookup outside the guarded checkout" }
     Write-Output '{"owner":{"login":"392fyc"},"name":"Mercury"}'
     return
   }
@@ -222,15 +226,15 @@ class GuardPreMergeTests(unittest.TestCase):
             "findings": [],
         }
         receipt.update(changes)
-        self.receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        self.receipt_path.write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
 
-    def run_guard(self, *, receipt=True):
+    def run_guard(self, *, receipt=True, cwd=None):
         self.env["GUARD_RECEIPT_ARGS"] = f"-NativeReviewReceipt|{self.receipt_path}" if receipt else ""
         if self.call_log.exists():
             self.call_log.unlink()
         command = [self.pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
                    "-ExecutionPolicy", "Bypass", "-File", str(self.wrapper)]
-        return subprocess.run(command, cwd=self.root, env=self.env, capture_output=True,
+        return subprocess.run(command, cwd=cwd or self.root, env=self.env, capture_output=True,
                               text=True, encoding="utf-8", errors="replace", timeout=30)
 
     def assert_rejected(self, *, receipt=True):
@@ -263,7 +267,25 @@ class GuardPreMergeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("native_review_receipt=validated", result.stdout)
         self.assertNotIn("APPROVED", result.stdout)
-        self.assertNotIn("errors", self.fixture["pages"]["checks"][0])
+
+    @unittest.skipUnless(shutil.which("powershell.exe"), "Windows PowerShell")
+    def test_windows_powershell_reads_utf8_without_a_bom(self):
+        self.pwsh = shutil.which("powershell.exe")
+        self._git("remote", "add", "upstream", "https://offline.example/test/repo.git")
+        self._git("remote", "add", "origin", "https://github.com/test/repo.git")
+        self.env["GUARD_NATIVE_PYTHON"] = sys.executable
+        cfg = self.root / ".mercury/config.json"
+        cfg.parent.mkdir(exist_ok=True)
+        cfg.write_text('{"note":"仓库契约与采集配置测试"}', encoding="utf-8")
+        self.write_receipt(note="仓库契约与采集配置测试")
+        result = self.run_guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_relative_receipt_from_outside_the_guarded_checkout(self):
+        self.receipt_path = Path("repo") / self.receipt_path.name
+        self.env["GUARD_FIXTURE"] = str(self.root / ".." / "repo" / self.fixture_path.name)
+        result = self.run_guard(cwd=self.root.parent)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_receipt_identity_and_findings_are_exact(self):
         for changes in [
@@ -766,11 +788,11 @@ class GuardPreMergeTests(unittest.TestCase):
         self.assertEqual(self.run_guard(receipt=False).returncode, 0)
 
     def test_graphql_errors_and_incomplete_review_pagination_fail_closed(self):
-        page = review_page([])
+        page = check_page([success_check()])
         page["errors"] = [{"message": "fixture failure"}]
         self.fixture["pages"]["checks"] = [page]
         self.write_fixture()
-        self.assert_rejected()
+        self.assertIn("GitHub reported an error", self.run_guard().stderr)
         self.fixture["pages"]["checks"] = [check_page([success_check()])]
         self.fixture["pages"]["reviews"] = [review_page([], page_info=False)]
         self.write_fixture()

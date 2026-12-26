@@ -12,7 +12,7 @@ PowerShell here-strings are read too. Every command is read once with comments a
 either reading refuses (#799; see check_command). The body of a Bash here-document with a quoted delimiter
 (`<<'EOF'`) is plain text to Bash and is left out of the check where the guard can tell where it ends (#800; see
 cut_here_documents). Still best-effort: other here-documents (`<<EOF`, or one where any condition listed in
-cut_here_documents fails, such as a `(`, `[` or `$` before it) are checked as if their body were commands, so an
+cut_here_documents fails, such as an open group before it) are checked as if their body were commands, so an
 odd quote in such a body can hide the next command from the guard, and `case` patterns are not read; in both, a `)` inside `"$(...)"` can end the substitution early for the guard. It catches a
 write written plainly, not one written to evade it: a command after a keyword (`if git push; then`, `! git push`), a
 redirection before the command name, `bash -lc`, piping into a shell, brace expansion, `eval` or `iex`, a variable as
@@ -39,6 +39,7 @@ import contextvars
 import json
 import os
 import re
+import shlex
 import sys
 import threading
 import time
@@ -53,21 +54,22 @@ GIT_WRITE = {
 }
 GIT_SUBCOMMAND_WRITE = {
     "worktree": {"add", "move", "prune", "remove", "repair", "lock", "unlock"},
-    "submodule": {"add", "update", "sync", "deinit", "init", "set-branch", "set-url"},
+    "submodule": {"absorbgitdirs", "add", "update", "sync", "deinit", "init", "set-branch", "set-url"},
     "remote": {"add", "remove", "rm", "rename", "set-url", "set-branches", "prune"},
+    "reflog": {"expire", "delete", "drop", "write"},
     "sparse-checkout": {"set", "add", "init", "disable", "reapply"},
 }
-GIT_BRANCH_READ = {
-    "-l", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose",
-    "--show-current", "--contains", "--no-contains", "--merged", "--no-merged",
-    "--points-at", "--sort", "--format", "--column", "--no-column", "--color",
+GIT_REF_READ = {
+    "--all", "--remotes", "--verbose", "--show-current",
+    "--sort", "--format", "--column", "--no-column", "--color",
     "--no-color", "-i", "--ignore-case",
 }
 GH_WRITE = {
-    "pr": {"create", "merge", "edit", "close", "reopen", "comment", "review", "ready", "lock", "unlock", "update-branch"},
+    "cache": {"delete"},
+    "pr": {"checkout", "revert", "create", "merge", "edit", "close", "reopen", "comment", "review", "ready", "lock", "unlock", "update-branch"},
     "issue": {"create", "edit", "close", "reopen", "comment", "delete", "transfer", "pin", "unpin", "lock", "unlock", "develop"},
     "release": {"create", "edit", "delete", "upload", "delete-asset"},
-    "repo": {"create", "delete", "edit", "fork", "rename", "archive", "unarchive", "sync", "set-default"},
+    "repo": {"clone", "create", "delete", "edit", "fork", "rename", "archive", "unarchive", "sync", "set-default"},
     "label": {"create", "edit", "delete", "clone"},
     "workflow": {"run", "enable", "disable"},
     "run": {"rerun", "cancel", "delete"},
@@ -79,7 +81,7 @@ FILE_WRITERS = {
     "rm", "rmdir", "mv", "cp", "mkdir", "touch", "tee", "ln", "chmod", "chown",
     "truncate", "dd", "install", "rsync", "unlink", "shred", "patch",
     # PowerShell cmdlets and aliases
-    "remove-item", "new-item", "set-content", "add-content", "out-file",
+    "remove-item", "new-item", "set-content", "add-content", "out-file", "tee-object",
     "move-item", "copy-item", "rename-item", "clear-content", "set-item",
     "new-itemproperty", "set-itemproperty", "remove-itemproperty", "export-csv",
     "export-clixml", "ri", "del", "erase", "rd", "ni", "sc", "ac", "mi", "cpi",
@@ -87,17 +89,19 @@ FILE_WRITERS = {
 }
 WRITE_SCRIPTS = (
     "git-safe.ps1", "sync-downstream-pr.py", "image_api.py", "image_check.py",
-    # The team tool changes registrations and can consume legacy message files.
+    # The team tool can change registrations.
     "mercury_agents.py",
 )
-SHELLS = {"bash", "sh", "dash", "ash", "zsh", "powershell", "pwsh", "cmd"}
+
 INTERPRETERS = {"python", "python3", "py", "pwsh", "powershell", "bash", "sh", "uv", "uvx", "node"}
-INLINE_FLAGS = {"-c", "-command", "/c", "-commandwithargs"}
+INLINE_FLAGS = {"-c", "-command", "/c", "//c", "-commandwithargs"}
 # Per shell, spelled without quotes or escapes (Argus on ae13a5c). Checked in real shells: in Bash, `\$null`, `null`,
 # `nul` (Git Bash too) and `$null` with a variable `null` set all write a file; in PowerShell `'$null'` and `null`
 # write a file and `/dev/null` is `\dev\null` on the current drive (pwsh 7.6 too). `nul` is the null device only on
 # Windows. Bash paths are case-sensitive; PowerShell and cmd names are not.
-SAFE_REDIRECT_TARGETS = {"bash": {"/dev/null"}, "sh": {"/dev/null"},"powershell": {"$null"} | ({"nul"} if os.name == "nt" else set()),
+BASH_OUTPUTS = {"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/fd/1", "/dev/fd/2"}
+SAFE_REDIRECT_TARGETS = {"bash": BASH_OUTPUTS, "sh": BASH_OUTPUTS,
+                         "powershell": {"$null"} | ({"nul"} if os.name == "nt" else set()),
                          "cmd": {"nul"}}
 
 
@@ -218,10 +222,7 @@ def _scan(text: str, i: int, rules: Rules, kinds: list[int], subs: list[str], mo
             i = _here_string(text, i, rules, kinds, subs)
             continue
         elif ch in rules.single:
-            dollars = 0  # `$'` opens an ANSI string, but `$$` is the process id: an odd run of live `$` counts
-            while i - dollars > 0 and text[i - dollars - 1] == "$" and kinds[i - dollars - 1] == LIVE:
-                dollars += 1
-            ansi = rules.ansi and dollars % 2 == 1
+            ansi = rules.ansi and _odd_dollars(text, i, kinds)
             kinds[i], quote = SYNTAX, "ansi" if ansi else "single"
         elif ch in rules.double:
             kinds[i], quote = SYNTAX, "double"
@@ -392,7 +393,7 @@ def split_groups(segment: str, shell: str = "bash") -> list[str]:
     block `& { git push }` all run the command inside, but the segment's first word is then `(git`, `{` or the outer
     command. The `{` of `${name}` opens a variable name, not a command, so it does not split; `${ cmd; }` and
     `${| cmd; }` (Bash 5.3) run a command and do. The pieces are checked in addition to the whole segment, never
-    instead of it, so this can only block more. Substitutions inside quotes are found by substitutions().
+    instead of it, so this can only block more. Substitutions inside quotes are found by lex().
 
     Two pairs are not grouping and stay inside their word, with what they hold: the braces of `${name}`, and the
     parentheses of a method call (`$_.Contains('Remove-Item')`, `[math]::Max(1, 2)`, `(Get-Date).ToString('yyyy')`;
@@ -428,16 +429,6 @@ def split_groups(segment: str, shell: str = "bash") -> list[str]:
                 after_close = ch == ")"  # `(Get-Date).ToString(`: the piece that starts here may be `.name`
     pieces.append(segment[start:])
     return [p.strip() for p in pieces if p.strip()]
-
-
-def substitutions(command: str, shell: str = "bash") -> list[str]:
-    """The commands that `command` runs through a substitution a quote would hide (#795): `$(...)` inside double
-    quotes in both shells, and in Bash `...` in backticks outside single quotes. The shell's own escapes decide
-    (#798): in Bash `\\$(` and `\\`` start nothing and `\\'` outside quotes is a plain character; in PowerShell a
-    backslash is plain text, the backtick is the escape character and backticks run nothing. Inside `$(...)` quotes
-    are read as the shell reads them, so a quoted `)` does not end it. Each result is checked as a command of its
-    own, so a substitution nested inside it is found on that pass."""
-    return lex(command, shell)[1]
 
 
 ANSI_ESCAPE = re.compile(r"\\(?:([abeEfnrtv\\'\"?])|([0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})"
@@ -527,7 +518,7 @@ def check_redirects(segment: str, shell: str = "bash") -> None:
         # at every `>` (quadratic: 8,000 redirections took two minutes).
         start = len(segment) - len(rest)
         end = start
-        while end < len(segment) and not (kinds[end] == LIVE and segment[end] in " \t\n"):
+        while end < len(segment) and not (kinds[end] == LIVE and segment[end] in " \t\n)"):
             end += 1
         try:
             words = tokenize(segment[start:end], shell)
@@ -540,32 +531,106 @@ def check_redirects(segment: str, shell: str = "bash") -> None:
             raise Blocked(f"output redirection to a file ({target or 'unknown'})")
 
 
-def check_git(args: list[str]) -> None:
+def check_git(args: list[str], depth: int, extra: frozenset, actions: dict) -> None:
     i = 0
     while i < len(args) and args[i].startswith("-"):
         i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
     if i >= len(args):
         return
     sub, rest = args[i].lower(), args[i + 1:]
+    # A path after -- cannot select a dry run. Keep exceptions narrow: --apply overrides --check.
+    options = rest[:rest.index("--")] if "--" in rest else rest
+    if any(a.split("=")[0] == "--output" for a in options):
+        raise Blocked(f"git {sub} writes output")
+    if sub == "submodule":
+        # Both submodule and foreach take leading options such as -q.
+        def positional(words):
+            for pos, word in enumerate(words):
+                if not word.startswith("-"):
+                    return words[pos:]
+            return []
+
+        rest = positional(rest)
+        if rest[:1] == ["foreach"]:
+            nested = positional(rest[1:])
+            if nested:
+                # Git runs the first argument as shell text and passes extra arguments separately.
+                check_command(nested[0] + " " + shlex.join(nested[1:]), depth + 1, extra, actions, "sh")
     if sub in GIT_WRITE:
+        if sub in ("stash", "notes") and rest[:1] in (["list"], ["show"]):
+            return
+        dry = {"clean": ("-n", "--dry-run"), "apply": ("--check",)}
+        if options and options[0] in dry.get(sub, ()) and not any(a.startswith("-") for a in options[1:]):
+            return
         raise Blocked(f"git {sub}")
     if sub in GIT_SUBCOMMAND_WRITE and rest and rest[0].lower() in GIT_SUBCOMMAND_WRITE[sub]:
         raise Blocked(f"git {sub} {rest[0]}")
-    if sub == "branch" and any(not (a in GIT_BRANCH_READ or a.split("=")[0] in GIT_BRANCH_READ) for a in rest if a.startswith("-")):
-        raise Blocked("git branch with a modifying option")
-    if sub == "branch" and rest and not any(a.startswith("-") for a in rest):
-        raise Blocked("git branch <name> creates a branch")
-    if sub == "tag" and rest and not any(a in ("-l", "--list", "-n", "--contains", "--points-at", "--sort", "--format") for a in rest):
-        raise Blocked("git tag creates or deletes a tag")
+    if sub == "fetch":
+        # The first operand is a repository (possibly host:path), followed by refspecs.
+        operands = iter(rest)
+        have_repo = False
+        for arg in operands:
+            if arg in ("--upload-pack", "-j", "--jobs", "--depth", "--deepen", "--shallow-since", "--shallow-exclude",
+                       "-o", "--server-option", "--negotiation-tip", "--filter"):
+                next(operands, None)
+                continue
+            # Git accepts unambiguous long-option prefixes.
+            option, sep, value = arg.partition("=")
+            if option in ("--refm", "--refma", "--refmap"):
+                arg = value if sep else next(operands, "")
+            else:
+                if arg.startswith("-"):
+                    continue
+                if not have_repo:
+                    have_repo = True
+                    continue
+            if ":" in arg and not arg.endswith(":"):
+                raise Blocked("git fetch with a destination ref")
+    if sub == "bisect" and rest and rest[0] not in ("log", "view", "visualize"):
+        raise Blocked("git bisect")
+    if (sub == "format-patch" and "--stdout" not in options) or (sub == "archive" and any(a.startswith("-o") for a in options)):
+        raise Blocked(f"git {sub} writes files")
+    if sub in ("branch", "tag"):
+        filters = {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
+        listing = False
+        named = len(rest) > len(options) + 1  # operands after --
+        it = iter(options)
+        for a in it:
+            if a in ("--sort", "--format"):
+                next(it, None)
+                continue
+            flag = a.split("=")[0]
+            if not a.startswith("-"):
+                named = True
+            elif (flag in filters or re.fullmatch(r"-[avrl]*l[avrl]*", a)
+                  or (sub == "tag" and re.fullmatch(r"-n\d*", a))):
+                listing = True
+            elif not (flag in GIT_REF_READ or re.fullmatch(r"-[arv]+", a)):
+                raise Blocked(f"git {sub} with a modifying option")
+        if named and not listing:
+            raise Blocked(f"git {sub} <name> creates a ref")
+    if sub == "config" and rest[:1] in (["get"], ["list"]):
+        return
     if sub == "config" and not any(a in ("--get", "--get-all", "--get-regexp", "--list", "-l", "--show-origin", "--show-scope") for a in rest):
         if len([a for a in rest if not a.startswith("-")]) >= 2 or any(a in ("--unset", "--unset-all", "--add", "--replace-all", "--remove-section", "--rename-section", "-e", "--edit") for a in rest):
             raise Blocked("git config write")
-    if sub == "symbolic-ref" and len([a for a in rest if not a.startswith("-")]) >= 2:
+    if sub == "symbolic-ref" and (any(a in ("-d", "--delete") for a in rest)
+                                  or len([a for a in rest if not a.startswith("-")]) >= 2):
         raise Blocked("git symbolic-ref write")
 
 
 def check_gh(args: list[str]) -> None:
-    words = [a.lower() for a in args if not a.startswith("-")]
+    words, flags = [], []
+    it = iter(args)
+    for a in it:
+        if a in ("-R", "--repo"):
+            next(it, None)
+        elif a.startswith("-"):
+            flags.append(a)
+        else:
+            words.append(a.lower())
+    if flags == ["--help"]:
+        return
     if len(words) >= 2 and words[0] in GH_WRITE and words[1] in GH_WRITE[words[0]]:
         raise Blocked(f"gh {words[0]} {words[1]}")
     if words and words[0] == "api":
@@ -575,6 +640,7 @@ def check_gh(args: list[str]) -> None:
             if any(re.search(r"\bmutation\b", a, re.IGNORECASE) for a in args):
                 raise Blocked("gh api graphql mutation")
             return
+        get = False
         for j, a in enumerate(lowered):
             method = None
             if a in ("-x", "--method") and j + 1 < len(lowered):
@@ -583,9 +649,11 @@ def check_gh(args: list[str]) -> None:
                 method = a.split("=", 1)[1]
             elif a.startswith("-x") and len(a) > 2:
                 method = a[2:]
+            get |= method == "get"
             if method and method != "get":
                 raise Blocked(f"gh api {method.upper()}")
-        if any(a in ("-f", "-F", "--field", "--raw-field", "--input") or a.startswith(("--field=", "--raw-field=", "--input=")) for a in args) and not any(a in ("-X", "--method") for a in args):
+        if not get and any(a.startswith(("-f", "-F")) or a.split("=")[0] in ("--field", "--raw-field", "--input")
+                           for a in args):
             raise Blocked("gh api with fields defaults to POST")
 
 
@@ -734,17 +802,46 @@ def strip_wrappers(tokens: list[str]) -> list[str]:
     return tokens[i:]
 
 
+def script_args(word: str, args: list[str]) -> list[str]:
+    """Skip interpreter options up to the script or Windows PowerShell's implicit command."""
+    if word == "uv" and args[:1] == ["run"]:
+        i = 1
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in ("--python", "-p", "--project", "--directory") else 1
+        args = args[i:]
+        if args and command_word(args[0]) in INTERPRETERS:
+            word, args = command_word(args[0]), args[1:]
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        option = args[i]
+        i += 1
+        if option == "--":
+            break
+        if word in ("python", "python3", "py") and option in ("-X", "-W"):
+            i += 1
+        if word in ("powershell", "pwsh") and option.lower() in ("-executionpolicy", "-windowstyle", "-inputformat", "-outputformat"):
+            i += 1
+    return args[i:]
+
+
 def check_segment(segment: str, depth: int = 0, extra: frozenset = frozenset(), actions: dict | None = None,
                   shell: str = "bash") -> None:
     actions = actions or {}
     if depth > 3:
         raise Blocked("nested shell depth exceeded")
+    if shell == "powershell":
+        segment, assigned = re.subn(r"^\s*\$[\w:]+\s*=(?!=)", "", segment)
+        if assigned and segment.lstrip().startswith(("'", '"')):
+            # A quoted value is data. check_command still checks substitutions and pipeline stages.
+            check_redirects(segment, shell)
+            return
     tokens = strip_wrappers(tokenize(segment, shell))
     word, args = (command_word(tokens[0]), tokens[1:]) if tokens else ("", [])
     lowered = segment.lower()
     # Scripts count only when executed (directly or through an interpreter),
     # so reading or searching for them stays allowed.
     executed = [word] if word.endswith((".ps1", ".py", ".sh")) else []
+    positional = tokens
     if word in INTERPRETERS:
         # Recognize the two reported pytest forms without parsing shell expansions or
         # guessing whether other pytest options select a test, a module or a plugin.
@@ -760,7 +857,9 @@ def check_segment(segment: str, depth: int = 0, extra: frozenset = frozenset(), 
                 if name + ".py" in paths or name in modules or any(name in c for c in inline)]
         if paid:
             raise Blocked(paid[0] + ".py")
-        executed += [command_word(a) for a in args if not a.startswith("-")][:1]
+        positional = script_args(word, args)
+        if positional:
+            executed.append(command_word(positional[0]))
         executed += [command_word(args[i + 1]) for i, a in enumerate(args[:-1])
                      if a.lower() in ("-file", "-f")]
     # Before the redirect check, so that a comment such as <# ... #> is refused for what it is.
@@ -774,14 +873,25 @@ def check_segment(segment: str, depth: int = 0, extra: frozenset = frozenset(), 
     check_redirects(segment, shell)
     if not tokens:
         return
-    # The raw text and the words as the shell passes them: `mark-rev''iew` and `$'appl\x79'` hide from the first.
+    # Check both raw text and shell words: quotes can split a single argument.
     words = [a.lower() for a in args]
+    if len(positional) >= 2:
+        script, action = command_word(positional[0]), positional[1]
+        if script == "mercury.py" and action in ("apply", "install", "source"):
+            raise Blocked(f"{script} {action}")
+        if script == "mercury_update.py" and action in ("publish", "merge"):
+            raise Blocked(f"{script} {action}")
     for script in executed:
         if script == "guard.ps1" and ("mark-review" in lowered or any("mark-review" in a for a in words)):
             raise Blocked("guard.ps1 mark-review")
         if script == "sync-project-template.py" and (re.search(r"\bapply\b", lowered) or "apply" in words):
             raise Blocked("sync-project-template.py apply")
-    if word in SHELLS:
+    if word in SHELL_OF:
+        if word == "powershell" and positional:
+            # -f or -C after the command name belongs to that command, not the interpreter.
+            prefix = set(words[:-len(positional)])
+            if not prefix.intersection(INLINE_FLAGS | {"-file", "-f"}):
+                check_command(" ".join(positional), depth + 1, extra, actions, "powershell")
         for j, a in enumerate(args):
             if a.lower() in INLINE_FLAGS and j + 1 < len(args):
                 inner = " ".join(args[j + 1:]) if word == "cmd" else args[j + 1]
@@ -793,13 +903,26 @@ def check_segment(segment: str, depth: int = 0, extra: frozenset = frozenset(), 
                 return
         return
     if word == "git":
-        check_git(args)
+        check_git(args, depth, extra, actions)
+    elif word == "find":
+        for i, flag in enumerate(args):
+            if flag in ("-delete", "-fprint", "-fprint0", "-fprintf", "-fls"):
+                raise Blocked(f"find {flag}")
+            if flag in ("-exec", "-execdir", "-ok", "-okdir"):
+                end = next((j for j in range(i + 1, len(args)) if args[j] in (";", "+")), len(args))
+                check_segment(shlex.join(args[i + 1:end]), depth + 1, extra, actions, "bash")
     elif word == "gh":
         check_gh(args)
     elif word in FILE_WRITERS:
+        if word == "tee" and shell in ("bash", "sh") and all(
+                re.sub(r"^[0-9]*>>?", "", a) in BASH_OUTPUTS for a in raw_tokens(segment)[1:]):
+            return
         raise Blocked(word)
-    elif word in ("sed", "perl") and any(a == "-i" or a.startswith(("-i", "--in-place")) for a in args):
-        raise Blocked(f"{word} in-place edit")
+    elif word in ("sed", "perl"):
+        # Stop before options taking inline code or a filename (-eprint, -fscript).
+        inplace = r"-[Enrsuz]*i" if word == "sed" else r"-[aclnpswT0-9]*i"
+        if any(a.startswith("--in-place") or re.match(inplace, a) for a in args):
+            raise Blocked(f"{word} in-place edit")
 
 
 def check_command(command: str, depth: int = 0, extra: frozenset = frozenset(), actions: dict | None = None,
@@ -848,9 +971,16 @@ HERE_DOC_PIECE = re.compile(r"""'([^']*)'|"([^"]*)"|\\(.)|(.)""")
 HERE_DOC_READERS = {"cat", "tac", "grep", "egrep", "fgrep", "rg", "wc", "head", "tail", "sort", "uniq", "cut", "tr", "nl",
                     "column", "diff", "cmp", "comm", "jq", "base64", "md5sum", "sha1sum", "sha256sum", "od", "xxd",
                     "python", "python3", "py", "node"}
-# Every command before the body, back to the start, must be one of these: any other command could give `cat` another
-# meaning first (`eval 'cat(){ bash; }'`, `function cat if ...`, `declare 'BASH_ALIASES[cat]=bash'`, review on #810).
+# Keep commands that can give a reader another meaning out of the allowed commands (see _here_doc_command):
+# `eval 'cat(){ bash; }'`, `function cat if ...`, `declare 'BASH_ALIASES[cat]=bash'` (review on #810).
 HERE_DOC_PLAIN = HERE_DOC_READERS | {"cd", "echo", "pwd", "true", ":", "git"}
+# Only before the reader: e.g. sed can run commands when it receives the body through a pipe.
+HERE_DOC_PREFIX = {"ls", "find", "sed", "gh", "date", "awk"}
+# A complete, single-line assignment can contain a simple pipeline. Mask its value only while
+# locating the reader. The original substitution is still checked as part of the command.
+HERE_DOC_ASSIGN = re.compile(
+    r"(?m)(?:^|(?<=[;&]))[ \t]*(?:export[ \t]+)?[A-Za-z_]\w*="
+    r"""(\$\((?:[^()'"`\\#;\n<]|'[^'\n]*'|"[^"$`\\\n]*")+\))(?=[ \t]*[;\n&])""")
 # Options that make a reader run a program: `env -S'bash -s'` (strip_wrappers drops it), `sort --compress-program`.
 # GNU tools accept any unambiguous prefix of a long option (`env --sp=`, `sort --compress-prog=`) and a short option
 # inside a cluster (`env -iS`); review on #810.
@@ -884,30 +1014,33 @@ def _live_pieces(command: str, kinds: list[int], a: int, b: int, seps: str) -> l
     return pieces
 
 
-def cut_here_documents(command: str, shell: str) -> str:
-    """`command` without the bodies of its Bash here-documents that run no command (#800).
+def _here_doc_command(tokens: list[str], before: bool, holds: bool) -> bool:
+    """Can this command precede the reader, read the body, or follow the reader?"""
+    if any(w.startswith(("PATH=", "BASH_ENV=", "ENV=")) for w in tokens):
+        return False
+    if before and tokens:
+        assignments = tokens[1:] if tokens[0] == "export" else tokens
+        if assignments and all(ASSIGNMENT.match(w) for w in assignments):
+            return True
+        if command_word(tokens[0]) in HERE_DOC_PREFIX:
+            return True
+    if any(_runs_program(w) or command_word(w) in HERE_DOC_NO_WRAPPERS for w in tokens):
+        return False
+    cmd = strip_wrappers(tokens)
+    return bool(cmd and command_word(cmd[0]) in (HERE_DOC_READERS if holds else HERE_DOC_PLAIN))
 
-    Bash reads the body of a here-document whose delimiter is quoted as plain text; with an unquoted delimiter
-    (`<<EOF`) it expands `$`, `$(...)`, backticks and backslashes but still treats quotes, `>` and `;` as text. So
-    checking a body as commands refused read-only commands (`python - <<'EOF'` with `if a >= b:` in the body was read
-    as a redirection) and let an odd quote in it hide the next command. An unquoted body is cut only when every `$` in
-    it starts a plain name and it has no backtick or backslash (HERE_DOC_EXPANDS), so nothing in it runs and no
-    backslash-newline moves its end. A body is cut
-    only where the guard can tell exactly where Bash ends it: the `<<` or `<<-` is shell syntax, no `(`, `[` or `{`
-    that is shell syntax comes before it (so it is not in `$((...))`, `a[...]`, `${...}`, `$(...)`, a group or a
-    `case` branch, even when closers seem to balance them), the command up to the end of its line has no substitution,
-    the line has no `$`, backtick, `(`, `[` or `{` that is shell syntax (Bash reads the body only after a `$(` or `<(`
-    opened there has ended), its delimiter word matches HERE_DOC_WORD, and the line ends at a newline that is shell
-    syntax. The body must also stay data: the command that holds the operator (after wrappers such as `timeout`) is
-    in HERE_DOC_READERS and every other command from the start of `command` to the end of the line in HERE_DOC_PLAIN,
-    so `bash -s`, `xargs`, `done` (the end of a loop that reads it), a pipe into a shell, or an `eval`, `function` or
-    `declare` that gives `cat` another meaning keep the body checked as commands; no word is or abbreviates one of
-    HERE_DOC_RUNS or is a short option cluster with `S` (`_runs_program`), or is one of HERE_DOC_NO_WRAPPERS (`xargs ... cat`, `sudo ... cat`); no file descriptor number comes before the `<<` (`exec 3<<'EOF'` keeps it for a later
-    `bash <&3`); and the line does not end in `|` or `|&` (which pipes it into the line after the body). The body
-    then runs to the first line equal to the delimiter (after leading tabs for `<<-`; no other whitespace is
-    stripped, as in Bash), or to the end. A command with a `\\r` is not cut at all: Git Bash ends a body at `EOF\\r`,
-    Linux Bash does not. At the first `<<` that fails any of these the cutting stops, and the rest is read as before
-    #800."""
+
+def cut_here_documents(command: str, shell: str, body_subs: list[str]) -> str:
+    """Omit data from known Bash here-documents (#800), leaving the shell commands for normal checks.
+
+    Only cut a body when the delimiter, top-level header and reader are understood. A script,
+    shell pipeline, descriptor for later use or an earlier command that could redefine the reader
+    keeps the body under review. Do not infer balanced syntax from closing brackets. A Git Bash
+    delimiter may end in CR where Linux Bash would continue. Stop at the first uncertain document.
+
+    With an unquoted delimiter, Bash expands substitutions even within literal quotes. Collect
+    those commands separately and keep the body if expansion could change its interpretation.
+    """
     if "\r" in command:
         return command
     resume, n = 0, len(command)
@@ -919,7 +1052,9 @@ def cut_here_documents(command: str, shell: str) -> str:
         # Lex only up to the end of the operator's line: the body below it is not shell syntax (an odd quote in it
         # would make the whole command look unbalanced). Text before a position lexes the same in a prefix.
         try:
-            kinds, subs = lex(command[:newline + 1], shell)
+            header = command[:newline + 1]
+            header = HERE_DOC_ASSIGN.sub(lambda m: m[0][:-len(m[1])] + "x" * len(m[1]), header)
+            kinds, subs = lex(header, shell)
         except Blocked:
             return command
         if not (kinds[j] == kinds[j + 1] == LIVE and command[j + 2:j + 3] != "<" and (j == 0 or command[j - 1] != "<")):
@@ -931,8 +1066,10 @@ def cut_here_documents(command: str, shell: str) -> str:
         # `]` or `}` is a plain word character to Bash (`echo ] ]; echo $((1<<'2'))` is a shift), and Bash reads the
         # body only after a `$(`, `<(` or `${` opened on the operator's line has ended (#800 review).
         line_start = command.rfind("\n", 0, j) + 1
-        if subs or any(kind == LIVE and ch in "([{" for ch, kind in zip(command[:j], kinds)) \
-                or any(kinds[p] == LIVE and command[p] in "([{$`" for p in range(line_start, newline)):
+        if subs or any(kind == LIVE and ch in "([{" for ch, kind in zip(header[:j], kinds)) \
+                or any(kinds[p] == LIVE and (header[p] in "([{`" or
+                        header[p] == "$" and not re.match(r"[A-Za-z_]", header[p + 1:p + 2]))
+                       for p in range(line_start, newline)):
             return command
         k = j + 2
         strip_tabs = command[k:k + 1] == "-"
@@ -946,25 +1083,6 @@ def cut_here_documents(command: str, shell: str) -> str:
         delimiter = "".join(next(p for p in m.groups() if p is not None) for m in HERE_DOC_PIECE.finditer(word.group(0)))
         if not delimiter or kinds[newline] != LIVE:
             return command
-        # The body is input, but stays data only if what reads it is a HERE_DOC_READERS command: a `3<<` keeps it for a
-        # later `bash <&3`, and a line ending in `|` pipes it into the line after the body.
-        tail = "".join(command[p] for p in range(line_start, newline) if kinds[p] != COMMENT).rstrip(" \t")
-        if j > 0 and command[j - 1].isdigit() or tail.endswith(("|", "|&")):
-            return command
-        # Every command from the start to the end of this line, split at `;`, `&`, `|` and newlines: those in the
-        # pipeline that reads the body must be HERE_DOC_READERS, the others at least HERE_DOC_PLAIN.
-        try:
-            pieces = [("".join(command[p] if kinds[p] != COMMENT else " " for p in range(a, b)), a <= j < b)
-                      for a, b in _live_pieces(command, kinds, 0, newline, ";|&\n")]
-            words = [(tokenize(re.sub(r"<<-?", " ", text), shell), holds) for text, holds in pieces]
-        except Blocked:
-            return command
-        commands = [(strip_wrappers(tokens), holds) for tokens, holds in words]
-        if any(_runs_program(w) or command_word(w) in HERE_DOC_NO_WRAPPERS for tokens, _ in words
-               for w in tokens) or not any(h for _, h in commands) \
-                or any(not c or command_word(c[0]) not in (HERE_DOC_READERS if h else HERE_DOC_PLAIN)
-                       for c, h in commands):
-            return command
         end, line = n, newline + 1
         while line <= n:
             stop = command.find("\n", line)
@@ -974,12 +1092,26 @@ def cut_here_documents(command: str, shell: str) -> str:
                 end = min(stop + 1, n)
                 break
             line = stop + 1
-        # With an unquoted delimiter Bash expands the body: `$(...)` and backticks run commands, `${y@P}` or an
-        # arithmetic context can run a `$(...)` stored in a variable (review on #800), and a backslash before a newline
-        # joins two lines (so the delimiter line may not end the body). Quotes, `>` and `;` stay text. Such a body is
-        # cut only when its `$` signs all start a plain name (`$HOME`, `$1`) and it has no backtick or backslash;
-        # otherwise it is read as commands, as before.
-        if expands and (HERE_DOC_EXPANDS.search(command, newline + 1, end)):
+        if expands and HERE_DOC_EXPANDS.search(command, newline + 1, end):
+            # Bash ignores literal quotes around substitutions in an unquoted body.
+            body = command[newline + 1:end]
+            _body(body, 0, len(body), RULES[shell], [TEXT] * len(body), body_subs, "$`\\\n")
+            return command
+        # The body is input, but stays data only if what reads it is a HERE_DOC_READERS command: a `3<<` keeps it for a
+        # later `bash <&3`, and a line ending in `|` pipes it into the line after the body.
+        tail = "".join(command[p] for p in range(line_start, newline) if kinds[p] != COMMENT).rstrip(" \t")
+        if j > 0 and command[j - 1].isdigit() or tail.endswith(("|", "|&")):
+            return command
+        # Check every command up to the end of this line, including both sides of a pipeline.
+        try:
+            for a, b in _live_pieces(header, kinds, 0, newline, ";|&\n"):
+                text = "".join(header[p] if kinds[p] != COMMENT else " " for p in range(a, b))
+                if b <= j and (not text.strip() or text.lstrip().startswith("#")):
+                    continue  # a comment between readers; the original command is still checked both ways
+                tokens = tokenize(re.sub(r"<<-?", " ", text), shell)
+                if not _here_doc_command(tokens, b <= j, a <= j < b):
+                    return command
+        except Blocked:
             return command
         command = command[:newline + 1] + command[end:]
         resume, n = word.end(), len(command)
@@ -990,9 +1122,11 @@ def _check_command(command: str, depth: int, extra: frozenset, actions: dict | N
         raise Blocked(f"checking took over {CHECK_BUDGET_S} s; command could not be checked")
     if ODD_BREAKS.search(command):
         raise Blocked("a lone carriage return or another unusual line break; command could not be checked")
+    body_subs = []
     if shell in ("bash", "sh"):
-        command = cut_here_documents(command, shell)
+        command = cut_here_documents(command, shell, body_subs)
     _, subs = lex(command, shell)
+    subs.extend(body_subs)
     for segment in split_segments(command, shell):
         check_segment(segment, depth, extra, actions, shell)
         pieces = split_groups(segment, shell)
@@ -1022,20 +1156,20 @@ def plain_name(n) -> bool:
     return isinstance(n, str) and bool(n) and "/" not in n and "\\" not in n
 
 
-def extra_scripts(payload: dict, params: dict | None = None) -> frozenset:
+def extra_scripts(params: dict) -> frozenset:
     """Lower-cased script names from params.guard_write_scripts of the project's .mercury/config.json."""
-    names = (project_params(payload) if params is None else params).get("guard_write_scripts")
+    names = params.get("guard_write_scripts")
     if isinstance(names, list) and all(plain_name(n) for n in names):
         return frozenset(n.lower() for n in names)
     return frozenset()
 
 
-def write_actions(payload: dict, params: dict | None = None) -> dict:
+def write_actions(params: dict) -> dict:
     """{script: frozenset of blocked actions}, lower case, from params.guard_write_actions. A script whose action list is
     malformed maps to None, which blocks every call of it (fail closed). A list of script names (the shape of
     guard_write_scripts, written under the wrong key) blocks those scripts outright too. Any other value that is not an
     object is ignored, like a malformed guard_write_scripts (tools/mercury.py refuses both on every check and apply)."""
-    value = (project_params(payload) if params is None else params).get("guard_write_actions")
+    value = params.get("guard_write_actions")
     out = {}
     if isinstance(value, list) and value and all(isinstance(n, str) and SCRIPT_NAME.match(n) for n in value):
         return {n.lower(): None for n in value}
@@ -1075,7 +1209,7 @@ def main() -> int:
     def run() -> None:
         try:
             params = project_params(payload)
-            check_command(command, extra=extra_scripts(payload, params), actions=write_actions(payload, params),
+            check_command(command, extra=extra_scripts(params), actions=write_actions(params),
                           shell=shell)
             outcome.append(None)
         except BaseException as exc:  # noqa: BLE001 - handed to the main thread below

@@ -1,5 +1,5 @@
 {
-  "_comment": "Read by scripts/ci/check-test-coverage.py (#686); the rules are in its docstring. 'exempt': tests no workflow runs. 'path_filtered': tests run only by a workflow whose pull_request trigger has a paths filter. 'conditional': tests run only by a step whose condition the checker cannot evaluate. 'not_on': tests that run on the other platform but, on purpose, not on this one. Every entry needs a reason; an entry that is no longer true is an error. Entries marked RETRY are Windows gaps that rest on an unverified assumption: re-test them from CI evidence and move them onto Windows if they pass.",
+  "_comment": "Read by scripts/ci/check-test-coverage.py (#686); the rules are in its docstring. 'exempt': tests no workflow runs. 'path_filtered': tests run only by a workflow whose pull_request trigger has a paths filter. 'conditional': tests run only by a step whose condition the checker cannot evaluate. 'not_on': tests that run on the other platform but, on purpose, not on this one. Every entry needs a reason; an entry that is no longer true is an error.",
   "exempt": {},
   "path_filtered": {},
   "conditional": {},

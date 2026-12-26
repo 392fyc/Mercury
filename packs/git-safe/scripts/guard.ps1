@@ -66,7 +66,7 @@ function Get-IntegrationBranch {
   $branch = "master"
   if (Test-Path -LiteralPath $configPath) {
     try {
-      $raw = Get-Content -LiteralPath $configPath -Raw
+      $raw = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8
       $config = $raw | ConvertFrom-Json
     } catch {
       throw "Unable to read .mercury/config.json."
@@ -92,7 +92,7 @@ function Test-PackSelected {
   $configPath = Join-Path $repoRoot ".mercury\config.json"
   if (-not (Test-Path -LiteralPath $configPath)) { return $false }
   try {
-    $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
   } catch {
     throw "Unable to read .mercury/config.json."
   }
@@ -138,11 +138,9 @@ function Get-ReviewExemptPaths {
 function Assert-ReviewExemptChanges {
   # The receipt names an earlier commit. Accept it only when that commit is an ancestor of HEAD and every file that any
   # commit since then changed lies under params.review_exempt_paths; otherwise the current HEAD needs its own review.
-  param([string]$ReviewedHead, [string]$Head)
+  param([string]$ReviewedHead, [string]$Head, [string[]]$Exempt)
 
   $stale = "Native review receipt head does not match the current HEAD."
-  $exempt = Get-ReviewExemptPaths -Commit $ReviewedHead
-  if ($exempt.Count -eq 0) { throw $stale }
   $null = Invoke-Utf8Native "git" @("-C", $repoRoot, "merge-base", "--is-ancestor", $ReviewedHead, $Head)
   if ($LASTEXITCODE -ne 0) {
     throw "$stale The reviewed head $ReviewedHead is not an ancestor of it (a rewritten branch?); review the current HEAD."
@@ -272,7 +270,7 @@ if ($LASTEXITCODE -eq 0 -and "$remoteHead".Trim() -match '^origin/(.+)$') {
 $branchTypes = "feature|feat|fix|hotfix|docs|chore|refactor|test|perf|ci|build"
 $featureTaskPattern = "^($branchTypes)/[A-Za-z0-9][A-Za-z0-9._-]*$"
 # Branches created before #703 keep their names and can still be committed to; do not create new ones.
-$legacyBranchPattern = "^(feature/TASK-[A-Za-z0-9._-]+|lane/[A-Za-z0-9._-]+/(init|[0-9]+(-[A-Za-z0-9._-]+)?))$"
+$legacyBranchPattern = "^lane/[A-Za-z0-9._-]+/(init|[0-9]+(-[A-Za-z0-9._-]+)?)$"
 $branchFormHelp = "<type>/<purpose> with type in $($branchTypes.Replace('|', ', ')), e.g. feature/TASK-703 or fix/guard-premerge"
 
 function Get-CurrentBranch {
@@ -343,7 +341,7 @@ function Assert-ReviewFlag {
   }
 
   try {
-    $snapshot = (Get-Content -LiteralPath $reviewFlag -Raw | ConvertFrom-Json)
+    $snapshot = (Get-Content -LiteralPath $reviewFlag -Raw -Encoding UTF8 | ConvertFrom-Json)
   } catch {
     throw "Review flag is unreadable. Re-run mark-review before committing."
   }
@@ -475,7 +473,8 @@ function Get-RemoteHost {
   $hosts = New-Object System.Collections.Generic.List[string]
 
   foreach ($remoteName in Get-ConfiguredRemote) {
-    $remoteOutput = git -C $repoRoot remote get-url $remoteName 2>$null
+    try { $remoteOutput = git -C $repoRoot remote get-url $remoteName 2>$null }
+    catch [System.Management.Automation.RemoteException] { continue }
     $remote = if ($LASTEXITCODE -eq 0 -and $remoteOutput) { $remoteOutput.Trim() } else { "" }
     if ([string]::IsNullOrWhiteSpace($remote)) {
       continue
@@ -516,9 +515,11 @@ function Assert-GhCliAvailable {
   $candidateHosts = Get-RemoteHost
   $errors = @()
   foreach ($remoteHost in $candidateHosts) {
-    $null = & gh auth status --active --hostname $remoteHost 2>$null
-    if ($LASTEXITCODE -eq 0) {
-      return
+    try {
+      $null = & gh auth status --active --hostname $remoteHost 2>$null
+      if ($LASTEXITCODE -eq 0) { return }
+    } catch [System.Management.Automation.RemoteException] {
+      # Windows PowerShell treats native stderr as a terminating error. Try the next host.
     }
 
     $errors += "${remoteHost}: run 'gh auth login' for this host and retry."
@@ -640,7 +641,7 @@ function Assert-NativeReviewReceipt {
   }
 
   try {
-    $receipt = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    $receipt = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
   } catch {
     throw "Native review receipt is not valid JSON."
   }
@@ -663,8 +664,11 @@ function Assert-NativeReviewReceipt {
   if ([long]$receipt.pull_request -ne $PullRequest) {
     throw "Native review receipt pull_request does not match the requested PR."
   }
-  # Without review-exempt paths an earlier head is refused here, in the same place and with the same message as before.
-  if ($receipt.head -isnot [string] -or ($receipt.head -cne $Head -and (Get-ReviewExemptPaths -Commit $receipt.head).Count -eq 0)) {
+  $exempt = @()
+  if ($receipt.head -is [string] -and $receipt.head -cne $Head) {
+    $exempt = Get-ReviewExemptPaths -Commit $receipt.head
+  }
+  if ($receipt.head -isnot [string] -or ($receipt.head -cne $Head -and $exempt.Count -eq 0)) {
     throw "Native review receipt head does not match the current HEAD."
   }
   if ($receipt.verdict -isnot [string] -or $receipt.verdict -cne "pass") {
@@ -689,7 +693,7 @@ function Assert-NativeReviewReceipt {
   }
   # Last, once the receipt is otherwise valid: an earlier reviewed head is accepted only under the exempt paths.
   if ($receipt.head -cne $Head) {
-    Assert-ReviewExemptChanges -ReviewedHead $receipt.head -Head $Head
+    Assert-ReviewExemptChanges -ReviewedHead $receipt.head -Head $Head -Exempt $exempt
   }
 }
 
@@ -928,7 +932,7 @@ function Assert-PreMergeReady {
     [int]$Number,
     [string]$ExpectedBranch,
     [string]$ExpectedHead,
-    [bool]$UseNativeReceipt
+    [string]$ReceiptPath
   )
 
   if ($Number -le 0) {
@@ -937,7 +941,13 @@ function Assert-PreMergeReady {
 
   $repo = Get-RepositoryCoordinate
   $repoName = "$($repo.owner)/$($repo.name)"
-  $prJson = Invoke-Utf8Native "gh" @("pr", "view", "$Number", "--repo", $repoName, "--json", "number,state,isDraft,mergeable,reviewDecision,statusCheckRollup,headRefName,headRefOid,baseRefName,body")
+  $fields = "number,state,isDraft,mergeable,reviewDecision,headRefName,headRefOid,baseRefName,body"
+  if ($ReceiptPath) {
+    Assert-NativeReviewReceipt -Path $ReceiptPath -Repository $repoName -PullRequest $Number -Head $ExpectedHead
+  } else {
+    $fields += ",statusCheckRollup"
+  }
+  $prJson = Invoke-Utf8Native "gh" @("pr", "view", "$Number", "--repo", $repoName, "--json", $fields)
   if ($LASTEXITCODE -ne 0 -or -not $prJson) {
     throw "Unable to fetch PR metadata for #$Number."
   }
@@ -965,7 +975,7 @@ function Assert-PreMergeReady {
     throw "PR #$Number is at '$($pr.headRefOid)', but current HEAD is '$ExpectedHead'. Push/fetch and retry."
   }
   $trunk = Get-IntegrationBranch
-  if ($UseNativeReceipt -and $pr.baseRefName -cne $trunk) {
+  if ($ReceiptPath -and $pr.baseRefName -cne $trunk) {
     # The only other supported target is the repository's default branch (#793), for a project that integrates on one
     # branch and releases to another. Every check below applies to such a pull request unchanged.
     $defaultBranch = Get-DefaultBranch -Repository $repoName
@@ -993,14 +1003,14 @@ function Assert-PreMergeReady {
   if ($decision -ceq "CHANGES_REQUESTED") {
     throw "PR #$Number has a GitHub CHANGES_REQUESTED decision."
   }
-  if (-not $UseNativeReceipt -and $decision -cne "APPROVED") {
+  if (-not $ReceiptPath -and $decision -cne "APPROVED") {
     throw "PR #$Number is not approved. Current reviewDecision: $decision"
   }
-  if ($UseNativeReceipt -and $decision -cnotin @("", "APPROVED", "REVIEW_REQUIRED")) {
+  if ($ReceiptPath -and $decision -cnotin @("", "APPROVED", "REVIEW_REQUIRED")) {
     throw "PR #$Number has an unsupported GitHub review decision: $decision"
   }
 
-  if ($UseNativeReceipt) {
+  if ($ReceiptPath) {
     Assert-NativeChecksReady -Owner $repo.owner -Name $repo.name -Head $ExpectedHead -Number $Number
   } else {
     $failingChecks = @()
@@ -1026,7 +1036,7 @@ function Assert-PreMergeReady {
 
   # Native receipt mode checks full review history by substantive state per reviewer.
   # Ordinary GitHub approval mode keeps its existing review-decision gate.
-  if ($UseNativeReceipt) {
+  if ($ReceiptPath) {
     Assert-NoActiveChangesRequested -Owner $repo.owner -Name $repo.name -Number $Number
   }
 
@@ -1122,12 +1132,11 @@ switch ($Action) {
     Assert-GhCliAvailable
     $head = Get-CurrentHead
     if ($nativeReceiptSpecified) {
-      $repo = Get-RepositoryCoordinate
-      Assert-NativeReviewReceipt -Path $NativeReviewReceipt -Repository "$($repo.owner)/$($repo.name)" -PullRequest $PullRequestNumber -Head $head
+      $NativeReviewReceipt = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($NativeReviewReceipt)
     }
     Push-Location $repoRoot
     try {
-      Assert-PreMergeReady -Number $PullRequestNumber -ExpectedBranch $branch -ExpectedHead $head -UseNativeReceipt:$nativeReceiptSpecified
+      Assert-PreMergeReady -Number $PullRequestNumber -ExpectedBranch $branch -ExpectedHead $head -ReceiptPath $NativeReviewReceipt
     } finally {
       Pop-Location
     }

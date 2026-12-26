@@ -273,14 +273,18 @@ class DeployInstall(unittest.TestCase):
         code, out = self.tool()
         self.assertEqual(code, 0, out)
         default_update = (self.dst / UPDATE).read_bytes()
-        for runner in ("worker: # GPU", ["self-hosted", "Linux", "X64"]):
+        for runner in ("windows-latest", "worker: # GPU", ["self-hosted", "Linux", "X64"]):
             with self.subTest(runner=runner):
                 self.set_config(["core", "deploy"], {**PARAMS, "verify_runs_on": runner})
                 code, out = self.tool()
                 self.assertEqual(code, 0, out)
                 text = (self.dst / VERIFY).read_text(encoding="utf-8")
                 self.assertIn("    runs-on: " + json.dumps(runner, ensure_ascii=True), text)
-                self.assertEqual(self.yaml(VERIFY)["jobs"]["verify"]["runs-on"], runner)
+                job = self.yaml(VERIFY)["jobs"]["verify"]
+                self.assertEqual(job["runs-on"], runner)
+                for step in job["steps"]:
+                    if "$MERCURY_" in step.get("run", ""):
+                        self.assertEqual(step.get("shell"), "bash")
                 self.assertEqual((self.dst / UPDATE).read_bytes(), default_update)
                 self.assertEqual(self.tool("check")[0], 0)
 

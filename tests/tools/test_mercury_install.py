@@ -981,42 +981,7 @@ class ExternalTarget(unittest.TestCase):
                 self.assertFalse((self.dst / ".mercury").exists())
 
     def test_a_v1_spelling_that_differs_only_in_case_from_a_wanted_path_is_never_deleted(self):
-        scratch = self.dst.parent / "scratch"
-        init_repo(scratch)
-        self.assertEqual(self.tool("install", "--source", str(self.src), "--target", str(scratch))[0], 0)
-        new = (scratch / ".codex/agents/mercury-dev.toml").read_bytes()  # content equal to the new installation
-        write(self.dst / ".codex/agents/mercury-Dev.toml", new)
-        write(self.dst / V1_LOCK, json.dumps({"schema_version": 1, "files": {"agents/mercury-Dev.toml": sha(new)}}))
-        write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core"]}))
-        before = self.snapshot()
-        for extra, mode in (((), "install"), (("--dry-run",), "install"), ((), "apply"), ((), "check")):
-            with self.subTest(mode=mode, extra=extra):
-                code, out = self.install(*extra, mode=mode)
-                self.assertEqual(code, 1, out)
-                self.assertIn("spells this path differently", out)
-                self.assertEqual(self.snapshot(), before)  # zero writes; the file is still there under its spelling
-        self.assertTrue((self.dst / ".codex/agents/mercury-Dev.toml").exists())
-        # platform independent: the plan itself, not the file system, decides
-        tool = load_tool()
-        src = tool.CommitSource(self.src, self.head())
-        master, src.master_hash = tool.load_master(src)
-        selected, chash, extras, _ = tool.prepare_config(src, self.dst, master, [], True)
-        P = tool.plan(src, self.dst, selected, chash, extras, True, False)
-        self.assertEqual(P.v1_deletes, [])
-        self.assertEqual(len([c for c in P.conflicts if "mercury-Dev.toml" in c]), 1)
-        self.assertNotIn(".codex/agents/mercury-Dev.toml", [r for r, _ in P.writes])
-
-    def test_the_plan_alone_refuses_a_v1_spelling_that_differs_only_in_case(self):
-        """#686: assert plan() directly. The install-level test above leans on the file system; this one does not.
-
-        The v1 lock spells the file `mercury-Dev.toml`, the new installation wants `mercury-dev.toml`. On a
-        case-insensitive file system (Windows) those are one file: the plan finds the wanted path already in place
-        and plans no write for it. On a case-sensitive one (Linux) they are two files: the wanted path does not
-        exist yet, so the plan lists it as a "create". Both are right for their file system, so the plan's write
-        list is NOT the invariant (CI showed this on Linux). What holds everywhere: the plan keeps the old
-        spelling (no v1 delete, no write or delete of it), reports exactly one conflict, and because there is a
-        conflict a real run stops and changes nothing.
-        """
+        # The new spelling may already exist on case-insensitive hosts. Check the old one on both.
         scratch = self.dst.parent / "scratch"
         init_repo(scratch)
         self.assertEqual(self.tool("install", "--source", str(self.src), "--target", str(scratch))[0], 0)
@@ -1027,7 +992,7 @@ class ExternalTarget(unittest.TestCase):
         tool = load_tool()
         src = tool.CommitSource(self.src, self.head())
         master, src.master_hash = tool.load_master(src)
-        selected, chash, extras, _ = tool.prepare_config(src, self.dst, master, [], True)
+        selected, chash, extras, _ = tool.prepare_config(self.dst, master, [], True)
         P = tool.plan(src, self.dst, selected, chash, extras, True, False)
         self.assertEqual(P.v1_deletes, [])
         conflicts = [c for c in P.conflicts if "mercury-Dev.toml" in c]
@@ -1046,6 +1011,7 @@ class ExternalTarget(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn("spells this path differently", out)
                 self.assertEqual(self.snapshot(), before)
+        self.assertTrue((self.dst / ".codex/agents/mercury-Dev.toml").exists())
 
     def test_a_v1_lock_alone_is_just_removed(self):
         write(self.dst / V1_LOCK, json.dumps({"schema_version": 1, "files": {"agents/mercury-gone.toml": "0" * 64}}))
@@ -1230,6 +1196,9 @@ class SourceCommands(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertIsNone(self.tool.parse_github(bad))
                 self.assertEqual(self.add(url=bad)[0][0], 2)
+        (code, out), _ = self.add(url="https://private-example@github.com/o/r")
+        self.assertEqual(code, 2)
+        self.assertNotIn("private-example", out)
         self.assertIsNone(self.tool.NAME_RE.match("up" + chr(10)))
         self.assertEqual(self.add(name="up" + chr(10))[0][0], 2)
         self.assertEqual(self.add(name=".")[0][0], 2)

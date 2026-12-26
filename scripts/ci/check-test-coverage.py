@@ -282,14 +282,11 @@ def parse_yaml(text: str):
 class Run:
     """One `run:` step: its commands text and where, and how reliably, it executes."""
 
-    def __init__(self, workflow, job, step, text, platforms, working_directory, shell, trigger, conditional):
-        self.workflow, self.job, self.step, self.text = workflow, job, step, text
+    def __init__(self, text, platforms, working_directory, shell, trigger, conditional):
+        self.text = text
         self.platforms, self.working_directory, self.shell = platforms, working_directory, shell
         self.trigger = trigger          # "always" or "filtered" (rule 2)
         self.conditional = conditional  # an `if:` / `continue-on-error` this script does not understand (rule 3)
-
-    def where(self):
-        return f"{self.workflow}:{self.job}:{self.step}"
 
 
 def _os_of(label: str):
@@ -369,7 +366,11 @@ def pull_request_trigger(doc) -> str:
     branches = cfg.get("branches")
     if branches:
         wanted = branches if isinstance(branches, list) else [branches]
-        if not any(fnmatch.fnmatchcase("master", str(b)) for b in wanted):
+        included = False
+        for pattern in map(str, wanted):
+            if fnmatch.fnmatchcase("master", pattern.removeprefix("!")):
+                included = not pattern.startswith("!")
+        if not included:
             return "filtered"
     ignored = cfg.get("branches-ignore")
     if ignored:
@@ -393,7 +394,7 @@ def collect_runs(root: Path) -> list[Run]:
         trigger = pull_request_trigger(doc)
         if trigger == "none":
             continue  # rule 1: nothing in this workflow runs for a pull request
-        for job_id, job in jobs.items():
+        for job in jobs.values():
             if not isinstance(job, dict):
                 continue
             state, platforms = condition(job.get("if"), job_platforms(job))
@@ -403,14 +404,14 @@ def collect_runs(root: Path) -> list[Run]:
             unknown_job = state == "unknown" or job_coe == "unknown"
             defaults = (job.get("defaults") or {}).get("run") or {}
             default_wd, default_shell = defaults.get("working-directory", ""), defaults.get("shell")
-            for n, step in enumerate(job.get("steps") or [], 1):
+            for step in job.get("steps") or []:
                 if not isinstance(step, dict) or "run" not in step:
                     continue
                 step_state, step_platforms = condition(step.get("if"), platforms)
                 step_coe = _continue_on_error(step.get("continue-on-error"))
                 if step_state == "never" or step_coe == "never" or not step_platforms:
                     continue
-                runs.append(Run(path.name, job_id, step.get("name") or f"step {n}", str(step["run"]), step_platforms,
+                runs.append(Run(str(step["run"]), step_platforms,
                                 str(step.get("working-directory", default_wd) or ""), step.get("shell", default_shell), trigger,
                                 unknown_job or step_state == "unknown" or step_coe == "unknown"))
     return runs
@@ -631,18 +632,22 @@ def command_hits(words: list[str], tests: list[str], wd: str) -> set[str]:
     return set()
 
 
+# A loop terminator starts a command. An argument such as `echo done` does not end the loop.
+LOOP_END = re.compile(r"(?:^|;)\s*done\b", re.M)
+
+
 def _statements(text: str) -> list[str]:
     """A `for ... done` loop is one statement, every other logical line is one."""
     lines = _logical_lines(text)
     out, i = [], 0
     while i < len(lines):
         line = lines[i]
-        if re.match(r"^\s*for\s+\w+\s+in\b", line) and not re.search(r"\bdone\b", line):
+        if re.match(r"^\s*for\s+\w+\s+in\b", line) and not LOOP_END.search(line):
             block = [line]
             i += 1
             while i < len(lines):
                 block.append(lines[i])
-                finished = re.match(r"^\s*done\b", lines[i])
+                finished = LOOP_END.search(lines[i])
                 i += 1
                 if finished:
                     break
@@ -653,15 +658,35 @@ def _statements(text: str) -> list[str]:
     return out
 
 
-def _statement_hits(stmt: str, tests: list[str], wd: str) -> set[str]:
+def _effective_commands(line: str, last_only: bool):
+    cmds = _commands(line)
+    if last_only:
+        start = max((i + 1 for i, c in enumerate(cmds[:-1]) if c["sep"] == ";"), default=0)
+        cmds = cmds[start:]
+    return [cmd["words"] for i, cmd in enumerate(cmds) if not _swallowed(cmds, i)]
+
+
+def _statement_hits(stmt: str, tests: list[str], wd: str, last_only: bool) -> set[str]:
     hits: set[str] = set()
-    loop = re.match(r"^\s*for\s+(\w+)\s+in\s+(.+?)\s*(?:;|\n)\s*do\b(.*?)\bdone\b", stmt, re.S)
+    loop = re.match(r"^\s*for\s+(\w+)\s+in\s+(.+?)\s*(?:;|\n)\s*do\b(.*?)" + LOOP_END.pattern, stmt, re.S | re.M)
     if loop:
-        var, items, body = loop.group(1), loop.group(2), loop.group(3)
+        if _swallowed(_commands("done" + stmt[loop.end():]), 0):
+            return set()
+        var, items, body = loop.groups()
         try:
             item_words = shlex.split(items, comments=False, posix=True)
         except ValueError:
             item_words = items.split()
+        # Without errexit, only a single literal iteration can reliably carry its final status.
+        if last_only:
+            if len(item_words) != 1 or _has_glob(item_words[0]):
+                return set()
+            tail = stmt[loop.end():].strip(" ;")
+            if tail:
+                failure = re.fullmatch(r"\|\|\s*exit\s+(\d{1,3})", tail)
+                if not failure or int(failure[1]) % 256 == 0:
+                    return set()
+        lines = _logical_lines(body)
         concrete, known = [], set(tests)
         for item in item_words:
             norm = _norm(item, wd)
@@ -671,33 +696,26 @@ def _statement_hits(stmt: str, tests: list[str], wd: str) -> set[str]:
             elif norm in known:
                 concrete.append(norm)
         # `do cmd; cmd2; done` on one line: the body's own `;` separate commands inside _commands
-        for t in dict.fromkeys(concrete):
-            for line in _logical_lines(body):
-                cmds = _commands(line)
-                for i, cmd in enumerate(cmds):
-                    if not _swallowed(cmds, i):
-                        words = [w.replace("${" + var + "}", t).replace("$" + var, t) for w in cmd["words"]]
-                        hits |= command_hits(words, tests, wd)
+        for path in dict.fromkeys(concrete):
+            t = path.removeprefix(_norm("", wd))  # command_hits resolves the path against wd
+            for line in lines[-1:] if last_only else lines:
+                for words in _effective_commands(line, last_only):
+                    hits |= command_hits([w.replace("${" + var + "}", t).replace("$" + var, t) for w in words], tests, wd)
         return hits
-    cmds = _commands(stmt)
-    for i, cmd in enumerate(cmds):
-        if not _swallowed(cmds, i):
-            hits |= command_hits(cmd["words"], tests, wd)
+    for words in _effective_commands(stmt, last_only):
+        hits |= command_hits(words, tests, wd)
     return hits
-
-
-def executed_by(run: Run, tests: list[str]) -> tuple[set[str], set[str]]:
-    """(tests run by any command that can fail the step, tests run by the LAST statement of the step)."""
-    per = [_statement_hits(s, tests, run.working_directory) for s in _statements(run.text)]
-    return (set().union(*per) if per else set()), (per[-1] if per else set())
 
 
 def hits_on(run: Run, tests: list[str], platform: str) -> set[str]:
     """What the step runs on one platform: every command under bash, only the last statement where rule 4 says so."""
-    every, last = executed_by(run, tests)
+    statements = _statements(run.text)
     shell = str(run.shell or ("pwsh" if platform == "windows" else "bash")).split()[0].lower()
     set_plus_e = bool(re.search(r"^\s*set\s+\+e\b", run.text, re.M))
-    return last if shell in ("pwsh", "powershell", "cmd") or set_plus_e else every
+    last_only = shell in ("pwsh", "powershell", "cmd") or set_plus_e
+    if last_only:
+        statements = statements[-1:]
+    return set().union(*(_statement_hits(s, tests, run.working_directory, last_only) for s in statements))
 
 
 # ---------------------------------------------------------------- the check
@@ -736,7 +754,7 @@ def analyse(root: Path, tracked: list[str] | None = None):
     cov = {t: {"always": set(), "filtered": set(), "conditional": set()} for t in tests}
     for run in collect_runs(root):
         kind = "conditional" if run.conditional else "filtered" if run.trigger == "filtered" else "always"
-        for platform in run.platforms or ["unknown"]:
+        for platform in run.platforms:
             for t in hits_on(run, tests, platform):
                 cov[t][kind].add(platform)
     listed = {"filtered": config["path_filtered"], "conditional": config["conditional"]}

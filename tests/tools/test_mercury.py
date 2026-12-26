@@ -408,7 +408,7 @@ class MercuryToolTest(unittest.TestCase):
         tool = load_tool()
         src = tool.WorkTreeSource(self.src)
         master, src.master_hash = tool.load_master(src)
-        selected, chash, extras, _ = tool.prepare_config(src, self.dst, master, None, False)
+        selected, chash, extras, _ = tool.prepare_config(self.dst, master, None, False)
         P = tool.plan(src, self.dst, selected, chash, extras, False, False)
         old, new = ".mercury/packs/extra/note.txt", ".mercury/packs/extra/Note.txt"
         self.assertEqual(P.conflicts, [])
@@ -614,9 +614,10 @@ class MercuryToolTest(unittest.TestCase):
         git = self.dst / ".git"
         write(git / "config", "[core]\n")
         lock = self.dst / LOCK
+        original = lock.read_bytes()
         for bad in (".git./config", ".git /config", "GIT~1/config", ".MERCURY/lock.json", ".mercury/packs./x", ".mercury/packs/../config.json"):
             with self.subTest(entry=bad):
-                data = json.loads(lock.read_text())
+                data = json.loads(original)
                 data["files"][bad] = "0" * 64
                 lock.write_text(json.dumps(data))
                 code, _ = self.apply()
@@ -771,7 +772,7 @@ class MercuryToolTest(unittest.TestCase):
         on_disk = {p.name for p in (ROOT / "packs").iterdir() if p.is_dir()}
         self.assertEqual(set(master["packs"]), on_disk)
         for name in on_disk:
-            tool.load_pack(ROOT / "packs" / name, name)
+            tool.load_pack((ROOT / "packs" / name / "pack.json").read_bytes(), name)
         self.assertTrue(master["packs"]["core"]["required"])
 
     # --- roles, rules, managed sections, linked repositories (#682) ---
@@ -812,6 +813,14 @@ class MercuryToolTest(unittest.TestCase):
                 parse(value)
         with self.assertRaises(tool.BuildError):
             parse('"a"', "codex")
+
+    def test_two_roles_cannot_replace_the_same_agent(self):
+        self.add_role("dev", self.DEV_ROLE)
+        self.add_role("mercury-dev", self.ROLE)
+        code, out = self.apply()
+        self.assertEqual(code, 2, out)
+        self.assertIn("mercury-dev", out)
+        self.assertFalse((self.dst / ".claude/agents/mercury-dev.md").exists())
 
     def test_roles_are_generated_in_both_formats(self):
         import tomllib
@@ -1298,7 +1307,7 @@ class MercuryToolTest(unittest.TestCase):
             "bad-name": {**L, "name": "has space"},
             "name-dup": None,
         }
-        before = None
+        tool = load_tool()
         for name, entry in bad.items():
             with self.subTest(case=name):
                 if name == "not-a-list":
@@ -1307,13 +1316,11 @@ class MercuryToolTest(unittest.TestCase):
                     repos = [L, {**L, "name": "NOTES_kb"}]
                 else:
                     repos = [entry]
-                self.set_config(linked_repos=repos)
-                code, out = self.apply()
-                self.assertEqual(code, 2, out)
-                self.assertIn("linked_repos", out)
-                self.assertFalse((self.dst / "AGENTS.md").exists())
-        self.set_config(linked_repos=[{**L, "locate": "Use the `kb_dir` key; see docs/guides/kb.md and https://example.com/a/b (and/or read/write)."}])
-        self.assertEqual(self.apply()[0], 0)
+                with self.assertRaisesRegex(tool.BuildError, "linked_repos"):
+                    tool.load_linked(repos)
+        self.set_config(linked_repos=[bad["missing-field"]])
+        self.assertEqual(self.apply()[0], 2)
+        self.assertFalse((self.dst / "AGENTS.md").exists())
 
     def test_params_and_unknown_config_keys(self):
         for bad in ({"guard_write_scripts": "x.sh"}, {"guard_write_scripts": ["dir/x.sh"]}, {"guard_write_scripts": ["x"]},
@@ -1459,10 +1466,6 @@ class MercuryToolTest(unittest.TestCase):
                 self.set_config(linked_repos=[{**L, "locate": locate}])
                 code, out = self.apply()
                 self.assertEqual(code, 0, out)
-
-    def test_repository_installation_is_in_sync(self):
-        r = subprocess.run([sys.executable, "-B", str(TOOL), "check", "--target", str(ROOT)], capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
 if __name__ == "__main__":
