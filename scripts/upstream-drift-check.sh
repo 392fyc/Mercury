@@ -68,9 +68,15 @@ if [[ ! -f "$PROJECT_MANIFEST" ]]; then
   exit 5
 fi
 WB_TMP=""
-trap 'if [[ -n "$WB_TMP" ]]; then rm -f "$WB_TMP"; fi' EXIT
+MANIFEST=""
+trap 'rm -f ${MANIFEST:+"$MANIFEST"} ${WB_TMP:+"$WB_TMP"}' EXIT
+# Check one copy: the manifest can change while the upstream queries run.
+if ! MANIFEST="$(mktemp)" || ! cp "$PROJECT_MANIFEST" "$MANIFEST"; then
+  echo "ERROR: cannot copy the project manifest" >&2
+  exit 5
+fi
 
-count=$(jq 'length' "$PROJECT_MANIFEST")
+count=$(jq 'length' "$MANIFEST")
 
 echo "Upstream drift check — $count artifacts"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -80,11 +86,11 @@ clean=0; changed=0; gone=0; skipped=0; errors=0
 scope_project=0; scope_user=0; scope_unknown=0
 
 for ((i=0; i<count; i++)); do
-  local_path=$(jq -r ".[$i].path" "$PROJECT_MANIFEST")
-  scope=$(jq -r ".[$i].scope // \"project\"" "$PROJECT_MANIFEST")
-  upstream_repo=$(jq -r ".[$i].upstream_repo" "$PROJECT_MANIFEST")
-  upstream_path=$(jq -r ".[$i].upstream_path" "$PROJECT_MANIFEST")
-  recorded_sha=$(jq -r ".[$i].upstream_sha_at_import" "$PROJECT_MANIFEST")
+  local_path=$(jq -r ".[$i].path" "$MANIFEST")
+  scope=$(jq -r ".[$i].scope // \"project\"" "$MANIFEST")
+  upstream_repo=$(jq -r ".[$i].upstream_repo" "$MANIFEST")
+  upstream_path=$(jq -r ".[$i].upstream_path" "$MANIFEST")
+  recorded_sha=$(jq -r ".[$i].upstream_sha_at_import" "$MANIFEST")
 
   # Tally scope counts — whitelist-validated
   case "$scope" in
@@ -104,7 +110,7 @@ for ((i=0; i<count; i++)); do
 
   # An entry whose upstream file was deliberately left behind after upstream removed it
   # records `upstream_removed: true`; it is acknowledged, not drift (#668).
-  if [[ "$(jq -r ".[$i].upstream_removed // false" "$PROJECT_MANIFEST")" == "true" ]]; then
+  if [[ "$(jq -r ".[$i].upstream_removed // false" "$MANIFEST")" == "true" ]]; then
     echo "SKIP (upstream removed; kept by decision)"
     skipped=$((skipped + 1))
     continue
@@ -121,7 +127,7 @@ for ((i=0; i<count; i++)); do
   # `accepted_upstream_sha`; drift is measured from there, so an accepted change is not
   # reported again every month (#549). `upstream_sha_at_import` keeps the provenance.
   # An empty string counts as unset: `?ref=` would read the default branch and hide all drift.
-  baseline_sha=$(jq -r "(.[$i].accepted_upstream_sha // \"\") as \$a | if \$a == \"\" then .[$i].upstream_sha_at_import else \$a end" "$PROJECT_MANIFEST")
+  baseline_sha=$(jq -r "(.[$i].accepted_upstream_sha // \"\") as \$a | if \$a == \"\" then .[$i].upstream_sha_at_import else \$a end" "$MANIFEST")
 
   # URL-encode upstream_path to handle spaces, #, ? and other special characters
   encoded_path=$(jq -rn --arg p "$upstream_path" '$p | @uri')
@@ -175,6 +181,9 @@ if [[ "$WRITE_BACK" -eq 1 ]]; then
   # is guarded to exit 3 ("write-back failed") rather than leaking jq/mv's
   # native status — under `set -e` that status (e.g. mv→1) could otherwise be
   # mistaken by a caller for the CHANGED (1) drift code.
+  if ! cmp -s "$MANIFEST" "$PROJECT_MANIFEST"; then
+    echo "ERROR: write-back failed (the manifest changed during the check) — manifest left unchanged" >&2; exit 3
+  fi
   manifest_dir="$(dirname "$PROJECT_MANIFEST")"
   proj_count=$(jq 'length' "$PROJECT_MANIFEST") || {
     echo "ERROR: write-back failed (cannot count manifest) — manifest unchanged" >&2; exit 3; }
