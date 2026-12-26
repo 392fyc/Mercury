@@ -73,8 +73,8 @@ cannot run or fails, the command is blocked too.
 These controls are not operating-system isolation:
 
 - The guard reads the text of a command. It catches a write written plainly. It misses, for example, writes inside
-  `python -c` or `node -e`, downloads to a file, package installs and commands hidden in `eval`. The header of
-  `.mercury/packs/core/hooks/readonly_guard.py` has the full list.
+  `python -c` or `node -e`, downloads to a file, package installs, commands hidden in `eval`, and a command or script path
+  that the text keeps in a variable. The header of `.mercury/packs/core/hooks/readonly_guard.py` has more.
 - Hooks in a project's role files run only after the workspace trust dialog is accepted for the folder containing the role
   file. A `-p` session does not count as acceptance. **Unverified:** the exact trust root for a worktree, how parent
   folders count for role files, and the Agent SDK. Check the current runtime before relying on the guard there.

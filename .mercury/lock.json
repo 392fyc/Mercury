@@ -31,7 +31,7 @@
     ".mercury/packs/core/claude.md": "ca68e126bbf28e8224619985c1adc8503606fac57cce2d1ed621c96537bb4de4",
     ".mercury/packs/core/docs/mercury-agents-md.md": "09dc76ea7a8272e789767bd03bcb11527eb65ceae6d00a6d05b4d36c2fba71ef",
     ".mercury/packs/core/docs/mercury-gate.template.json": "5108484d618f60bf507a36c00dbd623db5a179d771f9c6383a9debf0d36bd84a",
-    ".mercury/packs/core/docs/mercury-harness-ownership.md": "1536f48bd19b72c99c699212a0a649882defd95047cc55495285af5e4f2c0990",
+    ".mercury/packs/core/docs/mercury-harness-ownership.md": "40c8a2286c16ba073e4e82dbac61d6aa13df711d087409c67960931fd802c3a9",
     ".mercury/packs/core/docs/mercury-scenario-gate.md": "eefd4a52d7f5989036abd358d3adcfcbbfa8d1fefbe8efd804d07b72bb0edd40",
     ".mercury/packs/core/docs/mercury-task-contract.md": "f70159dc275d0d864117171dff56c47f73ce57a6b738e1475ee106c0fbc4078e",
     ".mercury/packs/core/hooks/readonly_guard.py": "f345fa67bd9a1c032dd98dc880b9b9b360a299eefb33599c5fc5feeef797efec",
