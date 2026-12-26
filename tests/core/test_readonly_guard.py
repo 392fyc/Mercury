@@ -210,6 +210,50 @@ BLOCKED = [
 # #798: each shell lexes with its own quote, escape and comment rules. A command checked without a shell
 # (shell=None) is read both ways and blocked if either reading blocks it, so these pass only under their shell.
 SHELL_ALLOWED = [
+    ("bash", "echo x | tee /dev/stderr 2>/dev/null"),
+    ("bash", "ls > /dev/stdout"),
+    ("bash", "echo warning > /dev/stderr"),
+    ("bash", "cat log > /dev/fd/2"),
+    ("bash", "git status | tee /dev/stderr"),
+    ("bash", "git branch --sort -committerdate"),
+    ("bash", "git tag --sort version:refname"),
+    ("bash", "git submodule foreach 'git status'"),
+    ("bash", "python tools/mercury.py check --target install"),
+    ("bash", "python tools/mercury_update.py verify --target merge"),
+    ("bash", "git fetch git@github.com:o/r"),
+    ("bash", "gh pr -R o/r create --help"),
+    ('bash', 'branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)'),
+    ('bash', '(git status 2>/dev/null)'),
+    ('bash', 'diff <(git show a:f 2>/dev/null) <(git show b:f 2>/dev/null)'),
+    ('bash', 'gh pr -R o/r view 3'),
+    ('bash', 'sed -nE s/a/b/p f'),
+    ('bash', 'sed -n -f script.sed f'),
+    ('bash', 'perl -ne print f'),
+    ('bash', 'perl -eprint'),
+    ('bash', 'powershell -NoProfile -File scripts/other-tool.ps1'),
+    ('bash', 'git submodule status'),
+    ('bash', 'git reflog'),
+    ('bash', 'git branch -vv'),
+    ('bash', 'git tag --sort=-creatordate'),
+    ('bash', 'git tag -n1'),
+    ('bash', 'git tag --merged master'),
+    ('bash', 'git branch -av'),
+    ('bash', 'git config get user.name'),
+    ('bash', 'git stash list'),
+    ('bash', 'git stash show -p'),
+    ('bash', 'git notes list'),
+    ('bash', 'git apply --check x.patch'),
+    ('bash', 'git clean -n'),
+    ('bash', 'gh api --method=GET search/issues -f q=x'),
+    ('bash', 'gh api -XGET search/issues -f q=x'),
+    ('bash', 'gh pr create --help'),
+    ('bash', 'python tools/mercury.py check --target .'),
+    ('bash', 'python tools/mercury_update.py verify'),
+    ('bash', 'python other.py mercury_agents.py'),
+    ('bash', 'git format-patch --stdout -1'),
+    ('bash', 'git archive HEAD'),
+    ('powershell', '$x = (git rev-parse HEAD 2>$null)'),
+    ('powershell', '$x = Get-Content y'),
     # the null device of each shell, spelled without quotes or escapes
     ("bash", "git diff HEAD~1 -- a.py 2>/dev/null"),
     ("bash", "echo done > /dev/null"),
@@ -270,6 +314,71 @@ SHELL_ALLOWED = [
 ]
 
 SHELL_BLOCKED = [
+    ("bash", "echo x | tee /dev/stderr '2>/dev/null'"),
+    ("bash", "echo x > /dev/stdout.txt"),
+    ("bash", "echo x > /dev/fd/3"),
+    ("bash", "echo x | tee /dev/stderr out.txt"),
+    ("powershell", "echo x > /dev/stderr"),
+    ("bash", "git clean -n --no-dry-run"),
+    ("bash", "git tag --sort version:refname v1"),
+    ("bash", "git branch --format='%(refname)' probe"),
+    ("bash", "find . -exec sh -c 'git push' {} +"),
+    ("bash", "uv run --no-project --python 3.14 python mercury_agents.py register"),
+    ("bash", "powershell git push"),
+    ("bash", "powershell git push -f"),
+    ("bash", "powershell git -C repo push"),
+    ('bash', 'gh pr -R o/r merge 3 --squash'),
+    ('bash', 'gh -R o/r pr merge 3'),
+    ('bash', 'gh pr --repo o/r close 3'),
+    ('bash', 'gh issue -R o/r create -t x -b y'),
+    ('bash', "find . -name '*.pyc' -delete"),
+    ('bash', 'find . -name x -exec rm -f {} \\;'),
+    ('bash', 'find . -name x -exec rm {} +'),
+    ('bash', 'find . -type f -execdir mv {} /tmp \\;'),
+    ('bash', "sed -Ei 's/a/b/' f"),
+    ('bash', 'sed -ri s/a/b/ f'),
+    ('bash', "sed -ni 's/a/b/p' f"),
+    ('bash', "perl -pi -e 's/a/b/' f"),
+    ('bash', 'uv run python packs/paseo/scripts/mercury_agents.py register'),
+    ('bash', 'python -X utf8 .mercury/packs/paseo/scripts/mercury_agents.py register --team main'),
+    ('bash', 'python -W ignore packs/paseo/scripts/mercury_agents.py register'),
+    ('bash', 'pwsh -NoProfile -ExecutionPolicy Bypass scripts/codex/git-safe.ps1 commit -m x'),
+    ('bash', 'powershell Remove-Item x'),
+    ('bash', 'powershell -NoProfile "Remove-Item x"'),
+    ('bash', 'cmd //c "del x"'),
+    ('bash', 'gh pr checkout 12'),
+    ('bash', 'gh api repos/o/r/issues -ftitle=x'),
+    ('bash', 'gh cache delete --all'),
+    ('bash', 'gh pr revert 3'),
+    ('bash', 'gh repo clone o/r'),
+    ('bash', 'git fetch origin master:master'),
+    ('bash', "git submodule foreach 'git push'"),
+    ('bash', 'git reflog expire --expire=now --all'),
+    ('bash', 'git symbolic-ref -d HEAD'),
+    ('bash', 'git bisect start'),
+    ('bash', 'git diff --output=x.patch'),
+    ('bash', 'git format-patch -1'),
+    ('bash', 'git archive -o x.zip HEAD'),
+    ('bash', 'git branch -v probe'),
+    ('bash', 'git tag --sort=-creatordate v1'),
+    ('bash', 'git apply --check --apply x.patch'),
+    ('bash', 'git clean -f -- -n'),
+    ('bash', 'git stash'),
+    ('bash', 'git stash pop'),
+    ('bash', 'gh api -XPOST repos/o/r -f a=b'),
+    ('bash', 'gh pr create -t --help -b text'),
+    ('bash', 'python tools/mercury.py apply --target .'),
+    ('bash', 'python tools/mercury.py install'),
+    ('bash', 'python tools/mercury.py source add x'),
+    ('bash', 'python tools/mercury.py source update x'),
+    ('bash', 'python tools/mercury_update.py publish'),
+    ('bash', 'python tools/mercury_update.py merge'),
+    ('bash', '(( n > 5 )) > out.txt'),
+    ('powershell', '$null = New-Item -ItemType Directory x'),
+    ('powershell', '$out = git push origin HEAD'),
+    ('powershell', '$r = Remove-Item x'),
+    ('powershell', '$r=Remove-Item x'),
+    ('powershell', 'Get-Process | Tee-Object -FilePath x.txt'),
     # after an escaped `>` the `&` is PowerShell's background operator, not part of a redirection: git push runs
     ("powershell", "`>& git push"),
     ("powershell", "echo a`>& git push"),
@@ -549,8 +658,8 @@ class GuardCommands(unittest.TestCase):
             self.assertNotIn(needle, text)
 
     def test_project_extension_names_are_blocked_only_when_executed(self):
-        extra = frozenset({"deploy.sh", "publish.ps1"})
-        for command in ("bash tools/deploy.sh prod", "pwsh -File x/Publish.ps1", "./deploy.sh", "& tools/publish.ps1 -DryRun"):
+        extra = frozenset({"deploy.sh", "publish.ps1", "deploy.py"})
+        for command in ("uv run python deploy.py", "bash tools/deploy.sh prod", "pwsh -File x/Publish.ps1", "./deploy.sh", "& tools/publish.ps1 -DryRun"):
             with self.subTest(command=command):
                 with self.assertRaises(Blocked):
                     check_command(command, extra=extra)
@@ -792,6 +901,55 @@ class GuardLauncher(unittest.TestCase):
             sys.path.pop(0)
         self.assertEqual(mercury.GUARD_REL, ".mercury/packs/core/hooks/readonly_guard.sh")
         self.assertTrue((root / "packs" / "core" / "hooks" / "readonly_guard.sh").is_file())
+
+
+class GuardHereDocuments(unittest.TestCase):
+    def test_plain_prefix_keeps_python_input_as_data(self):
+        for prefix in (
+            "export PYTHONUTF8=1; ", "F='a.txt'; ", "cd sub && ls -la x y\n",
+            "git show HEAD:a.py | sed -n 130,175p; ", "find . -name '*.txt'; ",
+            "gh pr view 1; ", "F=$(ls -t | head -1)\n", "F=$(git rev-parse HEAD); ",
+            "date +%s; ", "date -u\n", "awk '{print $1}' input; ",
+            "ls $NAME; ", "F=$NAME; ", "F=$(ls -t | tr 'x' 'y' 2>/dev/null); ",
+            "F=$(ls -t \"a b\" 2>/dev/null)\n", "F=$(ls -t 2>/dev/null | head -1); ",
+            "python - <<'E'\nprint(a>0)\nE\n# next command\n",
+        ):
+            with self.subTest(prefix=prefix):
+                check_command(prefix + "python -B - \"$F\" <<'E'\nprint(\"they're\", n>1)\nE", shell="bash")
+
+    def test_prefix_does_not_hide_a_write_or_change_the_reader(self):
+        for prefix in (
+            "eval 'cat(){ bash; }'", "function cat { bash; }", "cat(){ bash; }",
+            "alias cat=bash", "declare 'BASH_ALIASES[cat]=bash'", "source env.sh", ". env.sh",
+            "hash -p /bin/bash cat", "enable -f module cat", "export -f cat",
+            "PATH=/tmp", "export BASH_ENV=env.sh", "ENV=env.sh", "export PATH=/tmp",
+        ):
+            with self.subTest(prefix=prefix), self.assertRaises(Blocked):
+                check_command(prefix + "; cat <<'E'\ngit push\nE", shell="bash")
+        for command in (
+            "F=$(ls | git push 2>/dev/null); python - <<'E'\nprint(1)\nE",
+            "F=$(ls | tr 'x' 'y' >out); python - <<'E'\nprint(1)\nE",
+            "cat <<'E' | awk '{system($0)}'\ngit push\nE",
+            "F=$(git push); python - <<'E'\nprint(1)\nE",
+            "export F=$(git push); python - <<'E'\nprint(1)\nE",
+            "ls; cat <<'E' | bash\nrm x\nE",
+            "export PYTHONUTF8=1; sh <<'E'\ngit push\nE",
+            "ls; cat <<'E' | sed e\nrm x\nE",
+            "PATH=/tmp cat <<'E'\ngit push\nE",
+        ):
+            with self.subTest(command=command), self.assertRaises(Blocked):
+                check_command(command, shell="bash")
+
+    def test_unquoted_body_expands_even_inside_literal_quotes(self):
+        for expansion in ("$(git push origin x)", "`rm x`"):
+            with self.subTest(expansion=expansion):
+                body = "\nprint('" + expansion + "')\nE"
+                with self.assertRaises(Blocked):
+                    check_command("python - <<E" + body, shell="bash")
+                with self.assertRaises(Blocked):
+                    check_command("source env.sh; python - <<E" + body, shell="bash")
+                check_command("python - <<'E'" + body, shell="bash")
+        check_command("python - <<E\nprint('$(git status)')\nE", shell="bash")
 
 
 if __name__ == "__main__":

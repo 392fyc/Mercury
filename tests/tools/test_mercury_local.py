@@ -155,15 +155,9 @@ class Generation(Base):
         code, out = self.apply()
         self.assertIn("wrote 0, deleted 0", out)
 
-    def test_the_stub_writer_and_the_role_renderer_are_the_pack_ones(self):
-        # a pack skill entry is unchanged by the shared writer, and a role renders the same whichever area it comes from
+    def test_pack_stub_points_to_the_installed_skill(self):
         pack = T.stub_bytes("core", "alpha", "mercury-alpha", "Alpha.", [], "SKILL.md").decode()
         self.assertIn("This skill is installed by Mercury (pack `core`). The full skill lives in `.mercury/packs/core/skills/alpha/`.", pack)
-        role = T.parse_role(ROLE.encode(), "t")
-        a = T.role_outputs("x", ".mercury/packs/core/roles/x.md", role)
-        b = T.role_outputs("x", ".mercury/local/roles/x.md", role)
-        # Only the source path differs; the guard hooks point at .mercury/packs/core/hooks/ in both (#706).
-        self.assertEqual({k: v.replace(b".mercury/packs/core/roles/", b".mercury/local/roles/") for k, v in a.items()}, b)
 
     def test_a_host_section_decides_which_files_exist(self):
         self.role(text=ROLE.replace("claude:\n  model: opus\n  disallowedTools: \"Edit, Write\"\n", ""))

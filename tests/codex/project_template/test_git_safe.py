@@ -106,6 +106,23 @@ class GitSafeAddTest(unittest.TestCase):
         self.assertNotEqual(self.add("sources/sub")[0], 0)
         self.assertEqual(self.staged(), "")
 
+    def test_removed_directory_needs_individual_paths(self):
+        folder = self.repo / "plain"
+        folder.mkdir()
+        for name in ("a", "b"):
+            (folder / name).write_text("tracked")
+        git(self.repo, "add", "plain")
+        git(self.repo, "commit", "-qm", "two files")
+        folder.rename(self.repo / "elsewhere")
+        before = self.staged()
+        self.assertNotEqual(self.add("plain")[0], 0)
+        self.assertEqual(self.staged(), before)
+        self.assertEqual(self.add("plain/a")[0], 0)
+        self.assertIn("plain/b", self.staged())
+        folder.write_text("a file in place of the directory")
+        self.assertNotEqual(self.add("plain")[0], 0)
+        self.assertIn("plain/b", self.staged())
+
     def test_a_registered_path_that_is_a_plain_directory_is_refused(self):
         (self.repo / "plain").mkdir()
         (self.repo / "plain/f.txt").write_text("x\n")
@@ -119,10 +136,17 @@ class GitSafeAddTest(unittest.TestCase):
         self.register()
         (self.repo / "other").mkdir()
         (self.repo / "other/f.txt").write_text("x\n")
-        for path in ("other", "sources", "sources/sub/", "Sources/Sub", "sources/sub/.", ".", "sources/*", ":(top)sources/sub", "-A"):
+        for path in ("other", str(self.repo / "other"), str(self.repo), "sources", "sources/sub/", "Sources/Sub", "sources/sub/.", ".", "sources/*", ":(top)sources/sub", "-A"):
             with self.subTest(path=path):
                 self.assertNotEqual(self.add(path)[0], 0)
         self.assertEqual(self.staged(), "")
+
+    def test_bracket_paths_are_literal(self):
+        for name in ("[id]", "i", "{a}"):
+            (self.repo / name).write_text("content")
+        code, out = self.add("[id]", "{a}")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(git(self.repo, "diff", "--cached", "--name-only").splitlines(), ["[id]", "{a}"])
 
     def test_plain_files_still_work(self):
         (self.repo / "other").mkdir()
@@ -233,6 +257,18 @@ class GitSafeSyncTest(unittest.TestCase):
 
     def sync(self, *args):
         return self.run_ps("git-safe.ps1", "sync", *args)
+
+    def test_sync_leaves_submodule_remotes_alone(self):
+        sub = self.repo.parent / "upstream"
+        make_repo(sub)
+        git(self.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.as_posix(), "lib")
+        git(self.repo, "commit", "-qm", "add lib")
+        git(self.repo, "config", "fetch.recurseSubmodules", "true")
+        sub.rename(sub.with_name("offline"))
+        self.land_on_master("more", "trunk")
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn("sync=merged", out)
 
     def land_on_master(self, name, text):
         (self.trunk / name).write_text(text)
@@ -1246,6 +1282,22 @@ class GitSafeMessageFileTest(unittest.TestCase):
                 self.assertNotEqual(code, 0, out)
                 self.assertIn(expected, bare(out))
         self.assertEqual(self.commits(), "1")
+
+    def test_commit_rejects_a_trailing_path(self):
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        self.assertNotEqual(self.run_ps("git-safe.ps1", "commit", "-m", "fix: typo", "plain.txt")[0], 0)
+        self.assertEqual(self.commits(), "1")
+
+    def test_quoted_message_never_expands_the_reviewed_commit(self):
+        self.assertEqual(self.run_ps("guard.ps1", "mark-review")[0], 0)
+        (self.repo / "seed.txt").write_text("unstaged")
+        message = 'docs: describe "sync --all"'
+        shell = shutil.which("powershell.exe") or PWSH
+        subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
+                        "& ./scripts/codex/git-safe.ps1 commit -Message $env:TEST_MESSAGE"],
+                       env=dict(os.environ, TEST_MESSAGE=message), cwd=self.repo, check=True, timeout=60)
+        self.assertEqual(git(self.repo, "show", "--format=%s", "--name-only", "HEAD").splitlines(),
+                         [message, "", "plain.txt"])
 
     def test_the_short_form_m_still_means_message(self):
         # -MessageFile also starts with -m; the alias keeps "-m" bound to -Message instead of an ambiguity error.

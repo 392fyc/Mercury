@@ -107,6 +107,37 @@ class KbCheckTests(unittest.TestCase):
                 self.append("01-rules/README.md", f"\n[old]({name}/README.md)\n")
                 self.assert_problem(f"01-rules/{name}: archive directory")
 
+    def test_comment_markers_in_code_do_not_hide_prose(self):
+        self.append("README.md", "\n`<!--`\n[x](gone.md)\n`-->`\n~~~\n<!--\n~~~\n[[lost]]\n<!-- -->\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+        self.assertIn("wikilink to missing [[lost]]", out)
+
+    def test_formatted_status_and_escaped_bar(self):
+        self.write("01-rules/README.md", "| Doc | Why | Status |\n|---|---|---|\n"
+                                         "| [rules](principles.md) | A \\| B | `current` |\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+
+    def test_wiki_path_with_dotted_stem(self):
+        self.write("02-research/v1.2-notes.md", "# Notes\n")
+        self.append("02-research/README.md", "| [v](v1.2-notes.md) | draft |\n")
+        self.append("README.md", "[[02-research/v1.2-notes]]\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+
+    def test_inline_link_destinations(self):
+        self.write("a_(b).png", "")
+        self.append("README.md", "[a](a_(b).png) [b](<README.md>)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+        self.append("README.md", "[a](gone.md 'title') [b](<my file.md>) [![c](a_(b).png)](outer.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        for target in ("gone.md", "my file.md", "outer.md"):
+            self.assertIn(f"link to missing {target}", out)
+
     def test_a_fence_closes_only_on_its_own_kind(self):
         """Review of #736: a ``` line inside a ~~~ block must not end it, or later links go unchecked."""
         self.append("01-rules/principles.md", "\n~~~\n```\n[[in-fence]]\n~~~\n[[after-fence]]\n")

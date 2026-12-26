@@ -26,15 +26,22 @@ class QuotaTests(unittest.TestCase):
         self.assertNotIn("[LOW]", show(95))
         self.assertIn("[LOW]", show(96))
 
+    def test_usage_without_reset(self):
+        self.assertIn("Weekly: 97% used [LOW]", show(97, reset=None))
+        self.assertIn("Weekly: 0% used", show(0, reset=None))
+
     def test_old_or_missing_readings_are_not_fresh_quota(self):
         self.assertIn("read 180 min ago", show(60, successfulAt="2030-01-09T21:00:00Z"))
         self.assertIn("reset since this reading", show(60, reset="2030-01-09T23:00:00Z"))
         self.assertEqual(show(60, report={"status": "error", "error": "person@example.com"}), "")
 
     def test_failure_never_stops_work(self):
-        with mock.patch.object(mq.subprocess, "run", side_effect=OSError("person@example.com")), \
+        with mock.patch.object(mq, "NOTE") as note, \
+                mock.patch.object(mq.subprocess, "run", side_effect=OSError("person@example.com")) as usage, \
                 mock.patch("builtins.print") as out, mock.patch.object(mq.sys, "stdout"):
+            note.read_text.side_effect = PermissionError("private")
             mq.main()
+        usage.assert_called_once()
         self.assertEqual(out.call_args.args, ("quota unknown (OSError), carry on as usual",))
 
 

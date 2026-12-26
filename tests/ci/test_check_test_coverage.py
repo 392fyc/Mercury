@@ -73,13 +73,12 @@ class Repo:
         tmp = tempfile.TemporaryDirectory()
         testcase.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        subprocess.run(["git", "-C", str(self.root), "init", "-q"], check=True)
+        self.files = files
         for rel in files:
             self.write(rel, "x\n")
         for name, text in workflows.items():
             self.write(f".github/workflows/{name}", text.replace("\n", newline))
         self.write("scripts/ci/test-coverage.json", json.dumps(config if config is not None else {}))
-        subprocess.run(["git", "-C", str(self.root), "add", "-A"], check=True, capture_output=True)
 
     def write(self, rel, text):
         p = self.root / rel
@@ -87,9 +86,11 @@ class Repo:
         p.write_bytes(text.encode("utf-8"))
 
     def analyse(self):
-        return CHECK.analyse(self.root)
+        return CHECK.analyse(self.root, tracked=self.files)
 
     def run_main(self, *extra):
+        subprocess.run(["git", "-C", str(self.root), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "add", "-A"], check=True, capture_output=True)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = CHECK.main(["--root", str(self.root), *extra])
@@ -163,9 +164,10 @@ class WhatCountsAsRun(unittest.TestCase):
         self.assertEqual(got, {"tests/test_a.py": True, "tests/test_b.py": False})
 
     def test_working_directory_prefixes_relative_paths(self):
-        text = workflow("python test_a.py").replace("        run: |", "        working-directory: tests\n        run: |")
-        repo = Repo(self, ["tests/test_a.py"], {"w.yml": text})
-        self.assertEqual(repo.analyse()[1], {"tests/test_a.py": ["linux"]})
+        for cmd in ("python test_a.py", 'for t in *.py; do python "$t"; done'):
+            text = workflow(cmd).replace("        run: |", "        working-directory: tests\n        run: |")
+            repo = Repo(self, ["tests/test_a.py"], {"w.yml": text})
+            self.assertEqual(repo.analyse()[1], {"tests/test_a.py": ["linux"]})
 
     def test_node_globs_count_only_for_node(self):
         files = ["pkg/test/a.test.cjs", "pkg/test/sub/b.test.cjs"]
@@ -340,12 +342,14 @@ class StepsThatNeverRunOrNeverFail(unittest.TestCase):
         for on in ("on: pull_request", "on: [push, pull_request]", on_block("push", "pull_request"),
                    on_block("pull_request", branches=["develop", "master"]),
                    on_block("pull_request", branches=["master"], types=["opened", "synchronize"]),
+                   on_block("pull_request", branches=["'**'", "'!master'", "master"]),
                    on_block("pull_request", branches=["'**'"])):
             with self.subTest(on=on):
                 self.assertCounts(workflow(self.RUN, on=on))
 
     def test_filtered_pull_request_triggers_count_only_when_listed(self):
         filtered = (on_block("pull_request", paths=["'docs/**'"]), on_block("pull_request", paths_ignore=["'docs/**'"]),
+                    on_block("pull_request", branches=["'**'", "'!master'"]),
                     on_block("pull_request", branches=["main"]), on_block("pull_request", types=["opened"]))
         config = {"path_filtered": {self.T: "the test only depends on docs, which is what the filter watches"}}
         for on in filtered:
@@ -407,8 +411,9 @@ class StepsThatNeverRunOrNeverFail(unittest.TestCase):
         two = "python tests/test_a.py\npython tests/test_b.py"
         files = [self.T, "tests/test_b.py"]
         # pwsh (the Windows default shell) and `set +e` report only the last command's status
-        repo = Repo(self, files, {"w.yml": workflow(two, runs_on="windows-latest")})
-        self.assertEqual(repo.analyse()[1], {self.T: [], "tests/test_b.py": ["windows"]})
+        for commands in (two, two.replace("\n", "; ")):
+            repo = Repo(self, files, {"w.yml": workflow(commands, runs_on="windows-latest")})
+            self.assertEqual(repo.analyse()[1], {self.T: [], "tests/test_b.py": ["windows"]})
         repo = Repo(self, files, {"w.yml": workflow(two, runs_on="windows-latest", shell="bash")})
         self.assertEqual(repo.analyse()[1], {self.T: ["windows"], "tests/test_b.py": ["windows"]})
         repo = Repo(self, files, {"w.yml": workflow("set +e\n" + two)})

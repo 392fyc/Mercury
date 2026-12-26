@@ -197,7 +197,8 @@ class AddressTests(Base):
     def test_bad_ids_refused(self):
         for bad in ("a/b", "..", "a..b", "x y", "", "a" * 129):
             self.assertEqual(self.reg(session=bad)[0], 2, bad)
-        self.assertEqual(self.reg(team="../x")[0], 2)
+        for team in ("../x", "."):
+            self.assertEqual(self.reg(team=team)[0], 2, team)
 
     def test_env_session(self):
         os.environ["CODEX_THREAD_ID"] = "thread-9"
@@ -609,6 +610,14 @@ class ArgusTests(Base):
         code, out, err = self.run_cli(*read, "--sender-paseo-agent", "pa-snd")
         self.assertEqual((code, out.rstrip()), (0, "hi"), err)
 
+    def test_prune_never_creates_a_team(self):
+        self.set_paseo_rows([])
+        self.assertEqual(self.run_cli("prune", "--team", "new")[0], 0)
+        self.assertFalse(self.team("new").exists())
+        (self.root / ".gitignore").write_text("", encoding="utf-8")
+        self.assertEqual(self.run_cli("prune", "--team", "main")[0], 3)
+        self.assertFalse(self.team().exists())
+
     def test_prune_removes_only_stale_entries(self):
         sessions = ("live", "closed", "error", "starting", "future", "no-status", "conflict", "gone", "old")
         for session in sessions:
@@ -913,6 +922,17 @@ class DirectTests(Base):
             self.assertEqual(self.run_cli(*args, *flags, stdin="hello")[:2], (3, ""))
             self.assertFalse(self.team("typo").exists())
             self.assertFalse((self.root / ".tmp").exists())
+
+    def test_body_file_strips_utf8_bom_before_validation(self):
+        path = self.root / "body.txt"
+        args = ("msg-write", "--team", "main", "--from-harness", "claude", "--from-session", "snd",
+                "--to-harness", "codex", "--to-session", "rcv", "--type", "report", "--body-file", str(path))
+        path.write_text("hello", encoding="utf-8-sig")
+        code, text, err = self.run_cli(*args)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(ma.parse_yaml(text)["body"], "hello\n")
+        path.write_text("\n", encoding="utf-8-sig")
+        self.assertEqual(self.run_cli(*args)[:2], (2, ""))
 
     def test_direct_round_trip_no_file(self):
         code, text, err = self.send("--request-id", "one")

@@ -160,6 +160,8 @@ def parse_yaml(text):
 
 
 def _check_id(name, v):
+    if name == "team" and v == ".":
+        raise Invalid("team: '.' is reserved")
     if not isinstance(v, str) or not ID_RE.fullmatch(v) or ".." in v:
         raise Invalid(f"{name}: must match [A-Za-z0-9_.-]{{1,128}} and not contain '..': {str(v)[:40]!r}")
     return v
@@ -336,9 +338,9 @@ def addr_path(root, team, harness, session):
     return team_dir(root, team) / f"{harness}-{session}.yaml"
 
 
-def read_text(path):
+def read_text(path, encoding="utf-8"):
     try:
-        return Path(path).read_text(encoding="utf-8")
+        return Path(path).read_text(encoding=encoding)
     except UnicodeDecodeError as e:  # for example a file saved as UTF-16 by Windows PowerShell 5.1
         raise Invalid(f"{Path(path).name} is not UTF-8: {e.reason}")
 
@@ -380,9 +382,9 @@ def write_file(path, text, exclusive=False):
 def team_lock(root, team):
     """Serialize commands that check and change a team's files under `<team dir>/.lock`."""
     folder = team_dir(root, team)
-    folder.mkdir(parents=True, exist_ok=True)
     lock = folder / ".lock"
     require_ignored(root, lock, "/.mercury/agents/")
+    folder.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + LOCK_WAIT
     while True:
         try:
@@ -714,9 +716,14 @@ def cmd_prune(a):
     statuses = paseo_status()
     if statuses is None:
         raise Refused("could not read the Paseo agent list; nothing removed, ask the user")
+    folder = team_dir(root, a.team)
+    if not folder.exists():
+        require_ignored(root, folder / ".lock", "/.mercury/agents/")
+        print("(nothing stale)")
+        return
     removed, kept, stale = [], [], []
     with team_lock(root, a.team):
-        for p in sorted(team_dir(root, a.team).glob("*.yaml")):
+        for p in sorted(folder.glob("*.yaml")):
             try:
                 d = read_team_address(p, a.team)
             except (Invalid, OSError) as e:
@@ -827,7 +834,7 @@ def cmd_msg_write(a):
         raise Refused("hold restricted or uncertain content; do not send")
     root = main_root(a.root)
     _, runtime_id = runtime_identity(a.from_harness, a.from_session, a.runtime_stdin)
-    body = read_stdin() if a.body == "-" else read_text(a.body_file)
+    body = read_stdin() if a.body == "-" else read_text(a.body_file, "utf-8-sig")
     m = {"mercury-message": "2", "from": {"harness": a.from_harness, "session": a.from_session},
          "to": {"harness": a.to_harness, "session": a.to_session}, "type": a.type, "body": body}
     if a.task is not None:

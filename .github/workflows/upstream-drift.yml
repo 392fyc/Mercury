@@ -4,16 +4,13 @@ name: upstream-drift
 #
 # Runs the deterministic, zero-LLM checker scripts/upstream-drift-check.sh on a
 # schedule. It compares each cherry-picked / version-pinned artifact's upstream
-# blob SHA at its baseline (the accepted review, else the import) vs upstream HEAD (CLEAN / CHANGED / UPSTREAM_GONE / SKIP).
+# blob SHA at its baseline (the accepted review, else the import) vs upstream HEAD (CLEAN / CHANGED / UPSTREAM_GONE / SKIP / ERROR).
 # When drift is detected it find-or-creates a single tracking Issue (label
 # `upstream-drift`) and posts the report there, so drift surfaces as a standing
 # backlog item instead of silently rotting (manifest entries previously sat at
 # last_drift_check=null from import until 2026-06).
 #
-# Tier 1 (mechanical) of Mercury's upstream-staleness mechanism. Tier 2 is the
-# periodic /mercury-staleness-audit LLM workflow (dead-component + version-lag
-# judgment that blob drift cannot see). Cadence + triage protocol:
-# docs/02-guides/upstream-drift-routine.md.
+# Cadence and triage: docs/02-guides/upstream-drift-routine.md.
 #
 # This job runs READ-ONLY: it does NOT write last_drift_check back to the repo
 # (GHA must not push to master — Mercury PR-only rule). last_drift_check is the
@@ -68,9 +65,9 @@ jobs:
         id: check
         run: |
           # The checker signals DRIFT only via exit 1 (CHANGED) / 2 (UPSTREAM_GONE);
-          # 0 = clean. Setup/precondition failures use distinct codes (5 = missing
+          # 0 = clean. 4 = incomplete upstream queries. Setup failures (5 = missing
           # jq/gh or no manifest, 64 = usage, 3 = write-back — not used here since
-          # this job is read-only), so a "could not run" is NOT mistaken for drift.
+          # this job is read-only) also fail the job.
           # Capture the checker's code via PIPESTATUS (set +e so the pipe's failure
           # does not abort the step before we read it).
           set +e
@@ -78,14 +75,14 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
-          # ONLY 1/2 are drift. Any other non-zero (3/5/64/127/…) is a checker
+          # ONLY 1/2 are drift. Any other non-zero (3/4/5/64/127/…) is a checker
           # error → fail the run to surface it, never file a spurious drift Issue.
           if [ "$rc" = "1" ] || [ "$rc" = "2" ]; then
             echo "drift=true" >> "$GITHUB_OUTPUT"
           elif [ "$rc" = "0" ]; then
             echo "drift=false" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::upstream-drift-check.sh exited with unexpected code $rc"; exit "$rc"
+            echo "::error::upstream-drift-check.sh failed with code $rc"; exit "$rc"
           fi
           echo "drift check rc=$rc"
 

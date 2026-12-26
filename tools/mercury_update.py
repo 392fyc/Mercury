@@ -123,17 +123,17 @@ def describe(args):
     return redact(" ".join(shown) + (" ..." if len(args) > 8 else ""), 300)
 
 
-def execute(args, cwd=None, timeout=120):
+def execute(args, timeout=120):
     """(return code, stdout bytes, stderr bytes). A command that cannot start or times out is an Unsafe."""
     try:
-        r = subprocess.run(args, cwd=None if cwd is None else str(cwd), capture_output=True, timeout=timeout)
+        r = subprocess.run(args, capture_output=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise Unsafe(f"cannot complete command: {describe(args)} ({type(err).__name__})") from None
     return r.returncode, r.stdout, r.stderr
 
 
-def run(args, cwd=None, timeout=120):
-    rc, out, err = execute(args, cwd, timeout)
+def run(args, timeout=120):
+    rc, out, err = execute(args, timeout)
     if rc:
         detail = redact(err.decode("utf-8", "replace").strip() or out.decode("utf-8", "replace"), 600)
         raise Unsafe(f"command failed (exit {rc}): {describe(args)}" + (f"\n{detail}" if detail else ""))
@@ -590,13 +590,19 @@ def pr_text(target, mercury, base, new, old):
     lines = [f"Takes Mercury commit {link} (on Mercury's `master`) into this project.", ""]
     if old:
         log = git(mercury, "log", "--format=%h %s", "--max-count=30", f"{old}..{new}").splitlines()
-        lines += [f"Upstream changes since {old[:12]}:", ""] + [f"- {clean_line(l)}" for l in log] + [""]
+        lines += [f"Upstream changes since {old[:12]}:", ""] + [f"- {clean_line(l)}" for l in log]
+        if len(log) == 30:
+            total = int(git(mercury, "rev-list", "--count", f"{old}..{new}"))
+            if total > 30:
+                lines.append(f"- ... and {total - 30} more")
+        lines.append("")
     else:
         lines += ["First installation from Mercury; no earlier source commit is recorded.", ""]
-    v1_raw = show(target, f"origin/{base}", V1_LOCK_REL)
+    mb = git(target, "merge-base", f"origin/{base}", "HEAD")
+    v1_raw = show(target, mb, V1_LOCK_REL)
     v1 = set(inst.parse_v1(json.loads(v1_raw))) | {V1_LOCK_REL} if v1_raw else set()
     names = {"A": "Added", "M": "Updated", "D": "Deleted", "T": "Type changed"}
-    changes = git(target, "diff", "--name-status", "--no-renames", f"origin/{base}", "HEAD").splitlines()
+    changes = git(target, "diff", "--name-status", "--no-renames", mb, "HEAD").splitlines()
     if any(row.partition("\t")[2] in SETTINGS_PATHS for row in changes):
         lines += ["Host settings and ignore rules are checked by replaying the released installer settings "
                   "against the merge base. Other project settings must stay unchanged.", ""]
@@ -689,6 +695,11 @@ def open_update(a, gh, target, mercury, new):
     return 0
 
 
+def configuration_changed(target, base, head):
+    # A clean Git merge can still mix new lock metadata with old files from a newly selected pack.
+    return bool(git(target, "diff", "--name-only", f"{head}...origin/{base}", "--", CONFIG_REL))
+
+
 def stale_reason(target, mercury, base, head, new):
     """Why an update branch can no longer carry the update, or None. It is stale when it does not merge cleanly with the
     base (the base changed the same managed files another way, for example by a hand-run `mercury.py apply`) or when the
@@ -704,6 +715,8 @@ def stale_reason(target, mercury, base, head, new):
         detail = redact(err.decode("utf-8", "replace"), 600)
         raise Unsafe("cannot test the update branch against the base (git merge-tree needs Git 2.38 or later)"
                      + (f"\n{detail}" if detail else ""))
+    if configuration_changed(target, base, head):
+        return f"the Mercury configuration on {base} changed"
     return None
 
 
@@ -881,6 +894,8 @@ def merge_update(a, gh, target, mercury, params, pr):
     git(target, "fetch", "--no-tags", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
     if git(target, "rev-parse", f"refs/remotes/origin/{branch}") != head_sha:
         raise Stop(f"the head of pull request #{n} moved while it was being verified; try again")
+    if configuration_changed(target, a.base, head_sha):
+        raise Stop(f"the Mercury configuration on {a.base} changed; the next publish rebuilds the update")
     new = validate_update(target, mercury, a.base, head_sha)["source_commit"]
     with detached_tree(target, head_sha) as tree:
         require_installed(tree, mercury, new)

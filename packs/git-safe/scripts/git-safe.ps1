@@ -70,7 +70,7 @@ function Get-IntegrationBranch {
   $branch = "master"
   if (Test-Path -LiteralPath $configPath) {
     try {
-      $raw = Get-Content -LiteralPath $configPath -Raw
+      $raw = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8
       $config = $raw | ConvertFrom-Json
     } catch {
       throw "Unable to read .mercury/config.json."
@@ -258,6 +258,7 @@ function Assert-ExplicitPaths {
     throw "Provide at least one explicit path. Example: powershell -ExecutionPolicy Bypass -File $PSCommandPath add path/to/file"
   }
 
+  $explicit = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
   foreach ($path in $Paths) {
     if ([string]::IsNullOrWhiteSpace($path)) {
       throw "Empty path arguments are not allowed."
@@ -271,15 +272,16 @@ function Assert-ExplicitPaths {
       throw "Pathspec magic is forbidden: $path"
     }
 
-    if ($path -match '[*?\[\]{}]') {
+    if ($path -match '[*?]') {
       throw "Wildcard/pathspec patterns are forbidden: $path"
     }
 
-    if ($path.EndsWith("\\") -or $path.EndsWith("/")) {
+    if ($path.EndsWith("\") -or $path.EndsWith("/")) {
       throw "Directories are not allowed in git-safe add. Pass explicit files only: $path"
     }
 
-    $candidate = Join-Path $repoRoot $path
+    $candidate = [IO.Path]::GetFullPath([IO.Path]::Combine($repoRoot, $path))
+    [void]$explicit.Add($candidate)
     if (Test-Path -LiteralPath $candidate) {
       $item = Get-Item -Force -LiteralPath $candidate
       if ($item.PSIsContainer -and -not (Test-RegisteredSubmodule -Path $path -Item $item)) {
@@ -289,6 +291,13 @@ function Assert-ExplicitPaths {
 
     if ($path.StartsWith("-")) {
       throw "Options are not allowed in git-safe add. Pass explicit repo paths only: $path"
+    }
+  }
+  # Even a directory replaced by a file can select a whole subtree of tracked deletions.
+  $tracked = Get-NulSeparated -GitArgs (@("--literal-pathspecs", "-C", $repoRoot, "ls-files", "-z", "--") + $Paths)
+  foreach ($entry in $tracked) {
+    if (-not $explicit.Contains([IO.Path]::GetFullPath([IO.Path]::Combine($repoRoot, $entry)))) {
+      throw "Pass explicit files only. The requested paths also select: $entry"
     }
   }
 }
@@ -686,11 +695,12 @@ switch ($Action) {
   "add" {
     Invoke-Guard -GuardAction "pre-stage"
     Assert-ExplicitPaths -Paths $Arguments
-    $gitArgs = @("-C", $repoRoot, "add", "--") + $Arguments
+    $gitArgs = @("--literal-pathspecs", "-C", $repoRoot, "add", "--") + $Arguments
     Invoke-Git -GitArgs $gitArgs
     exit 0
   }
   "commit" {
+    if ($Arguments) { throw "commit does not accept trailing arguments." }
     $fromFile = $PSBoundParameters.ContainsKey("MessageFile")
     if ($fromFile -eq $PSBoundParameters.ContainsKey("Message")) {
       throw "Give exactly one of -Message and -MessageFile."
@@ -704,28 +714,23 @@ switch ($Action) {
     Assert-CommitMessage -CommitMessage $Message
     Invoke-Guard -GuardAction "pre-commit"
     Assert-HasStagedChanges
-    if ($fromFile) {
-      # A copy of its own per call (a new GUID name, created only if absent), so neither the input file nor a
-      # concurrent call's copy is ever overwritten or removed; only the copy this call created is deleted.
-      $messageCopy = Get-GitPath -Name ("mercury-commit-message-" + [guid]::NewGuid().ToString("N"))
-      $created = $false
+    # Keep quotes in the message out of Windows PowerShell native argument parsing.
+    $messageCopy = Get-GitPath -Name ("mercury-commit-message-" + [guid]::NewGuid().ToString("N"))
+    $created = $false
+    try {
+      $stream = [System.IO.File]::Open($messageCopy, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+      $created = $true
       try {
-        $stream = [System.IO.File]::Open($messageCopy, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
-        $created = $true
-        try {
-          $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes($Message)
-          $stream.Write($bytes, 0, $bytes.Length)
-        } finally {
-          $stream.Dispose()
-        }
-        # The bytes are UTF-8, so the commit is recorded as UTF-8 whatever i18n.commitEncoding the repository sets;
-        # otherwise Git would label UTF-8 bytes with another encoding and readers would decode them wrongly.
-        Invoke-Git -GitArgs @("-C", $repoRoot, "-c", "i18n.commitEncoding=UTF-8", "commit", "-F", $messageCopy)
+        $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes($Message)
+        $stream.Write($bytes, 0, $bytes.Length)
       } finally {
-        if ($created) { Remove-Item -LiteralPath $messageCopy -ErrorAction SilentlyContinue }
+        $stream.Dispose()
       }
-    } else {
-      Invoke-Git -GitArgs @("-C", $repoRoot, "-c", "i18n.commitEncoding=UTF-8", "commit", "-m", $Message)
+      # The bytes are UTF-8, so the commit is recorded as UTF-8 whatever i18n.commitEncoding the repository sets;
+      # otherwise Git would label UTF-8 bytes with another encoding and readers would decode them wrongly.
+      Invoke-Git -GitArgs @("-C", $repoRoot, "-c", "i18n.commitEncoding=UTF-8", "commit", "-F", $messageCopy)
+    } finally {
+      if ($created) { Remove-Item -LiteralPath $messageCopy -ErrorAction SilentlyContinue }
     }
     try {
       if (-not (Test-GitPath -Name "MERGE_HEAD")) {
@@ -781,7 +786,7 @@ switch ($Action) {
     }
     Invoke-Guard -GuardAction "pre-stage"
     Assert-ReadyToSync
-    Invoke-Git -GitArgs @("-C", $repoRoot, "fetch", "--no-tags", "origin", "+refs/heads/${trunk}:$trunkRef")
+    Invoke-Git -GitArgs @("-C", $repoRoot, "fetch", "--no-tags", "--no-recurse-submodules", "origin", "+refs/heads/${trunk}:$trunkRef")
     $target = (git -C $repoRoot rev-parse --verify $trunkRef).Trim()
     & git -C $repoRoot merge-base --is-ancestor $target HEAD
     if ($LASTEXITCODE -eq 0) {
@@ -893,7 +898,7 @@ switch ($Action) {
     }
     $current = Get-MergeRecord
     $recordPath = Get-GitPath -Name $mergeRecordName
-    $saved = if (Test-Path -LiteralPath $recordPath) { "$(Get-Content -LiteralPath $recordPath -Raw)".Trim() } else { "" }
+    $saved = if (Test-Path -LiteralPath $recordPath) { "$(Get-Content -LiteralPath $recordPath -Raw -Encoding UTF8)".Trim() } else { "" }
     # A record of the commit alone comes from the release before this one, which may have started the sync that brings
     # this script in.
     if (-not $current -or @($current, $current.Split(" ")[0]) -cnotcontains $saved) {

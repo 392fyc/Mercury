@@ -4,6 +4,7 @@ Run: python -B -m unittest discover -s tests/core -p 'test_*.py'
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -19,6 +20,14 @@ INCIDENT = ('f="tasks/b.output"; until grep -q "== test_mercury_deploy" "$f" && 
             '[ $(grep -c "^Ran\\|OK\\|FAILED\\|Terminated" "$f") -ge 8 ]; do sleep 5; done; cat "$f"')
 
 BLOCKED = [
+    "while :; do date +%H%M; sleep 20; done",
+    "until probe 2> error.log; do n=$((n+1)); sleep 5; done",
+    "until probe 2>error.log; do n=$((n+1)); sleep 5; done",
+    'n=0; until curl -sf http://localhost:8080/health 2>/dev/null; do n=$((n+1)); echo "attempt $n"; sleep 5; done',
+    'until grep -q "read complete" app.log; do sleep 5; done',
+    'timeout 5 cat x; tail -f y',
+    'out=$(timeout 60 cat x) tail -f y',
+    'if timeout 0 tail -f y; then true; fi',
     INCIDENT,
     "until curl -sf localhost:8080/health; do sleep 1; done",
     "while true; do gh pr checks 12; sleep 30; done",
@@ -79,6 +88,15 @@ BLOCKED = [
 ]
 
 ALLOWED = [
+    'until [ "$(date -u +%s)" -ge "$end" ]; do sleep 20; done',
+    'until [ "$(date +%H%M)" -ge 1905 ]; do sleep 20; done',
+    r'while [ "$(date +%H:%M)" \< 19:05 ]; do sleep 20; done',
+    "timeout 10 bash -c 'echo $(date); tail -f x'",
+    "while (( 60 > n )); do n=$((n+1)); sleep 5; done",
+    "if timeout 900 bash -c 'until test -f x; do sleep 5; done'; then echo ok; else echo timeout; fi",
+    'out=$(timeout 60 tail -f x.log)',
+    '(timeout 60 tail -f x.log)',
+    '/usr/bin/timeout 60 tail -f x',
     "timeout 900 bash -c 'until test -f out/done; do sleep 5; done'",
     "timeout -k 10 600s bash -c \"while ! gh pr checks 12; do sleep 30; done\"",
     "timeout -s KILL 60 bash -c 'while true; do sleep 1; done'",
@@ -171,9 +189,8 @@ class WaitGuardTest(unittest.TestCase):
         self.assertEqual(self.run_hook({"tool_name": "Bash"}).returncode, 0)
         self.assertEqual(self.run_hook({"tool_name": "Bash", "tool_input": "tail -f x"}).returncode, 0)
 
+    @unittest.skipUnless(shutil.which("sh"), "no sh")
     def test_launcher(self):
-        if subprocess.run(["sh", "-c", "exit 0"], capture_output=True).returncode != 0:
-            self.skipTest("no sh")
         payload = {"tool_name": "Bash", "tool_input": {"command": "tail -f x.log"}}
         self.assertEqual(self.run_hook(payload, launcher=True).returncode, 2)
 

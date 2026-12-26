@@ -43,6 +43,14 @@ class FileTransferTests(unittest.TestCase):
     def receive(self, lines):
         return transfer.receive(self.manifest, self.batch(lines), self.incoming)
 
+    def test_powershell_utf8_bom_manifest_and_batch(self):
+        batch = self.batch(self.lines)
+        for path in (self.manifest, batch):
+            path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8-sig")
+        transfer.receive(self.manifest, batch, self.incoming)
+        transfer.assemble(self.incoming, self.dest)
+        self.assertEqual(self.dest.read_bytes(), self.data)
+
     def test_reordered_duplicate_packets_restore_exact_binary(self):
         self.receive(list(reversed(self.lines)) + self.lines[:1])
         result = transfer.assemble(self.incoming, self.dest)
