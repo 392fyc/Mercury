@@ -52,6 +52,7 @@ these must hold:
    - a worktree where `git status` fails, because its state is unknown;
    - an index with any `assume-unchanged` or `skip-worktree` entry (`git ls-files -v`), because these flags can hide
      edits from `git status`;
+   - a file in the directory of a submodule that is not checked out, because `git status` does not report it;
    - an untracked or changed symlink, a junction or another reparse point.
 3. **Not protected.** The branch is none of `main`, `master`, `develop`, the integration branch, the default branch that
    GitHub verifies and the branch that the local `origin/HEAD` names, even if the last two differ. Never rely on remote

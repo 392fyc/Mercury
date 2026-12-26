@@ -186,10 +186,26 @@ def last_changes(root, ref):
 
 def dirty_status(root):
     # Status can miss changes hidden by index flags. -v lowercases assume-unchanged tags; S is skip-worktree.
-    for item in git(root, "ls-files", "-v", "-z").split("\0"):
+    submodules = []
+    for item in git(root, "ls-files", "-v", "--stage", "-z").split("\0"):
         if item and item[0] in "Sabcdefghijklmnopqrstuvwxyz":
             flag = {"S": "skip-worktree", "s": "assume-unchanged and skip-worktree"}.get(item[0], "assume-unchanged")
             raise Unavailable(f"worktree index has {flag} entries; cleanliness cannot be verified")
+        if item[2:].startswith("160000 "):
+            submodules.append(item.split("\t", 1)[1])
+    # Status also misses files in the directory of a submodule that is not checked out. Never look behind a link.
+    for name in submodules:
+        path = Path(root)
+        try:
+            for part in name.split("/"):
+                path /= part
+                metadata(path)
+            if not os.path.lexists(path / ".git") and os.listdir(path):
+                return "dirty"
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except (OSError, ValueError) as exc:
+            raise Unavailable("could not inspect a submodule path") from exc
     # Ignore only the regenerable caches named in the worktree lifecycle guide.
     raw = git(root, "status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=all",
               "--ignore-submodules=none", "--no-renames")

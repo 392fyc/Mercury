@@ -528,7 +528,7 @@ A stepped-down peer stays stopped even if woken under a new session.
    steps. Include pending final reports. An accepted task without proof that it never started has an unknown effect:
    verify before repeating it.
 4. Run `step-down`, send available peers a `handover` naming the successor or `pending`, and stop sending. Leave your
-   entry for the successor.
+   entry for the successor. Only if you leave for good and nobody takes over, run `remove` instead.
 
 **When you take over:**
 

@@ -337,7 +337,7 @@ class AuditRules(unittest.TestCase):
             with self.subTest(tag=tag), patch.object(audit, "git", side_effect=[f"H ordinary\0{tag} file\0", ""]) as git:
                 with self.assertRaisesRegex(audit.Unavailable, f"index has {reason} entries"):
                     audit.dirty_status(ROOT)
-                git.assert_called_once_with(ROOT, "ls-files", "-v", "-z")
+                git.assert_called_once_with(ROOT, "ls-files", "-v", "--stage", "-z")
         with patch.object(audit, "git", side_effect=["H ordinary\0", ""]):
             self.assertEqual(audit.dirty_status(ROOT), "clean")
 
@@ -918,6 +918,10 @@ class NativeRetirement(unittest.TestCase):
                 git("-C", str(tree), "add", "outside-link")
                 self.assertTrue(git("-C", str(tree), "ls-files", "--stage", "outside-link").startswith("120000 "))
                 linked = True
+            # A submodule that is not checked out: Git records a commit and leaves an empty directory.
+            git("-C", str(tree), "update-index", "--add", "--cacheinfo", f"160000,{git('rev-parse', 'HEAD')},libs/library")
+            library = tree / "libs" / "library"
+            library.mkdir(parents=True)
             git("-C", str(tree), "commit", "--allow-empty", "-m", "feature tip")
             tip = git("rev-parse", "feature/topic")
             git("commit", "--allow-empty", "-m", "different squash commit")
@@ -976,6 +980,27 @@ class NativeRetirement(unittest.TestCase):
             expect_refusal(tree, "contains changes or ignored content")
             self.assertTrue(staged_proof.is_file())
             staged_proof.unlink()
+            hidden = library / "draft.md"  # Git status does not report a file here.
+            hidden.write_text("still working\n")
+            expect_refusal(tree, "contains changes or ignored content")
+            self.assertTrue(hidden.is_file())
+            hidden.unlink()
+            # A link on the way there is refused before the audit looks behind it.
+            elsewhere = root / "elsewhere"
+            (elsewhere / "library").mkdir(parents=True)
+            kept = elsewhere / "library" / "keep.md"
+            kept.write_text("not part of the worktree\n")
+            for link, target in ((library, elsewhere / "library"), (library.parent, elsewhere)):
+                link.rmdir()
+                if os.name == "nt":
+                    import _winapi
+                    _winapi.CreateJunction(str(target), str(link))
+                else:
+                    link.symlink_to(target, target_is_directory=True)
+                expect_refusal(tree, "linked or reparse path")
+                self.assertTrue(kept.is_file())
+                link.rmdir() if os.name == "nt" else link.unlink()
+            library.mkdir(parents=True)
             ignored = tree / ".private-result"
             ignored.mkdir()
             (ignored / "receipt.md").write_text("retain this\n")
