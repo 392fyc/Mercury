@@ -417,6 +417,9 @@ class StepsThatNeverRunOrNeverFail(unittest.TestCase):
             self.assertEqual(repo.analyse()[1][self.T], [])
 
     def test_a_swallowed_failure_inside_a_loop_does_not_count(self):
+        loop = 'for t in tests/test_a.py; do python "$t"; done'
+        self.assertDoesNotCount(workflow(loop + " || true"))
+        self.assertCounts(workflow(loop + " || exit 1"))
         loop = 'for t in tests/test_a.py; do\n  python "$t" || true\ndone'
         self.assertDoesNotCount(workflow(loop))
 

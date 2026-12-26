@@ -574,9 +574,11 @@ def check_git(args: list[str], depth: int, extra: frozenset, actions: dict) -> N
                        "-o", "--server-option", "--negotiation-tip", "--filter"):
                 next(operands, None)
                 continue
-            if arg == "--refmap":
-                arg = next(operands, "")
-            elif not arg.startswith("--refmap="):
+            # Git accepts unambiguous long-option prefixes.
+            option, sep, value = arg.partition("=")
+            if option in ("--refm", "--refma", "--refmap"):
+                arg = value if sep else next(operands, "")
+            else:
                 if arg.startswith("-"):
                     continue
                 if not have_repo:

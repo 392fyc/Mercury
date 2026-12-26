@@ -373,6 +373,8 @@ SHELL_BLOCKED = [
     ("bash", "git fetch --quiet origin main:main"),
     ("bash", "git fetch --refmap=refs/heads/main:refs/tmp/x origin main"),
     ("bash", "git fetch --refmap refs/heads/main:refs/tmp/x origin main"),
+    ("bash", "git fetch --refm=refs/heads/main:refs/tmp/x origin main"),
+    ("bash", "git fetch --refma refs/heads/main:refs/tmp/x origin main"),
     ("bash", "git submodule --quiet absorbgitdirs"),
     ("bash", "git submodule -q update --init"),
     ("bash", "git submodule foreach -q 'git push'"),
