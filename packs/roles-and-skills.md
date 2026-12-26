@@ -100,7 +100,8 @@ one from the project area, declares hooks that check a shell command before it r
   in the [task contract](core/docs/mercury-task-contract.md). If it finds no Python 3.8 or later or cannot run, it allows the
   command.
 - **Read-only guard**, with `readonly_guard: true`. It blocks commands that write. If it cannot run or fails, the command is
-  blocked.
+  blocked. Writing to `/dev/stdout` and `/dev/stderr` is allowed. If the host sends these to a log file, `> /dev/stderr` or `tee`
+  can empty that log, so write `>&2` instead.
 
 These hooks run only after the workspace trust dialog is accepted. The [maintainer notes](maintainer-notes.md#claude-code-hooks)
 have their limits by version.

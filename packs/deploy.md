@@ -125,11 +125,16 @@ The update is squash-merged at exactly the checked head, and only when all six c
      commit status or another app's check run with that name.
    - The project's own names may come from a check run of any app or from a commit status. The project must make sure that no
      untrusted writer can claim them. If several sources report a name, all of them must be green.
-6. `.mercury/config.json` on the base has not changed since the merge base. The pull request is open, not a draft, and GitHub
-   reports it mergeable. After a configuration change or on a conflict, the next publish run replaces the pull request. If GitHub has
-   not computed the answer yet, a later run looks again.
+6. At the time of the check, `.mercury/config.json` on the base has not changed since the merge base. The pull request is open, not
+   a draft, and GitHub reports it mergeable. After a configuration change or on a conflict, the next publish run replaces the pull
+   request. If GitHub has not computed the answer yet, a later run looks again.
 
 If a condition fails, the run prints the reason and does not merge. Credentials never appear in its output.
+
+GitHub merges only if the head is still the checked commit (`--match-head-commit`), but the base can move between the check and the
+merge. To rule that out, require
+[up-to-date branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+in the target repository.
 
 ### Changes an update may contain
 
