@@ -632,18 +632,22 @@ def command_hits(words: list[str], tests: list[str], wd: str) -> set[str]:
     return set()
 
 
+# A loop terminator starts a command. An argument such as `echo done` does not end the loop.
+LOOP_END = re.compile(r"(?:^|;)\s*done\b", re.M)
+
+
 def _statements(text: str) -> list[str]:
     """A `for ... done` loop is one statement, every other logical line is one."""
     lines = _logical_lines(text)
     out, i = [], 0
     while i < len(lines):
         line = lines[i]
-        if re.match(r"^\s*for\s+\w+\s+in\b", line) and not re.search(r"\bdone\b", line):
+        if re.match(r"^\s*for\s+\w+\s+in\b", line) and not LOOP_END.search(line):
             block = [line]
             i += 1
             while i < len(lines):
                 block.append(lines[i])
-                finished = re.match(r"^\s*done\b", lines[i])
+                finished = LOOP_END.search(lines[i])
                 i += 1
                 if finished:
                     break
@@ -664,9 +668,9 @@ def _effective_commands(line: str, last_only: bool):
 
 def _statement_hits(stmt: str, tests: list[str], wd: str, last_only: bool) -> set[str]:
     hits: set[str] = set()
-    loop = re.match(r"^\s*for\s+(\w+)\s+in\s+(.+?)\s*(?:;|\n)\s*do\b(.*?)\bdone\b", stmt, re.S)
+    loop = re.match(r"^\s*for\s+(\w+)\s+in\s+(.+?)\s*(?:;|\n)\s*do\b(.*?)" + LOOP_END.pattern, stmt, re.S | re.M)
     if loop:
-        if _swallowed(_commands(stmt[loop.end(3):]), 0):
+        if _swallowed(_commands("done" + stmt[loop.end():]), 0):
             return set()
         var, items, body = loop.groups()
         try:
