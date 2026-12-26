@@ -409,7 +409,7 @@ class MercuryToolTest(unittest.TestCase):
         src = tool.WorkTreeSource(self.src)
         master, src.master_hash = tool.load_master(src)
         selected, chash, extras, _ = tool.prepare_config(self.dst, master, None, False)
-        P = tool.plan(src, self.dst, selected, chash, extras, False, False)
+        P = tool.plan(src, self.dst, selected, chash, extras, False)
         old, new = ".mercury/packs/extra/note.txt", ".mercury/packs/extra/Note.txt"
         self.assertEqual(P.conflicts, [])
         self.assertEqual(P.deletes, [old])

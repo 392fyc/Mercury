@@ -1,118 +1,103 @@
 # Worktree and task directory inventory
 
-Run this read-only script at PR closeout and at handoff or session start. From the project checkout, run
-`python -B .mercury/packs/git-safe/scripts/worktree_audit.py`. Mercury itself uses
-`python -B packs/git-safe/scripts/worktree_audit.py`. It locates the main checkout through Git and includes its
-registered task worktrees, otherwise unchecked-out local branches, and direct task directories under `.tmp/`.
-Use Python 3.9 or newer. Add `--with-prs` to read PRs from the GitHub repository identified by `origin`
-with an authenticated GitHub CLI. GitHub SSH URLs over port 443 (`ssh://git@ssh.github.com:443/<owner>/<repo>`,
-with or without `.git`) are also recognized. Use `--json` for machine-readable output. PR lookups have a deadline.
-The inventory looks up branches first, in GitHub GraphQL batches of up to 25 branch names. Each branch needs
-one complete page (up to 25 PRs) with verified repository and branch details. Same-named PRs from a different
-head repository are omitted before classification. If all PRs in a verified page are from forks, the branch has
-no same-repository PR. An incomplete or failed result is unknown for the affected branches; it does not invalidate
-other verified results. The audit only looks up
-a task directory's linked PR if none of its listed worktrees is still registered, using the remaining lookup time.
-Skipped or unavailable lookups are reported as unknown. The exact release check still looks up just its
-specified branch and requires a complete PR result.
+Each task works in its own Git worktree, a separate checkout under `.worktrees/`, and may keep ignored files in
+`.tmp/<task>/`. This page says how to list what is left over, when it may be removed and how. Read
+[Worktree audit details](worktree-audit-details.md) when a result surprises you or a command refuses.
 
-- **Keep and report.** Keep work with changes or retained ignored content, recent or unknown activity, an open PR,
-  a lock, or an uncertain owner or path. The audit and guarded retirement keep worktrees with any
-  `assume-unchanged` or `skip-worktree` index entries: these flags can hide changes from `git status`.
-  A symlink is eligible only if Git tracks it as a symlink, its target matches the indexed target, and the
-  worktree passes the normal clean-tree checks. The audit does not descend through the link. On a case-insensitive
-  file system, a path that differs from the index only in letter case or Unicode canonical form (as macOS
-  may store a decomposed name) is accepted when exactly one index entry
-  matches it that way and both spellings name the same directory entry: at each differing component the
-  index spelling is not listed as an entry of its own (a hard link would be) and resolves, without following
-  the final link, to the same object. Untracked or
-  changed symlinks and junctions or other reparse points (special Windows filesystem entries) block retirement.
-  If `.worktrees/` itself is a link or junction, the inventory marks it and the registered checkouts beneath
-  it as `KEEP` without inspecting those checkouts. The rest of the inventory is still listed, and the exact
-  release check refuses retirement while the root is linked.
-  Conflicting owner markers and detached HEAD (no named branch) block
-  retirement; detached checkouts with changes are also flagged. The multiple-worktrees-for-one-Issue flag is a hint
-  for the owner, not a blocker for a named-branch checkout whose own PR is merged and that passes the other checks.
-  Activity fields identify the source of each timestamp. Directory timestamps alone do not
-  establish inactivity. The ahead count compares against the locally recorded integration ref and can be positive
-  after a squash merge. Guarded retirement requires a merged PR record, independent of the count.
-- **Needs user confirmation.** Old closed unmerged PRs, old branches without a PR that have unmerged commits
-  or were cut but never advanced, and unmarked task directories can be listed for confirmation. For an old
-  branch with no PR, a recorded creation commit different from its current tip, and no commits ahead of the
-  locally recorded `origin/<integration>` branch, `CONFIRM` points to the project's targeted cleanup
-  procedure for individual verification. That finding does not qualify the branch for `retire-worktree`.
-  A marked task directory is `CONFIRM` when an online lookup verifies its linked PR was merged and none of
-  the worktrees in its marker is still registered. Without that evidence (including offline or unknown PR
-  state), it stays `KEEP`.
-  Nothing in this class is automatically removed.
-- **Retirement candidate.** The audit lists structurally eligible items as `RETIRE-CANDIDATE` and names the merged
-  PR. The item still needs release confirmation. At closeout, the integrator supplies the exact branch,
-  full commit ID, merged PR number
-  and registered worktree path after confirming the current users released it and preserving required ignored
-  evidence. A Git lock or known use by another session blocks retirement. A Paseo cwd match is evidence of
-  possible use. A session may also work from another cwd through an absolute path.
-- **Excluded.** The inventory lists the main checkout, protected branches, long-lived or out-of-scope worktrees,
-  and reserved tool directories as `EXCLUDE`. Protected names include `main`, `master`, `develop`, the
-  integration branch, the GitHub-verified default branch and the branch named by local `origin/HEAD`,
-  even if the last two differ.
+## List what is left
 
-From the main checkout, the authorized integrator uses the controlled entry for each exact released task:
+Run this read-only script from the project checkout at PR closeout and at handoff or session start:
 
 ```powershell
-powershell -File .mercury/packs/git-safe/scripts/git-safe.ps1 retire-worktree <branch> <full-head> <merged-pr> -WorktreePath <absolute-path>
+python -B .mercury/packs/git-safe/scripts/worktree_audit.py --with-prs
 ```
 
-Omit `-WorktreePath` only when the branch has no registered checkout. The command verifies an exact merged
-same-repository PR targeting the integration branch or the default branch verified by GitHub. If GitHub
-cannot confirm the default branch, the command keeps everything; the read-only audit then considers only
-PRs into the integration branch for `RETIRE-CANDIDATE`. The protected names above cannot be retired.
-The command also verifies the local tip and clean, registered,
-unlocked paths in the task worktree root. It uses non-force worktree removal and ordinary branch deletion.
-If Git refuses ordinary branch deletion only because the branch is not fully merged, as after a squash or rebase
-merge, the command deletes it right away with `git update-ref -d`. Git compares the tip in that same step, so a
-branch that gained a commit is kept; the branch's configuration is removed too. Any other
-refusal, such as a worktree that is rebasing or bisecting the branch, keeps the branch. The command keeps worktrees with submodule repository data for the
-project's verified, separately scoped submodule procedure. The retirement command never deletes remote branches
-or task temporary directories. The audit only lists `.tmp/` directories; their owners follow the project's
-cleanup rules.
+It needs Python 3.9 or newer. `--with-prs` looks up pull requests in the GitHub repository that `origin` names. It needs
+an authenticated GitHub CLI and has a deadline. Without it, and for a lookup that was skipped or failed, the PR state is
+unknown. `--json` prints machine-readable output.
 
-The guarded entry resolves `python` on Windows. Elsewhere it prefers `python3` and uses `python` only if
-`python3` is absent. A failed check stops retirement without retrying another interpreter. The diagnostic
-identifies the pending operation, command name and native exit code when available. On Windows, exit
-9009 can indicate a Store alias in place of a working Python interpreter. For exit 2, the audit distinguishes
-invalid arguments, a mismatched release target, and known inventory failures such as a branch or worktree
-changing during the PR lookup. Unknown failures use a generic diagnostic. The diagnostic omits raw output
-and local paths. For a refusal, use the read-only preview below to inspect the details locally. If the
-worktree was already removed, check the remaining branch without `--released-path` or `--caller-path`.
+The script lists the registered worktrees, the local branches that are not checked out and the directories directly
+under `.tmp/`. Each gets one class:
 
-Leave the target worktree before invoking retirement. Its released checkout and branch must stay released
-until the command ends. Git's final commands follow the checks in separate operations, so a concurrent writer
-could still add ignored content or move the tip between the last check and removal. An agent with new work
-must wait for retirement to finish before it reuses that checkout or branch name.
+| Class | What is in it | What you do |
+|---|---|---|
+| `KEEP` | Changes or ignored content, recent (under seven days) or unknown activity, an open pull request, unknown PR state, a lock, an uncertain owner or path, conflicting owner markers, or a detached HEAD (no named branch). | Keep it and report the reason. |
+| `CONFIRM` | An old branch whose pull request was closed unmerged; an old branch without one that has unmerged commits or never advanced; an unmarked task directory; a marked one whose linked pull request was verified as merged online and whose worktrees are all unregistered. | Get the user's confirmation. The owner reviews a marked task directory. Nothing here is removed automatically. |
+| `RETIRE-CANDIDATE` | A branch whose tip is contained in a merged pull request, which the output names. | Confirm the release, then [retire it](#retire-a-released-task). |
+| `EXCLUDE` | The main checkout, protected branches, long-lived worktrees or ones outside `.worktrees/`, and reserved tool directories. | Leave it alone. |
 
-To preview the exact release without writing, pass `--released <branch> <full-head> <merged-pr>` to the
-audit, with `--released-path <absolute-path>` when the branch still has a registered checkout.
-The preview succeeds only for an eligible release.
+- An old branch with no pull request, a tip that differs from its recorded creation commit and no commits ahead of the
+  locally recorded `origin/<integration branch>` is also `CONFIRM`. Verify each one with the project's targeted cleanup
+  procedure. This finding does not qualify it for `retire-worktree`.
+- A merged pull request that contains the tip counts before the activity: a branch merged today can be a
+  `RETIRE-CANDIDATE`. It still needs the owner's release and all checks below.
+- Several worktrees for one Issue are flagged as a hint for the owner. The flag does not block a named-branch checkout
+  whose own pull request is merged and that passes the other checks.
+
+## Retire a released task
+
+Only the authorized integrating agent retires work, through the retirement entry of the project it works in. All of
+these must hold:
+
+1. **Merged.** The branch tip equals, or is an ancestor of, the head commit of a merged pull request
+   (`gh pr list --state merged --head <branch> --json headRefOid`, then
+   `git merge-base --is-ancestor <tip> <headRefOid>`). That pull request comes from the same repository and went into the
+   integration branch or the default branch that GitHub verifies. This also covers squash and rebase merges. Commits
+   added after that head are not covered, so a branch that has them is kept.
+2. **Clean.** The path is a registered, unlocked worktree root (`git worktree list --porcelain`) directly under
+   `.worktrees/` that checks out exactly that branch. `git status --porcelain --ignored` shows no staged, unstaged or
+   untracked files, and no ignored files other than regenerable caches (`__pycache__/`, `.pytest_cache/`, `*.pyc`). Plain
+   `git worktree remove` also deletes ignored files such as `.handoff/`, `.tmp/` or a local `.env`, which `git status`
+   alone does not show. Also not clean:
+   - a worktree where `git status` fails, because its state is unknown;
+   - an index with any `assume-unchanged` or `skip-worktree` entry (`git ls-files -v`), because these flags can hide
+     edits from `git status`;
+   - a file in the directory of a submodule that is not checked out, because `git status` does not report it;
+   - an untracked or changed symlink, a junction or another reparse point.
+3. **Not protected.** The branch is none of `main`, `master`, `develop`, the integration branch, the default branch that
+   GitHub verifies and the branch that the local `origin/HEAD` names, even if the last two differ. Never rely on remote
+   branch protection to stop a deletion.
+4. **Released.** The current users released the exact checkout and branch tip, and required ignored evidence was
+   preserved. An open pull request, a Git lock or known use by another session blocks retirement. A Paseo agent whose
+   working directory (cwd) matches the checkout is evidence of possible use. A session may also work there from another
+   directory through an absolute path.
+
+Leave the target worktree first. Then run from the main checkout:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .mercury/packs/git-safe/scripts/git-safe.ps1 retire-worktree <branch> <full-head> <merged-pr> -WorktreePath <absolute-path>
+```
+
+- Omit `-WorktreePath` only when the branch has no registered checkout.
+- To preview without writing, run the audit in the root of the main checkout with
+  `--released <branch> <full-head> <merged-pr>`, and add `--released-path <absolute-path>` when the branch still has a
+  registered checkout. The preview succeeds only for an eligible release.
+- The command removes the worktree without force and deletes the local branch only at exactly that tip. It never deletes
+  remote branches or task temporary directories.
+- If GitHub cannot confirm the default branch, the command keeps everything. It also keeps a worktree with submodule
+  repository data, for the project's verified, separately scoped submodule procedure.
+- Keep the checkout and branch released until the command ends. Its last check and the removal are separate steps, so a
+  concurrent writer could still add ignored content or move the tip in between. An agent with new work waits for
+  retirement to finish before it reuses that checkout or branch name.
+- When it refuses, keep the work and report the reason.
 
 ## Task directory ownership
 
-When creating a task's ignored `.tmp/<task>/`, the task owner writes an `owner.json` beside its evidence:
+When you create a task's ignored `.tmp/<task>/`, write an `owner.json` beside its evidence:
 
 ```json
 {"schema_version": 1, "issue": "owner/repository#123", "pr": 456, "worktrees": ["feature-checkout"]}
 ```
 
-Set `issue` to the fully qualified Issue. `pr` is an optional PR number in the same repository.
-`worktrees` names the task's registered directories directly under `.worktrees/`. Omit it for tasks with
-no checkout. Record all paths if an Issue has parallel deliveries. The marker records attribution and
-supplies no clearance to delete.
-Only add a marker to a pre-existing task directory when records establish its owner. This audit never edits
-the markers or infers ownership from a directory name.
+- `issue`: the fully qualified Issue.
+- `pr`: optional, a pull request number in the same repository.
+- `worktrees`: the task's registered directories directly under `.worktrees/`, all of them if the Issue has parallel
+  deliveries. Omit it for a task without a checkout.
 
-The script lists `.tmp/msg/` as excluded and leaves its contents alone. Projects list other long-lived tool directories by exact name under
-`params.retained_task_dirs` in `.mercury/config.json`. Use direct child names with letters, digits, underscore,
-dot or hyphen, starting with a letter, digit or underscore, with no trailing dot. The script reads marker files
-only from ordinary directories and skips links and reparse points. If `.tmp/` itself is linked, not a
-regular directory, or otherwise not inspectable, the inventory reports one `KEEP` entry for `.tmp/` and still
-lists Git worktrees and branches. The exact release check refuses in that case because it cannot verify
-ownership. Downstream agents use the audit and their authorized retirement entry in their own project.
+The marker records who the directory belongs to. It is no clearance to delete. Add one to an existing directory only
+when records establish its owner. The audit only lists `.tmp/` directories. It never edits markers or infers an owner
+from a directory name. Only the owner cleans a directory up, under the project's cleanup rules.
+
+`.tmp/msg/` is always excluded. A project lists other long-lived tool directories by exact name in
+`params.retained_task_dirs` of `.mercury/config.json`: direct child names of letters, digits, `_`, `.` and `-`, starting
+with a letter, digit or `_`, with no trailing dot.

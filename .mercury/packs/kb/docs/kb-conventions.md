@@ -1,88 +1,69 @@
 # Knowledge-base conventions
 
-Start at the project's KB root README. It routes a task to the first document to read and names the
-authoritative file or system. Check the applicable rules, decisions and task evidence before editing.
-Track task progress in Issues. A project may keep its own milestone or progress page.
+Start at the project's KB root README. It names the first document to read for a task and the authoritative file or
+system. Check the applicable rules, decisions and task evidence before editing.
 
 ## What belongs in the KB
 
-Choose by the reader's question. Projects choose the directory names.
+Choose the class by the reader's question. Projects choose the directory names.
 
-| Class | Read it to learn | Maintain |
+| Class | Question | Content |
 |---|---|---|
-| Rule | What must hold? | A short constraint, its scope and the decision behind it. Leave implementation details in code. |
+| Rule | What must hold? | A short constraint, its scope and the decision behind it. Implementation details stay in code. |
 | Guide | How do I do this and verify it? | Steps, checks and recovery. Refer to the rule for policy. |
-| Decision | Why did we choose this? | Date, outcome, scope, user's words and source. Link the evidence behind the choice. |
+| Decision | Why did we choose this? | Date, outcome, scope, the user's words, source, and a link to the evidence. |
 | Evidence | What observation supports the choice? | Method, inputs or version, observations, limits and how to recheck them. |
 
-Keep evidence only while a current rule or decision cites it and it can still be checked. Review both
-conditions when the claim changes. An index listing alone supplies no rationale. Fold durable conclusions
-from plans, specifications, investigations and incidents into the relevant class, carry over their limits
-and cite the original at a fixed commit. Remove spent plans and outdated text with all obsolete links
-in the same PR. Keep task logs with the task.
-
-Maintain one register row per decision in force with a stable identifier, date, outcome and source.
-A short retirement can fit in a single row with the user's words and a permanent source link.
-Otherwise keep the words in the decision or its cited Issue or PR. When a decision is overturned,
-remove the old row and record, preserve required sources at fixed commits and never reuse its ID.
+- Keep evidence only while a current rule or decision cites it and it can still be checked. Review both conditions when
+  the claim changes. A listing in an index is not a citation.
+- Fold durable conclusions from plans, specifications, investigations and incidents into the right class with their
+  limits, and cite the original at a fixed commit. In the same PR remove spent plans, outdated text and every link to
+  them. Task logs stay with the task.
+- Keep one register row per decision in force, with a stable identifier, date, outcome and source. A short retirement can
+  be a single row with the user's words and a permanent source link. Otherwise the words stay in the decision or its cited
+  Issue or PR. When a decision is overturned, remove its row and record, preserve required sources at fixed commits and
+  never reuse its ID.
 
 ## Finding things
 
-- Keep only the entry README and directories at the KB root. For each kind of work, give the task,
-  first read and authority. Link the rules, decision register and each direct subdirectory.
-- Each directory has a `README.md` with its purpose and starting points. Link its subdirectories and
-  list each local Markdown document in a table. Link the document in the first cell. Give it a
-  `Status` or `状态` column and one line on when to read it. Keep status only in this index.
-  `current` / `现行` is a basis for work. `draft` / `草稿` belongs to open work and cannot govern it.
-- Numbers are optional. Use a number only once per directory. A leading `YYYY-MM-DD-` is exempt from numbering.
-  Keep no archive or history directory.
-  Git history, Issues and PRs hold history. For past wording use links such as
+- **KB root.** It holds only the entry README and directories. For each kind of work the README gives the task, first read
+  and authority. It links the rules, the decision register and each direct subdirectory.
+- **Directory index.** Each directory has a `README.md` with its purpose and starting points. It links subdirectories and
+  lists each local Markdown document in a table: the link in the first cell, a `Status` or `状态` column, and one line on
+  when to read it. Keep status only there. `current` / `现行` is a basis for work. `draft` / `草稿` belongs to open work and
+  cannot govern it.
+- **Names.** Numbers are optional; use each only once per directory. A leading `YYYY-MM-DD-` does not count as one.
+- **History.** Keep no archive or history directory. Git history, Issues and PRs hold it. For past wording link to
   `https://github.com/<owner>/<repo>/blob/<sha>/<path>`.
-- Use relative Markdown links inside the KB. In Obsidian disable **Use [[Wikilinks]]** for new links.
-  Check anchors and references from outside the KB when moving or removing a page.
+- **Links.** Use relative Markdown links inside the KB. In Obsidian disable **Use [[Wikilinks]]** for new links. Before
+  moving or removing a page, check anchors and references from outside the KB.
 
 ## Task record
 
-Use the existing Issue and PR. A few sentences can cover a small task. No separate document or
-fixed set of headings is required.
+Track task progress in the Issue; a project may also keep its own milestone or progress page. A few sentences can cover a
+small task. No separate document or fixed set of headings is required.
 
-1. In the **Issue**, explain why the problem matters, the goal and acceptance criteria, constraints,
-   exclusions, governing documents, short plan and key evidence. Cite decisive research or describe
-   the observation behind the change. Record plans and decisions for long work in Issue comments.
-   Link any detailed spec and plan under `docs/superpowers/`
-   from that short record. Follow the approval order in `.mercury/packs/superpowers/docs/workflow.md`.
-   Index these working documents as drafts until approved. The four durable classes still apply.
-2. In the **PR**, reference the Issue, describe actual changes and deviations, and give a command or
-   observation and result for each criterion. Note skipped tests and remaining uncertainty.
-   Without a PR, put these results in the Issue's closing comment.
-3. Update affected KB text and indexes with the change. Include a `KB:` line listing updated or deleted
-   documents or `KB: no impact` with a reason. With git-safe, pre-merge checks the Issue reference,
-   nonempty KB line and separate `Open:` entry. Review verifies the substance.
-   Mercury's automatic update PR follows the deploy workflow instead. Its source commit, changed files
-   and checks lead back to the upstream work.
+1. **Issue.** Explain why the problem matters, the goal and acceptance criteria, constraints, exclusions, governing
+   documents, short plan and key evidence: cite decisive research or describe the observation behind the change. Record
+   plans and decisions for long work in comments. Link any detailed spec and plan under `docs/superpowers/` from the short
+   plan, follow the approval order in `.mercury/packs/superpowers/docs/workflow.md`, and index them as drafts until
+   approved. They are working documents, not a fifth class.
+2. **PR.** Reference the Issue, describe actual changes and deviations, and give a command or observation and its result
+   for each criterion. Note skipped tests and remaining uncertainty. Without a PR, put these results and where
+   their evidence is in the Issue's closing comment.
+3. **KB.** Update affected KB text and indexes with the change. Add a `KB:` line listing updated or deleted documents, or
+   `KB: no impact` with a reason. With git-safe, `pre-merge` checks the Issue reference, a nonempty `KB:` line and the
+   separate `Open:` entry. Review verifies the substance.
 
-## Project ownership and updates
-
-Mercury updates these conventions, the checker and example templates under `.mercury/packs/kb/` and its
-managed instructions. Extend in project docs, outside the AGENTS.md markers, in the project's
-`.mercury/gate.json`, local skills and copied templates. Reference shared policy at its installed path.
-The installer leaves project KB content and project task templates alone.
-
-When adopting or updating templates, compare `templates/issue-task.md` with `.github/ISSUE_TEMPLATE/task.md`
-and `templates/pull_request_template.md` with `.github/pull_request_template.md`. Carry over the Issue prompts
-for purpose, constraints, plan and evidence and the PR prompts for changes, deviations and results by
-criterion. Preserve local fields and the Issue reference, `Open:` and `KB:` lines.
+Mercury's automatic update PR follows the deploy workflow instead. Its source commit, changed files and checks lead back
+to the upstream work.
 
 ## Checks
 
-Run `python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>` in CI. It checks UTF-8, README placement,
-indexes, statuses, directory links, numbering, archive names and local Markdown and wiki link targets.
-It skips code and HTML comments. It cannot validate anchors, outside references or factual accuracy.
-Exit codes are 0 for success, 1 for structural problems and 2 for invalid input.
+Run `python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>` in CI. It checks UTF-8, README placement, indexes,
+statuses, numbering, archive names and the targets of inline Markdown links and wikilinks. It does not check
+reference-style links, anchors, outside references or facts. Review reference-style links by hand. It exits 0 for
+success, 1 for structural problems and 2 for invalid input.
 
-Optionally append `--warn-uncited-evidence EVIDENCE RULES DECISIONS`, naming three separate directory
-trees relative to the KB root, for example `04-research 01-rules 03-decisions`. This reports evidence
-pages without a direct local link from a current rule or decision document. Indexes, drafts as sources,
-external links and ambiguous bare wiki names do not establish a citation. Review register-only citations
-manually. Missing or overlapping trees produce a warning and skip only this check. Warnings alone
-exit 0. Use the default check for layouts mixing classes in one tree.
+Read [kb-maintenance.md](kb-maintenance.md) to get warnings about uncited evidence, to extend these conventions in a
+project, or to adopt or update the task and PR templates.

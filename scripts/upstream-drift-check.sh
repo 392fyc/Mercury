@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# Upstream drift check — aggregates upstream-manifest.json from all deployment
-# layers and checks whether each cherry-picked artifact's upstream file has
-# changed since its baseline (the accepted review, else the import).
-#
-# Manifest discovery (merged in order):
-#   project-scope: $REPO_ROOT/.mercury/state/upstream-manifest.json
-#   user-scope:    ~/.claude/upstream-manifest.json  (if present)
+# Check the project's .mercury/state/upstream-manifest.json against upstream.
+# The baseline is the accepted review or, by default, the original import.
 #
 # Compares upstream file blob SHA at the baseline (accepted_upstream_sha when an
 # accept-as-owned decision recorded one, else the import SHA) vs current HEAD.
@@ -60,7 +55,6 @@ done
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT_MANIFEST="$REPO_ROOT/.mercury/state/upstream-manifest.json"
-USER_MANIFEST="${HOME}/.claude/upstream-manifest.json"
 
 for cmd in jq gh; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -69,23 +63,20 @@ for cmd in jq gh; do
   fi
 done
 
-# Discover and merge manifests from all layers
-manifest_files=()
-[[ -f "$PROJECT_MANIFEST" ]] && manifest_files+=("$PROJECT_MANIFEST")
-[[ -f "$USER_MANIFEST" ]]    && manifest_files+=("$USER_MANIFEST")
-
-if [[ ${#manifest_files[@]} -eq 0 ]]; then
-  echo "ERROR: no manifest found at project ($PROJECT_MANIFEST) or user ($USER_MANIFEST) level" >&2
-  exit 5  # no manifest to check — distinct from the 1/2 drift codes
+if [[ ! -f "$PROJECT_MANIFEST" ]]; then
+  echo "ERROR: project manifest not found" >&2
+  exit 5
+fi
+WB_TMP=""
+MANIFEST=""
+trap 'rm -f ${MANIFEST:+"$MANIFEST"} ${WB_TMP:+"$WB_TMP"}' EXIT
+# Check one copy: the manifest can change while the upstream queries run.
+if ! MANIFEST="$(mktemp)" || ! cp "$PROJECT_MANIFEST" "$MANIFEST"; then
+  echo "ERROR: cannot copy the project manifest" >&2
+  exit 5
 fi
 
-# Merge all manifest arrays into one temporary file
-MERGED="$(mktemp)"
-WB_TMP=""
-trap 'rm -f "$MERGED" "${WB_TMP:-}"' EXIT
-jq -s 'add' "${manifest_files[@]}" > "$MERGED"
-
-count=$(jq 'length' "$MERGED")
+count=$(jq 'length' "$MANIFEST")
 
 echo "Upstream drift check — $count artifacts"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -95,11 +86,11 @@ clean=0; changed=0; gone=0; skipped=0; errors=0
 scope_project=0; scope_user=0; scope_unknown=0
 
 for ((i=0; i<count; i++)); do
-  local_path=$(jq -r ".[$i].path" "$MERGED")
-  scope=$(jq -r ".[$i].scope // \"project\"" "$MERGED")
-  upstream_repo=$(jq -r ".[$i].upstream_repo" "$MERGED")
-  upstream_path=$(jq -r ".[$i].upstream_path" "$MERGED")
-  recorded_sha=$(jq -r ".[$i].upstream_sha_at_import" "$MERGED")
+  local_path=$(jq -r ".[$i].path" "$MANIFEST")
+  scope=$(jq -r ".[$i].scope // \"project\"" "$MANIFEST")
+  upstream_repo=$(jq -r ".[$i].upstream_repo" "$MANIFEST")
+  upstream_path=$(jq -r ".[$i].upstream_path" "$MANIFEST")
+  recorded_sha=$(jq -r ".[$i].upstream_sha_at_import" "$MANIFEST")
 
   # Tally scope counts — whitelist-validated
   case "$scope" in
@@ -119,7 +110,7 @@ for ((i=0; i<count; i++)); do
 
   # An entry whose upstream file was deliberately left behind after upstream removed it
   # records `upstream_removed: true`; it is acknowledged, not drift (#668).
-  if [[ "$(jq -r ".[$i].upstream_removed // false" "$MERGED")" == "true" ]]; then
+  if [[ "$(jq -r ".[$i].upstream_removed // false" "$MANIFEST")" == "true" ]]; then
     echo "SKIP (upstream removed; kept by decision)"
     skipped=$((skipped + 1))
     continue
@@ -136,7 +127,7 @@ for ((i=0; i<count; i++)); do
   # `accepted_upstream_sha`; drift is measured from there, so an accepted change is not
   # reported again every month (#549). `upstream_sha_at_import` keeps the provenance.
   # An empty string counts as unset: `?ref=` would read the default branch and hide all drift.
-  baseline_sha=$(jq -r "(.[$i].accepted_upstream_sha // \"\") as \$a | if \$a == \"\" then .[$i].upstream_sha_at_import else \$a end" "$MERGED")
+  baseline_sha=$(jq -r "(.[$i].accepted_upstream_sha // \"\") as \$a | if \$a == \"\" then .[$i].upstream_sha_at_import else \$a end" "$MANIFEST")
 
   # URL-encode upstream_path to handle spaces, #, ? and other special characters
   encoded_path=$(jq -rn --arg p "$upstream_path" '$p | @uri')
@@ -178,36 +169,34 @@ echo "Scopes:  project=$scope_project  user=$scope_user  unknown=$scope_unknown"
 if [[ "$errors" -gt 0 ]]; then exit 4; fi
 
 # --write-back: stamp last_drift_check on every PROJECT-manifest entry to record
-# that a drift review ran on this date. Only the project manifest is rewritten
-# (the user-scope manifest, if any, is left to its own owner). A single run
-# examines every project entry, so all are stamped uniformly with the run date.
+# that a drift review ran on this date. All project entries receive the same date.
 # Semantics: last_drift_check = "when last reviewed", independent of the per-run
 # CLEAN/CHANGED status (which is transient and re-derivable by re-running).
 if [[ "$WRITE_BACK" -eq 1 ]]; then
-  if [[ -f "$PROJECT_MANIFEST" ]]; then
-    run_date="$(date -u +%Y-%m-%d)"
-    # Create the rewrite temp in the manifest's OWN directory so `mv` is a
-    # same-filesystem ATOMIC rename — a temp in $TMPDIR could be on a different
-    # mount, degrading mv to a non-atomic cross-device copy that can expose a
-    # partially written manifest. Every write-back step (count, mktemp, jq, mv)
-    # is guarded to exit 3 ("write-back failed") rather than leaking jq/mv's
-    # native status — under `set -e` that status (e.g. mv→1) could otherwise be
-    # mistaken by a caller for the CHANGED (1) drift code.
-    manifest_dir="$(dirname "$PROJECT_MANIFEST")"
-    proj_count=$(jq 'length' "$PROJECT_MANIFEST") || {
-      echo "ERROR: write-back failed (cannot count manifest) — manifest unchanged" >&2; exit 3; }
-    WB_TMP="$(mktemp "$manifest_dir/.drift-wb.XXXXXX")" || {
-      echo "ERROR: write-back failed (cannot create temp in $manifest_dir) — manifest unchanged" >&2; exit 3; }
-    if jq --arg d "$run_date" 'map(.last_drift_check = $d)' "$PROJECT_MANIFEST" > "$WB_TMP" \
-       && mv "$WB_TMP" "$PROJECT_MANIFEST"; then
-      echo "write-back: stamped last_drift_check=$run_date on $proj_count project-manifest entries"
-    else
-      rm -f "$WB_TMP"
-      echo "ERROR: write-back failed (jq/mv error) — manifest left unchanged" >&2
-      exit 3
-    fi
+  run_date="$(date -u +%Y-%m-%d)"
+  # Create the rewrite temp in the manifest's OWN directory so `mv` is a
+  # same-filesystem ATOMIC rename — a temp in $TMPDIR could be on a different
+  # mount, degrading mv to a non-atomic cross-device copy that can expose a
+  # partially written manifest. Every write-back step (mktemp, jq, cmp, mv)
+  # is guarded to exit 3 ("write-back failed") rather than leaking jq/mv's
+  # native status — under `set -e` that status (e.g. mv→1) could otherwise be
+  # mistaken by a caller for the CHANGED (1) drift code.
+  manifest_dir="$(dirname "$PROJECT_MANIFEST")"
+  WB_TMP="$(mktemp "$manifest_dir/.drift-wb.XXXXXX")" || {
+    echo "ERROR: write-back failed (cannot create temp in $manifest_dir) — manifest unchanged" >&2; exit 3; }
+  if ! jq --arg d "$run_date" 'map(.last_drift_check = $d)' "$MANIFEST" > "$WB_TMP"; then
+    echo "ERROR: write-back failed (jq error) — manifest left unchanged" >&2; exit 3
+  fi
+  # Compare last: only checked entries get the date, and an edit made during the run stays.
+  if ! cmp -s "$MANIFEST" "$PROJECT_MANIFEST"; then
+    echo "ERROR: write-back failed (the manifest changed during the check) — manifest left unchanged" >&2; exit 3
+  fi
+  if mv "$WB_TMP" "$PROJECT_MANIFEST"; then
+    echo "write-back: stamped last_drift_check=$run_date on $count project-manifest entries"
   else
-    echo "write-back: no project manifest at $PROJECT_MANIFEST — nothing to stamp" >&2
+    rm -f "$WB_TMP"
+    echo "ERROR: write-back failed (mv error) — manifest left unchanged" >&2
+    exit 3
   fi
 fi
 

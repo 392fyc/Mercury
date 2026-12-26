@@ -37,7 +37,6 @@ indexes and retires spent plans. Preparing these directories does not activate t
 [The comparison and verdict](../04-research/kb-framework-2026-12.md) explain why a single map, small
 task record and project-owned extensions fit the observed repositories.
 [The lookup trial](../04-research/agent-lookup-measurement-2026-11.md) distinguishes finding a page
-from using the right answer. [Monitor validation](../04-research/harness-monitor-validation-2026-11.md)
-bounds what recorded tool calls can prove. Check both before claiming a recall improvement.
+from using the right answer. A recorded tool call proves neither. Check the trial before claiming a recall improvement.
 The [research discussion](https://github.com/392fyc/Mercury/issues/888#issuecomment-7883294434) leaves
 broader AGENTS.md trimming to a separate decision after testing the entry.

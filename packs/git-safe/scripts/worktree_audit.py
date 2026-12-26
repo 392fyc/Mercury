@@ -184,12 +184,36 @@ def last_changes(root, ref):
         return None, None
 
 
+def submodule_name(name):
+    """Decode a submodule path from the index. Windows cannot name a checkout whose path is not UTF-8."""
+    decoded = index_name(name)
+    if os.name == "nt" and decoded != name.decode("utf-8", "replace"):
+        raise Unavailable("could not inspect a submodule path")
+    return decoded
+
+
 def dirty_status(root):
     # Status can miss changes hidden by index flags. -v lowercases assume-unchanged tags; S is skip-worktree.
-    for item in git(root, "ls-files", "-v", "-z").split("\0"):
-        if item and item[0] in "Sabcdefghijklmnopqrstuvwxyz":
-            flag = {"S": "skip-worktree", "s": "assume-unchanged and skip-worktree"}.get(item[0], "assume-unchanged")
+    submodules = []
+    for item in git(root, "ls-files", "-v", "--stage", "-z", raw=True).split(b"\0"):
+        if item and item[0] in b"Sabcdefghijklmnopqrstuvwxyz":
+            flag = {"S": "skip-worktree", "s": "assume-unchanged and skip-worktree"}.get(chr(item[0]), "assume-unchanged")
             raise Unavailable(f"worktree index has {flag} entries; cleanliness cannot be verified")
+        if item[2:].startswith(b"160000 "):
+            submodules.append(submodule_name(item.split(b"\t", 1)[1]))
+    # Status also misses files in the directory of a submodule that is not checked out. Never look behind a link.
+    for name in submodules:
+        path = Path(root)
+        try:
+            for part in name.split("/"):
+                path /= part
+                metadata(path)
+            if not os.path.lexists(path / ".git") and os.listdir(path):
+                return "dirty"
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except (OSError, ValueError) as exc:
+            raise Unavailable("could not inspect a submodule path") from exc
     # Ignore only the regenerable caches named in the worktree lifecycle guide.
     raw = git(root, "status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=all",
               "--ignore-submodules=none", "--no-renames")
@@ -310,12 +334,8 @@ def check_worktree_paths(path):
     if any(targets[oid] != target for oid, target in checks):
         raise Unavailable("untracked or changed symlink")
     for name in submodules:
-        decoded = index_name(name)
-        if os.name == "nt" and decoded != name.decode("utf-8", "replace"):
-            # Windows cannot name the checkout from bytes that are not UTF-8, so absence cannot be shown.
-            raise Unavailable("could not inspect a submodule path")
         try:
-            os.lstat(path / decoded / ".git")
+            os.lstat(path / submodule_name(name) / ".git")
         except (FileNotFoundError, NotADirectoryError):
             continue
         except (OSError, ValueError) as exc:

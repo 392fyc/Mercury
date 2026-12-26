@@ -18,7 +18,7 @@ $nativeReceiptSpecified = $PSBoundParameters.ContainsKey("NativeReviewReceipt")
 if ($nativeReceiptSpecified -and $Action -ne "pre-merge") {
   throw "-NativeReviewReceipt is valid only with the pre-merge action."
 }
-if ($nativeReceiptSpecified -and [string]::IsNullOrWhiteSpace($NativeReviewReceipt)) {
+if ($Action -eq "pre-merge" -and [string]::IsNullOrWhiteSpace($NativeReviewReceipt)) {
   throw "-NativeReviewReceipt must name a local JSON receipt file."
 }
 
@@ -942,11 +942,7 @@ function Assert-PreMergeReady {
   $repo = Get-RepositoryCoordinate
   $repoName = "$($repo.owner)/$($repo.name)"
   $fields = "number,state,isDraft,mergeable,reviewDecision,headRefName,headRefOid,baseRefName,body"
-  if ($ReceiptPath) {
-    Assert-NativeReviewReceipt -Path $ReceiptPath -Repository $repoName -PullRequest $Number -Head $ExpectedHead
-  } else {
-    $fields += ",statusCheckRollup"
-  }
+  Assert-NativeReviewReceipt -Path $ReceiptPath -Repository $repoName -PullRequest $Number -Head $ExpectedHead
   $prJson = Invoke-Utf8Native "gh" @("pr", "view", "$Number", "--repo", $repoName, "--json", $fields)
   if ($LASTEXITCODE -ne 0 -or -not $prJson) {
     throw "Unable to fetch PR metadata for #$Number."
@@ -975,7 +971,7 @@ function Assert-PreMergeReady {
     throw "PR #$Number is at '$($pr.headRefOid)', but current HEAD is '$ExpectedHead'. Push/fetch and retry."
   }
   $trunk = Get-IntegrationBranch
-  if ($ReceiptPath -and $pr.baseRefName -cne $trunk) {
+  if ($pr.baseRefName -cne $trunk) {
     # The only other supported target is the repository's default branch (#793), for a project that integrates on one
     # branch and releases to another. Every check below applies to such a pull request unchanged.
     $defaultBranch = Get-DefaultBranch -Repository $repoName
@@ -1003,42 +999,12 @@ function Assert-PreMergeReady {
   if ($decision -ceq "CHANGES_REQUESTED") {
     throw "PR #$Number has a GitHub CHANGES_REQUESTED decision."
   }
-  if (-not $ReceiptPath -and $decision -cne "APPROVED") {
-    throw "PR #$Number is not approved. Current reviewDecision: $decision"
-  }
-  if ($ReceiptPath -and $decision -cnotin @("", "APPROVED", "REVIEW_REQUIRED")) {
+  if ($decision -cnotin @("", "APPROVED", "REVIEW_REQUIRED")) {
     throw "PR #$Number has an unsupported GitHub review decision: $decision"
   }
 
-  if ($ReceiptPath) {
-    Assert-NativeChecksReady -Owner $repo.owner -Name $repo.name -Head $ExpectedHead -Number $Number
-  } else {
-    $failingChecks = @()
-    foreach ($check in @($pr.statusCheckRollup)) {
-      $name = Get-CheckLabel -Check $check
-      if ($check.__typename -eq "CheckRun") {
-        if ($check.status -ne "COMPLETED" -or $check.conclusion -notin @("SUCCESS", "SKIPPED", "NEUTRAL")) {
-          $failingChecks += "$name [$($check.status)/$($check.conclusion)]"
-        }
-        continue
-      }
-
-      if ($check.__typename -eq "StatusContext") {
-        if ($check.state -ne "SUCCESS") {
-          $failingChecks += "$name [$($check.state)]"
-        }
-      }
-    }
-    if ($failingChecks.Count -gt 0) {
-      throw "PR #$Number has non-successful status checks: $($failingChecks -join ', ')"
-    }
-  }
-
-  # Native receipt mode checks full review history by substantive state per reviewer.
-  # Ordinary GitHub approval mode keeps its existing review-decision gate.
-  if ($ReceiptPath) {
-    Assert-NoActiveChangesRequested -Owner $repo.owner -Name $repo.name -Number $Number
-  }
+  Assert-NativeChecksReady -Owner $repo.owner -Name $repo.name -Head $ExpectedHead -Number $Number
+  Assert-NoActiveChangesRequested -Owner $repo.owner -Name $repo.name -Number $Number
 
   $cursor = $null
   $seenThreadCursors = @{}
@@ -1131,18 +1097,14 @@ switch ($Action) {
   "pre-merge" {
     Assert-GhCliAvailable
     $head = Get-CurrentHead
-    if ($nativeReceiptSpecified) {
-      $NativeReviewReceipt = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($NativeReviewReceipt)
-    }
+    $NativeReviewReceipt = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($NativeReviewReceipt)
     Push-Location $repoRoot
     try {
       Assert-PreMergeReady -Number $PullRequestNumber -ExpectedBranch $branch -ExpectedHead $head -ReceiptPath $NativeReviewReceipt
     } finally {
       Pop-Location
     }
-    if ($nativeReceiptSpecified) {
-      Write-Output "native_review_receipt=validated"
-    }
+    Write-Output "native_review_receipt=validated"
     Write-Output "pre_merge=pass"
     exit 0
   }

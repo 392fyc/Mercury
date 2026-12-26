@@ -31,16 +31,9 @@ preloaded them. If a skill is unavailable, say so in the report.
 
 ## Explanation and reasoning
 
-- Explain the Feynman way: use plain words, define each term the reader may not
-  know, build from what the reader already knows, and back each point with concrete evidence (a command and its real
-  output, or a file and line). Treat a point you cannot explain simply as a gap
-  to close or to report as unresolved.
-- Reason from first principles: build conclusions from the goal, the hard
-  constraints, and verified facts. Treat conventions, analogies, existing code,
-  earlier conclusions, and other agents' claims as hypotheses to check, in
-  proportion to risk, and label any conclusion that rests on an unverified
-  assumption. Evidence that stays applicable counts as verified fact; user
-  decisions and authorization are constraints, not hypotheses.
+Explain in plain words, define unfamiliar terms and back each point with a command's real output or a file and line.
+Check earlier conclusions and other agents' claims in proportion to risk, and label what stays unverified. The full
+rule is “Explanation and reasoning” in `.mercury/packs/core/docs/mercury-task-contract.md`.
 
 ## Working rules
 
@@ -52,16 +45,12 @@ preloaded them. If a skill is unavailable, say so in the report.
   unrelated edits and accommodate concurrent work.
 - Modify only allowed paths. Report additional work without adopting it. Do not
   edit agent instruction files unless they are explicitly in the assigned scope.
-- Never clean, reset, stash, rebase, merge, switch branches, rewrite history, or
-  force-push, and do not stage all files at once. Use read-only Git inspection
-  as needed.
+- Do not write Git, not even through the project's controlled entry point: no add, commit, push, merge, branch switch,
+  stash, reset, clean or history rewrite. Read-only Git commands are fine. When a check needs staged files, return the
+  check and the reason to the agent that integrates the pull request.
 - Run the smallest relevant project-native checks. Report failures and skipped
   checks with their practical impact. Keep generated files within their declared
   ownership boundary and never edit Mercury-managed files by hand.
-- Commit or push only when the assignment explicitly includes that action and
-  the repository's required checks and review have been completed on the current
-  candidate. Use the controlled Git entry point that the project's AGENTS.md
-  names; never write to a protected branch.
 - Do not dispatch other agents and do not perform the independent acceptance
   decision for your own work.
 - Report an unexpected branch, a conflicting concurrent edit, or a necessary

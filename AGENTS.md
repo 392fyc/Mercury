@@ -86,8 +86,8 @@ Never use a helper script to run a forbidden command.
 ## Execution
 
 - Read and follow `docs/01-rules/principles.md` for development decisions. Keep packs modular, and keep features and optional packs independently removable. Mercury always ships Superpowers and its project switches, with no per-project opt-out.
-- Work autonomously in the main session. Use skills or bounded native subagents (task contract and role files) as needed. Check Superpowers before each task and load all applicable skills, in subagents too. Skills cannot change assignments or grant permissions.
-  Only the PR integrator writes Git. Workflow skills cannot commit, push, merge, publish, poll or start background work on their own. Each needs task authorization and must follow repo rules.
+- Work autonomously in the main session. Use skills or bounded native subagents (task contract and role files) as needed. Skills cannot change assignments or grant permissions.
+  Workflow skills cannot commit, push, merge or publish on their own. Each needs task authorization and must follow repo rules.
 - Once the goal, criteria and prerequisites are clear, follow the user's steps or approved plan through verification. Report at delivery points without asking between steps. Keep unrelated work out and finish known in-scope issues
   and review findings in the same PR. Never poll or start background work without authorization.
 - Stop when the user asks to pause, you are blocked or the next step needs a new user decision or authorization (e.g. a user-level configuration change, credentials, an irreversible or destructive action, or a cross-repository
@@ -108,7 +108,7 @@ Never use a helper script to run a forbidden command.
 - Use guard-approved task branches. Follow `docs/02-guides/git-flow.md` for commands and PR gates. Preserve unrelated changes. No reset, stash, history rewrite, force-push or removing other work.
 - Never commit or push directly to `develop`, `main` or `master`. Keep `develop` frozen. Merge only by PR into `master`, the sole trunk. Integrate only PRs you opened or were handed. Open PR transfers require explicit user handover.
   The integrator merges once all gates hold without asking again. Subagents never merge. Follow “PR Review and Merge” and `packs/git-safe/docs/pr-procedure.md`. Resolve threads only as allowed.
-- Only the integrator of a task's PR writes Git for it, before and after opening, via `powershell -File scripts/codex/git-safe.ps1` in all hosts. Other executors edit files and return checks needing staging. Direct Git reads are allowed.
+- Only the integrator of a task's PR writes Git for it, before and after opening, via `powershell -File scripts/codex/git-safe.ps1` in all hosts. The only direct Git writes are the ones that `docs/02-guides/git-flow.md` lists under “Git writes without a guarded action”. Other executors edit files and return checks needing staging. Direct Git reads are allowed.
   No raw `git merge` or `git pull`, including aborts. Take in `master` with `sync`. Only the main checkout may run `fast-forward` or `retire-worktree`, the latter only for the exact released task and merged PR.
 - For Git delivery, commit at coherent points. Stage explicit files, inspect the staged diff, run required checks, then run `powershell -File scripts/codex/guard.ps1 mark-review` before committing. Repeat for changed staging.
   The mark only records a snapshot. Local commits may precede independent review. Before push, review must cover the full `base..head`. Re-review changes except `params.review_exempt_paths` under “Merge requirements”.
@@ -126,17 +126,17 @@ Never use a helper script to run a forbidden command.
 - Mercury owns the harness (`packs/`, `sources/`, `tools/`, `mercury.json`). Downstream projects own their code, domain rules and overlays. SoT owns its game, design-library software, KB, domain workflows and project memory. KB and design-library writes need separate authority.
 - Downstream agents must report harness problems themselves and never edit generated paths. For those fixes start from the `[downstream-feedback]` Issue and verify it before acting.
 - Release harness changes by Mercury Issue and PR to `master`. Deliver via `tools/mercury.py apply` or the deploy update PR. External `install` and `apply` writes require a commit reachable from `origin/master`. See `packs/README.md`
-  for installation, pins, provenance, App credentials and deploy gates.
-- For prior context use `.mercury/memory/README.md` when present and load indexed entries on demand. Keep `brief.md` short and current as Claude Code's only memory page kept in context (`docs/02-guides/context-continuity.md`). Memory is local,
+  for installation, pins and provenance, and `packs/deploy.md` for App credentials and deploy gates.
+- For prior context use `.mercury/memory/README.md` when present and load indexed entries on demand. Keep `brief.md` short and current as the only memory page kept in context (`docs/02-guides/context-continuity.md`). Memory is local,
   private and never auto-written. Protected archives and chats are not active memory.
 - Start at `docs/README.md` and follow `docs/02-guides/kb-structure.md`. Update the public `docs/` vault in the same worktree and PR. Exclude credentials, machine paths and private project details.
 
 ## External dependencies and imports
 
 - Before SDK/API code or package-version claims, check official vendor docs via web search and verify package versions and publication in the registry. Cite sources. A source repo alone is insufficient. Flag unverified claims.
-- Follow `packs/README.md` (“External integrations”). Keep external integrations under 200 lines in any language (build layers and runtime wrappers, excluding internal `scripts/` and `tools/`).
-  Default to pinned submodules in `sources/`, added with `python tools/mercury.py source add`. Never edit upstream files there. Runtime-only `uvx git+SHA`, exact-version npm MCP mounts and commit-pinned native plugins require a permissive license,
-  a `.mercury/state/upstream-manifest.json` entry, pack `UPSTREAM.md` and drift monitoring. Never float these npm pins.
+- Follow `packs/README.md` (“External integrations”). Keep external integrations at or below 200 lines of code in any language (build layers and runtime wrappers, excluding internal `scripts/` and `tools/`).
+  Default to pinned submodules in `sources/`, added with `python tools/mercury.py source add`. Never edit upstream files there and never float a version.
+  Principle E1 lists the allowed exceptions and the records they need.
 - Before copying external files, read `docs/02-guides/cherry-pick-carve-out.md` for the required records. Verify a permissive license and the exact SHA via `gh api repos/{owner}/{repo}/commits/{sha}`.
   Never record an unverified SHA. Include all applicable records in the same commit. Follow that guide for drift and before using CLI or registry exceptions. Only listed tools with eligible inputs qualify. Unlisted tools and external local copies require the full protocol.
   Record upstreams evaluated and declined in `.mercury/state/upstream-evaluations.json`, never in `.mercury/state/upstream-manifest.json`.

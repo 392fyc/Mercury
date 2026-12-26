@@ -175,7 +175,7 @@ class AuditRules(unittest.TestCase):
             ("ssh://git@ssh.github.com.example:443/test/project.git", None),
         )
         for url, repo in urls:
-            def git_fixture(path, *args):
+            def git_fixture(path, *args, raw=False):
                 if args == ("remote", "get-url", "origin"):
                     return url + "\n"
                 if args[0] == "for-each-ref":
@@ -239,13 +239,13 @@ class AuditRules(unittest.TestCase):
                 {"worktree": str(b), "HEAD": TIP, "branch": "refs/heads/feature/topic"},
             ]
 
-            def git_fixture(path, *args):
+            def git_fixture(path, *args, raw=False):
                 if args[0] == "remote":
                     return "https://github.com/test/project.git"
                 if args[0] == "for-each-ref":
                     return "refs/heads/main\0" + TIP + "\nrefs/heads/feature/topic\0" + TIP + "\n"
                 if args[0] == "ls-files":
-                    return ""
+                    return b""
                 if args[0] == "status":
                     return " M notes.md\0" if path == a else ""
                 raise audit.Unavailable("not available")
@@ -284,7 +284,7 @@ class AuditRules(unittest.TestCase):
             pulls = {branch: [{"number": number, "state": "merged", "base": "main", "head": tip,
                                "same_repo": True, "updated": None}] for branch, tip, number, _ in deliveries}
 
-            def git_fixture(path, *args):
+            def git_fixture(path, *args, raw=False):
                 if args[0] == "remote":
                     return "https://github.com/test/project.git"
                 if args[0] == "symbolic-ref":
@@ -293,8 +293,10 @@ class AuditRules(unittest.TestCase):
                     return "".join(f"refs/heads/{name}\0{tip}\n" for name, tip in heads.items())
                 if args[0] == "rev-parse":
                     return heads[args[-1].removeprefix("refs/heads/")]
-                if args[0] in {"status", "check-ignore", "ls-files"}:
+                if args[0] in {"status", "check-ignore"}:
                     return ""
+                if args[0] == "ls-files":
+                    return b""
                 raise audit.Unavailable("not available")
 
             def released(branch, tip, number, path):
@@ -334,11 +336,11 @@ class AuditRules(unittest.TestCase):
     def test_index_flags_block_worktrees_even_when_status_would_be_clean(self):
         for tag, reason in (("h", "assume-unchanged"), ("S", "skip-worktree"),
                             ("s", "assume-unchanged and skip-worktree")):
-            with self.subTest(tag=tag), patch.object(audit, "git", side_effect=[f"H ordinary\0{tag} file\0", ""]) as git:
+            with self.subTest(tag=tag), patch.object(audit, "git", side_effect=[f"H ordinary\0{tag} file\0".encode(), ""]) as git:
                 with self.assertRaisesRegex(audit.Unavailable, f"index has {reason} entries"):
                     audit.dirty_status(ROOT)
-                git.assert_called_once_with(ROOT, "ls-files", "-v", "-z")
-        with patch.object(audit, "git", side_effect=["H ordinary\0", ""]):
+                git.assert_called_once_with(ROOT, "ls-files", "-v", "--stage", "-z", raw=True)
+        with patch.object(audit, "git", side_effect=[b"H ordinary\0", ""]):
             self.assertEqual(audit.dirty_status(ROOT), "clean")
 
     def test_indexed_symlink_targets_are_read_in_one_batch(self):
@@ -548,11 +550,11 @@ class AuditRules(unittest.TestCase):
                     audit.check_worktree_paths(tree)
 
     def test_ignored_evidence_and_untracked_files_are_not_regenerable_caches(self):
-        with patch.object(audit, "git", return_value="!! .tmp/report.md\0"):
+        with patch.object(audit, "git", side_effect=[b"", "!! .tmp/report.md\0"]):
             self.assertEqual(audit.dirty_status(ROOT), "ignored")
-        with patch.object(audit, "git", return_value="!! test/__pycache__/\0?? test/untracked.pyc\0"):
+        with patch.object(audit, "git", side_effect=[b"", "!! test/__pycache__/\0?? test/untracked.pyc\0"]):
             self.assertEqual(audit.dirty_status(ROOT), "dirty")
-        with patch.object(audit, "git", return_value="!! test/__pycache__/\0!! builtin.pyc\0"):
+        with patch.object(audit, "git", side_effect=[b"", "!! test/__pycache__/\0!! builtin.pyc\0"]):
             self.assertEqual(audit.dirty_status(ROOT), "clean")
 
     def test_marker_exclusions_unknowns_and_invalid_names(self):
@@ -583,7 +585,7 @@ class AuditRules(unittest.TestCase):
             (root / ".tmp").touch()
             trees = [{"worktree": str(root), "HEAD": TIP, "branch": "refs/heads/main"}]
 
-            def git_fixture(path, *args):
+            def git_fixture(path, *args, raw=False):
                 if args[0] == "for-each-ref":
                     return f"refs/heads/feature/topic\0{TIP}\n"
                 raise audit.Unavailable("not available")
@@ -609,7 +611,7 @@ class AuditRules(unittest.TestCase):
             ]
             lstat = Path.lstat
 
-            def git_fixture(path, *args):
+            def git_fixture(path, *args, raw=False):
                 self.assertEqual(path, root)
                 if args[0] == "for-each-ref":
                     return f"refs/heads/feature/topic\0{TIP}\nrefs/heads/feature/other\0{NEW}\n"
@@ -679,7 +681,7 @@ class AuditRules(unittest.TestCase):
             clock = 0.0
             endpoints = []
 
-            def git_fixture(path, *args):
+            def git_fixture(path, *args, raw=False):
                 if args[0] == "remote":
                     return "https://github.com/test/project.git"
                 if args[0] == "for-each-ref":
@@ -918,6 +920,11 @@ class NativeRetirement(unittest.TestCase):
                 git("-C", str(tree), "add", "outside-link")
                 self.assertTrue(git("-C", str(tree), "ls-files", "--stage", "outside-link").startswith("120000 "))
                 linked = True
+            # A submodule that is not checked out: Git records a commit and leaves an empty directory.
+            library = tree / "libs" / ("library" if os.name == "nt" else "libr\rary")  # Text mode would change \r.
+            git("-C", str(tree), "update-index", "--add", "--cacheinfo",
+                f"160000,{git('rev-parse', 'HEAD')},libs/{library.name}")
+            library.mkdir(parents=True)
             git("-C", str(tree), "commit", "--allow-empty", "-m", "feature tip")
             tip = git("rev-parse", "feature/topic")
             git("commit", "--allow-empty", "-m", "different squash commit")
@@ -976,6 +983,27 @@ class NativeRetirement(unittest.TestCase):
             expect_refusal(tree, "contains changes or ignored content")
             self.assertTrue(staged_proof.is_file())
             staged_proof.unlink()
+            hidden = library / "draft.md"  # Git status does not report a file here.
+            hidden.write_text("still working\n")
+            expect_refusal(tree, "contains changes or ignored content")
+            self.assertTrue(hidden.is_file())
+            hidden.unlink()
+            # A link on the way there is refused before the audit looks behind it.
+            elsewhere = root / "elsewhere"
+            (elsewhere / "library").mkdir(parents=True)
+            kept = elsewhere / "library" / "keep.md"
+            kept.write_text("not part of the worktree\n")
+            for link, target in ((library, elsewhere / "library"), (library.parent, elsewhere)):
+                link.rmdir()
+                if os.name == "nt":
+                    import _winapi
+                    _winapi.CreateJunction(str(target), str(link))
+                else:
+                    link.symlink_to(target, target_is_directory=True)
+                expect_refusal(tree, "linked or reparse path")
+                self.assertTrue(kept.is_file())
+                link.rmdir() if os.name == "nt" else link.unlink()
+            library.mkdir(parents=True)
             ignored = tree / ".private-result"
             ignored.mkdir()
             (ignored / "receipt.md").write_text("retain this\n")

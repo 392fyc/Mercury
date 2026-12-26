@@ -64,7 +64,7 @@ SQLite 的 `BEGIN IMMEDIATE` 将检查与预留放进同一事务，避免并行
 
 2026-11-05 核对的 2.6 [Flare 模型页](https://developers.openai.com/api/docs/models/gpt-image-2.6-flare) 与 [Sunburst 模型页](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst) 费率相同，也与 2.5 相同：每百万文本输入 token 5 美元、图像输入 token 8 美元、输出图像 token 30 美元。脚本按这三个费率计算完整用量，不采用缓存折扣。模型、端点或计费方式变化后先核对文档再改费率，不能任意传模型名继续沿用旧价格。
 
-费率相同不等于单张同价：2026-11-05 实测，`gpt-image-2.6-flare` 的 `low` 档 1024x1024 生成一张用了 824 个输出 token，约 0.025 美元；旧任务卡若未写 `model`，现在也会改用 2.6，`reserve_usd` 请按实测设置。工具不发送 `complexity`，模型按官方默认 `high` 处理；token 增加是否由它引起尚未核实。
+费率相同不等于单张同价：2026-11-05 实测，`gpt-image-2.6-flare` 的 `low` 档 1024x1024 生成一张用了 824 个输出 token，约 0.025 美元，`reserve_usd` 请按实测设置。工具不发送 `complexity`，模型按官方默认 `high` 处理；token 增加是否由它引起尚未核实。
 
 官方提示，人物跨图一致性、精确构图与文字仍可能出错；蒙版也是指导而非逐像素保证。详见[图像生成指南](https://developers.openai.com/api/docs/guides/image-generation)。这些限制应由项目实际验收覆盖，不以模型名称或高质量档代替检查。
 

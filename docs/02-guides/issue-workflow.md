@@ -1,35 +1,25 @@
 # GitHub Issues workflow
 
-Use GitHub Issues for Mercury task state. Search for an existing Issue before opening one.
-Keep the trace together, from the reason for the work to its observed outcome.
+GitHub Issues hold Mercury's task state. What the Issue, its comments, the PR and a closing comment must record is in
+`packs/kb/docs/kb-conventions.md` (“Task record”). This page adds Mercury's own steps. A sentence is enough where it
+suffices.
 
-## From intention to result
+1. **Find or open the Issue** before changing the repository. Search for an existing one first. Start a new one from
+   `.github/ISSUE_TEMPLATE/task.md`.
+2. **Label it** with one priority (P0 urgent, P1 blocking, P2 scheduled, P3 backlog) and an applicable type such as bug,
+   enhancement, strategic, workflow or research.
+3. **Before starting,** verify the scope, authority and prerequisites, and cite sources for material assumptions. Name the
+   KB documents to read and the expected KB impact. Link any detailed [spec and plan](../superpowers/README.md) from the
+   short plan.
+4. **During longer work,** comment on milestones, plan updates and decisions: what changed, why and what remains. Keep
+   sensitive data out.
+5. **For the PR,** follow [Git flow](git-flow.md) for the branch, review, checks and merge. Start from
+   `.github/pull_request_template.md` and complete `KB:` and `Open:` as it describes. Reference the Issue in the body with
+   `Closes`, `Fixes`, `Resolves` or `Refs` followed by its number including the hash sign. Name skipped checks and
+   limitations. Guard checks the format of these entries. Reviewers compare the evidence with the Issue.
+6. **After the merge,** verify the Issue state. `Refs` never closes an Issue. If it is still open, record the result. Close
+   only completed work within your authority and leave unresolved work open. Keep lasting knowledge in the
+   [KB](kb-structure.md).
 
-| Location | Record | Check before moving on |
-|---|---|---|
-| Issue | Why the problem matters, the goal, observable acceptance criteria, conditions and exclusions, KB to read, expected impact, short plan and key evidence | Verify scope, authority and prerequisites. Cite sources for material assumptions. |
-| Issue comments | Milestones, plan updates and decisions during longer work | Identify what changed, why and what remains. Keep sensitive data out. |
-| Linked PR | Actual changes, departures from plan and the observation or test result for each criterion | Name skipped checks and limitations. Update affected KB text and links in the same PR. |
-| Closing comment if no PR | What was done, deviations, results per criterion and evidence location | Leave unresolved work open. |
-
-Use a sentence when it suffices. A task needs no separate log or seven prescribed headings.
-Keep the short plan and progress in the Issue and link any detailed [spec and plan](../superpowers/README.md).
-Start with `.github/ISSUE_TEMPLATE/task.md` and `.github/pull_request_template.md`. Example:
-
-> Issue — Agents find conflicting setup steps. Keep one authoritative procedure, with no user configuration
-> changes. Find both references, consolidate them and verify both entry links. The failure was reproduced
-> by following the two README paths.
->
-> PR — Consolidated the steps in the guide as planned. Both entry links reach it and the KB checker passed.
-
-## Delivery
-
-1. Associate the work with an Issue before repository changes. Use one priority (P0 urgent, P1 blocking,
-   P2 scheduled, P3 backlog) and an applicable type such as bug, enhancement, strategic, workflow or research.
-2. Follow [Git flow](git-flow.md) for the branch, review, checks and merge. Reference the Issue in the PR
-   body with `Closes`, `Fixes`, `Resolves` or `Refs` followed by its number including the hash sign.
-3. Complete `KB:` and `Open:` as the template describes. Guard checks their format. Reviewers compare
-   the evidence with the Issue. Mercury's automatic update PRs instead use deploy's release, changed
-   paths and check results, described in `packs/README.md`.
-4. Verify the Issue state after merge. For a reference without automatic closure, record the result
-   and close only completed work within your authority. Keep lasting knowledge in the [KB](kb-structure.md).
+Mercury's automatic update PRs instead use deploy's release, changed paths and check results, described in
+`packs/deploy.md`.

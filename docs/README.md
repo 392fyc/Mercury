@@ -14,7 +14,7 @@ Pick a task, then check the authority for your answer. GitHub Issues track curre
 | Import or update a dependency | [Import protocol and exceptions](02-guides/cherry-pick-carve-out.md) · [Drift](02-guides/upstream-drift-routine.md) | `packs/README.md` (External integrations), import guide and upstream records |
 | Diagnose checks or lost instructions | [Scenario gate](02-guides/scenario-gate.md) · [Compaction](02-guides/context-continuity.md) | Host, project `.mercury/gate.json` and user settings |
 | Change the KB or trace references | [KB structure](02-guides/kb-structure.md) | `packs/kb/docs/kb-conventions.md` and [framework decision](03-decisions/DEC-2026-12-20-kb-framework.md) |
-| Evaluate agent lookup or monitoring | [Measurements](04-research/README.md) | Cited samples and `tools/harness_monitor/` |
+| Evaluate how agents look things up | [Measurements](04-research/README.md) | Cited samples |
 
 Browse [rules](01-rules/README.md), [guides](02-guides/README.md), [decisions](03-decisions/README.md)
 and [evidence](04-research/README.md). Each index records status. Only current documents govern work.

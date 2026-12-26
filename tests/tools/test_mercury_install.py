@@ -1,4 +1,4 @@
-"""Installer for external projects and the `source` commands (#684): commit pinning, ignore rules, v1 adoption, dry run.
+"""Installer for external projects and the `source` commands (#684): commit pinning, ignore rules, dry run.
 
 No test touches the network: `source add/update` run against a fake `Ext` that answers `gh api` from a table and redirects
 `git fetch origin` to a local repository."""
@@ -21,7 +21,6 @@ sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 from unittest_shard import load_tests  # noqa: E402,F401  CI runs one part per job (#806)
 TOOL = ROOT / "tools" / "mercury.py"
 LOCK, CONFIG = ".mercury/lock.json", ".mercury/config.json"
-V1_LOCK = ".codex/mercury-template.lock"
 ORIGIN = "https://github.com/test/mercury.git"
 DEV_ROLE = '---\ndescription: "Builds things."\nclaude:\n  model: sonnet\ncodex:\n  sandbox_mode: workspace-write\n---\n\n# Role: builder\n'
 
@@ -36,20 +35,6 @@ def load_tool():
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
-
-
-def is_case_insensitive(directory):
-    """Create CaseProbe.tmp and ask for caseprobe.tmp: does this file system fold case?"""
-    probe = directory / "CaseProbe.tmp"
-    probe.write_bytes(b"")
-    try:
-        return (directory / "caseprobe.tmp").exists()
-    finally:
-        probe.unlink()
-
-
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def git(repo, *args, check=True):
@@ -875,24 +860,31 @@ class ExternalTarget(unittest.TestCase):
 
     def test_dry_run_writes_nothing_and_says_what_it_would_do(self):
         write(self.dst / "AGENTS.md", "# Mine\n\nline\n")
-        write(self.dst / "docs/a.md", "see .codex/project/mercury-lane-contract.md for details\n")
-        write(self.dst / ".github/workflows/sync.yml", "name: s\nrun: python scripts/codex/sync-project-template.py check\n")
-        write(self.dst / ".github/workflows/ci.yml", "name: ci\n")
-        git(self.dst, "add", "docs/a.md")
-        contract = b"v1 contract\n"
-        write(self.dst / ".codex/project/mercury-lane-contract.md", contract)
-        write(self.dst / V1_LOCK, json.dumps({"schema_version": 1, "source_repo": "x/y", "source_commit": "a" * 40, "manifest_sha256": "b" * 64,
-                                              "files": {"project/mercury-lane-contract.md": sha(contract)}}))
         before = self.snapshot()
         code, out = self.install("--dry-run")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.snapshot(), before)
         self.assertFalse((self.dst / ".mercury").exists())
-        for expect in (f"@ {self.head()}", f"{CONFIG} (packs: core)", "create (", "delete (", ".codex/project/mercury-lane-contract.md (v1 file, no longer shipped)",
-                       f"{V1_LOCK} (the v1 lock)", "AGENTS.md: insert: managed section goes to the top (line 1), above the existing 3 line(s)",
-                       ".claude/rules/mercury-claude.md", "docs/a.md:1: .codex/project/mercury-lane-contract.md", ".github/workflows/sync.yml:2:"):
+        for expect in (f"@ {self.head()}", f"{CONFIG} (packs: core)", "create (",
+                       "AGENTS.md: insert: managed section goes to the top (line 1), above the existing 3 line(s)",
+                       ".claude/rules/mercury-claude.md"):
             self.assertIn(expect, out)
-        self.assertNotIn("ci.yml", out)
+
+    def test_dry_run_lists_tracked_references_to_a_retired_file(self):
+        path = ".mercury/packs/extra/note.txt"
+        code, out = self.install("--packs", "core,extra")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.dst / path).is_file())
+        write(self.dst / "docs/usage.md", f"# Usage\n\nSee {path} for details.\n")
+        git(self.dst, "add", "docs/usage.md")
+        (self.src / "packs/extra/note.txt").unlink()
+        release = self.commit_all("retire the note")
+        before = self.snapshot()
+        code, out = self.install("--source-commit", release, "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn(f"delete (1):\n  {path}\n", out)
+        self.assertIn(f"  docs/usage.md:3: {path}\n", out)
 
     def test_dry_run_reports_conflicts_with_exit_1(self):
         write(self.dst / "AGENTS.md", "# Mine\n")
@@ -902,121 +894,6 @@ class ExternalTarget(unittest.TestCase):
         code, out = self.install("--dry-run")
         self.assertEqual(code, 1, out)
         self.assertIn("conflict:", out)
-
-    # --- v1 adoption ---
-
-    def v1_files(self, project=b"v1 contract\n", dev=b"old v1 dev\n", rules=b"# rules\n"):
-        write(self.dst / ".codex/agents/mercury-dev.toml", dev)
-        write(self.dst / ".codex/rules/mercury-git-safety.rules", rules)
-        write(self.dst / ".codex/project/mercury-lane-contract.md", project)
-        files = {"agents/mercury-dev.toml": b"old v1 dev\n", "rules/mercury-git-safety.rules": b"# rules\n",
-                 "project/mercury-lane-contract.md": b"v1 contract\n"}
-        write(self.dst / V1_LOCK, json.dumps({"schema_version": 1, "source_repo": "392fyc/Mercury", "source_commit": "a" * 40,
-                                              "manifest_sha256": "b" * 64, "files": {k: sha(v) for k, v in files.items()}}))
-
-    def test_v1_files_with_the_recorded_hash_are_adopted(self):
-        self.v1_files()
-        code, out = self.install("--dry-run")
-        self.assertEqual(code, 0, out)
-        self.assertIn(".codex/agents/mercury-dev.toml (replaces the v1 file)", out)
-        self.assertIn(".codex/rules/mercury-git-safety.rules (v1 file, content already identical", out)
-        code, out = self.install()
-        self.assertEqual(code, 0, out)
-        s = self.snapshot()
-        self.assertNotIn(V1_LOCK, s)
-        self.assertNotIn(".codex/project/mercury-lane-contract.md", s)
-        self.assertFalse((self.dst / ".codex/project").exists())  # emptied directory goes with its last file
-        self.assertTrue((self.dst / ".codex/agents").is_dir())
-        self.assertIn(b"# Role: builder", s[".codex/agents/mercury-dev.toml"])
-        lock = json.loads(s[LOCK])
-        self.assertIn(".codex/agents/mercury-dev.toml", lock["files"])
-        self.assertIn(".codex/rules/mercury-git-safety.rules", lock["files"])
-        before = self.snapshot()
-        code, out = self.install()
-        self.assertEqual((code, self.snapshot()), (0, before))
-        self.assertIn("wrote 0, deleted 0", out)
-
-    def test_a_hand_edited_v1_file_stops_with_zero_writes(self):
-        self.v1_files()
-        write(self.dst / ".codex/project/mercury-lane-contract.md", b"edited by the project\n")
-        write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core"]}))
-        before = self.snapshot()
-        for mode, extra in (("install", ()), ("install", ("--dry-run",)), ("apply", ()), ("check", ())):
-            with self.subTest(mode=mode, extra=extra):
-                code, out = self.install(*extra, mode=mode)
-                self.assertEqual(code, 1, out)
-                self.assertIn(".codex/project/mercury-lane-contract.md: modified since the v1 installation", out)
-                self.assertEqual(self.snapshot(), before)
-        write(self.dst / ".codex/project/mercury-lane-contract.md", b"v1 contract\n")
-        write(self.dst / ".codex/agents/mercury-dev.toml", b"edited dev\n")
-        code, out = self.install()
-        self.assertEqual(code, 1, out)
-        self.assertIn("mercury-dev.toml: modified since the v1 installation", out)
-        self.assertFalse((self.dst / LOCK).exists())
-
-    def test_a_crlf_only_difference_from_a_windows_checkout_does_not_block_adoption(self):
-        self.v1_files()  # the lock hashes the LF bytes; a core.autocrlf checkout has CRLF in the work tree
-        write(self.dst / ".codex/project/mercury-lane-contract.md", bytes([118]) + b"1 contract" + bytes([13, 10]))
-        write(self.dst / ".codex/agents/mercury-dev.toml", b"old v1 dev" + bytes([13, 10]))
-        code, out = self.install()
-        self.assertEqual(code, 0, out)
-        self.assertFalse((self.dst / ".codex/project").exists())
-        self.assertIn(b"# Role: builder", (self.dst / ".codex/agents/mercury-dev.toml").read_bytes())
-
-    def test_any_other_change_to_a_v1_file_is_a_modification(self):
-        self.v1_files()
-        write(self.dst / ".codex/project/mercury-lane-contract.md", b"v1 contract and more" + bytes([13, 10]))
-        code, out = self.install()
-        self.assertEqual(code, 1, out)
-        self.assertIn("modified since the v1 installation", out)
-
-    def test_v1_lock_entries_outside_the_template_namespace_are_refused(self):
-        write(self.dst / "keep.txt", b"keep\n")
-        for rel in ("../keep.txt", "keep.txt", "agents/other.toml", "agents/sub/mercury-x.toml", "project/mercury-x.toml"):
-            with self.subTest(rel=rel):
-                write(self.dst / V1_LOCK, json.dumps({"schema_version": 1, "files": {rel: sha(b"keep\n")}}))
-                code, out = self.install()
-                self.assertEqual(code, 2, out)
-                self.assertEqual((self.dst / "keep.txt").read_bytes(), b"keep\n")
-                self.assertFalse((self.dst / ".mercury").exists())
-
-    def test_a_v1_spelling_that_differs_only_in_case_from_a_wanted_path_is_never_deleted(self):
-        # The new spelling may already exist on case-insensitive hosts. Check the old one on both.
-        scratch = self.dst.parent / "scratch"
-        init_repo(scratch)
-        self.assertEqual(self.tool("install", "--source", str(self.src), "--target", str(scratch))[0], 0)
-        new = (scratch / ".codex/agents/mercury-dev.toml").read_bytes()
-        write(self.dst / ".codex/agents/mercury-Dev.toml", new)
-        write(self.dst / V1_LOCK, json.dumps({"schema_version": 1, "files": {"agents/mercury-Dev.toml": sha(new)}}))
-        write(self.dst / CONFIG, json.dumps({"schema_version": 1, "packs": ["core"]}))
-        tool = load_tool()
-        src = tool.CommitSource(self.src, self.head())
-        master, src.master_hash = tool.load_master(src)
-        selected, chash, extras, _ = tool.prepare_config(self.dst, master, [], True)
-        P = tool.plan(src, self.dst, selected, chash, extras, True, False)
-        self.assertEqual(P.v1_deletes, [])
-        conflicts = [c for c in P.conflicts if "mercury-Dev.toml" in c]
-        self.assertEqual(len(conflicts), 1, P.conflicts)
-        self.assertIn("spells this path differently", conflicts[0])
-        written = [r for r, _ in P.writes]
-        self.assertNotIn(".codex/agents/mercury-Dev.toml", written)
-        self.assertNotIn(".codex/agents/mercury-Dev.toml", P.deletes)
-        wanted = [kind for r, kind in P.writes if r == ".codex/agents/mercury-dev.toml"]
-        self.assertEqual(wanted, [] if is_case_insensitive(self.dst) else ["create"], P.writes)
-        # the invariant: with a conflict nothing is applied, on either kind of file system
-        before = self.snapshot()
-        for extra, mode in (((), "install"), (("--dry-run",), "install"), ((), "apply"), ((), "check")):
-            with self.subTest(mode=mode, extra=extra):
-                code, out = self.install(*extra, mode=mode)
-                self.assertEqual(code, 1, out)
-                self.assertIn("spells this path differently", out)
-                self.assertEqual(self.snapshot(), before)
-        self.assertTrue((self.dst / ".codex/agents/mercury-Dev.toml").exists())
-
-    def test_a_v1_lock_alone_is_just_removed(self):
-        write(self.dst / V1_LOCK, json.dumps({"schema_version": 1, "files": {"agents/mercury-gone.toml": "0" * 64}}))
-        self.assertEqual(self.install()[0], 0)
-        self.assertFalse((self.dst / V1_LOCK).exists())
 
 
 class FakeExt:

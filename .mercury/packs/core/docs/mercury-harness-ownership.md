@@ -3,139 +3,156 @@
 Installed by Mercury (pack `core`) at `.mercury/packs/core/docs/mercury-harness-ownership.md`; do not edit the
 installed copy.
 
-Mercury (`tools/mercury.py`) installs packs into a project. A project therefore has two areas that the tool writes, and
-everything else.
+Mercury's installer (`tools/mercury.py`) writes the Mercury area and the generated files of the project area. The project
+owns everything else. The first three sections say who owns which file. Read the others when they apply: read-only roles,
+reporting a problem, cleaning up after an update, and how `AGENTS.md` is read and written.
 
 ## The Mercury area
 
-Mercury owns the following files and sections. The lock records file and section hashes and the settings it manages.
+Do not edit these by hand. A hand edit or a conflicting value stops the next `apply`.
 
-- `.mercury/packs/` (every installed pack file, including these contracts)
-- `.mercury/lock.json`
+- `.mercury/packs/` (the installed pack files, including these contracts)
+- `.mercury/lock.json` (file and section hashes and the managed settings)
 - `.claude/skills/mercury-*/` and `.agents/skills/mercury-*/` (thin skill entries)
-- `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml` (the roles, generated from the pack's `roles/`)
-- `.codex/rules/mercury-*.rules` (Git safety rules)
-- `.github/workflows/mercury-*.yml` (the update and verify workflows that the `deploy` pack renders, when selected)
+- `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml` (roles, generated from the pack's `roles/`)
+- `.codex/rules/mercury-*.rules` (Codex command rules)
+- `.claude/rules/mercury-claude.md` (generated from the packs' `claude.md` fragments)
+- `.github/workflows/mercury-*.yml` (update and verify workflows, when the `deploy` pack is selected)
 - the section of `AGENTS.md` between the `MERCURY:BEGIN` and `MERCURY:END` markers
-- `.claude/rules/mercury-claude.md` (the Claude Code part, generated from the packs' `claude.md` fragments)
-- the settings recorded in the lock for `.claude/settings.json`, `.codex/config.toml` and `.pi/settings.json`,
-  and the Mercury block in `.gitignore`. The project owns the rest of each file.
+- the settings the lock lists for `.claude/settings.json`, `.codex/config.toml` and `.pi/settings.json`, and the Mercury
+  block in `.gitignore`. The project owns the rest of each file. `apply` restores a missing managed setting.
 
-Do not edit managed content by hand. A hand edit or a conflicting value stops the next `apply`.
-Missing managed settings are restored.
-Before taking an update that first tracks a host settings file, check each local worktree for private
-copies and move them aside. CI cannot see local or global excludes. Use git-safe where installed
-to avoid overwriting ignored files during a fast-forward.
-Change managed content through a Mercury Issue and pull request against the pack source or installer.
-Run `python tools/mercury.py apply --target <project> --source-commit <released-commit>` from a Mercury
-checkout to deliver the change.
+To change managed content, change the pack source or the installer through a Mercury Issue and pull request. Deliver it
+from a Mercury checkout with `python tools/mercury.py apply --target <project> --source-commit <released-commit>`.
 
-## Claude Code and AGENTS.md
-
-Mercury writes no CLAUDE.md (Mercury #833). With its built-in AGENTS plugin enabled and the default **Project
-instructions** setting `claude-md-or-agents-md`, Claude Code v2.1.277 and later reads `AGENTS.md` when it does not
-discover a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the working directory or above it. Settings can
-request both instruction types or exclude project instructions. Under that default setting, Claude Code loads
-unscoped `.claude/rules/` files at startup and loads path-scoped files when their paths apply. These conditions and settings are documented in the
-[Claude Code memory documentation](https://code.claude.com/docs/en/memory). An update removes the managed section
-that earlier releases wrote into `CLAUDE.md` and leaves the rest of that file as it is; because that section carried
-the `@AGENTS.md` import, an `@AGENTS.md` line takes its place when the remaining file does not import `AGENTS.md`.
-The file is never deleted; whether to keep it is the project's decision.
-
-- Under the default setting, a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the project or above it can
-  take precedence over `AGENTS.md`. Have it import `@AGENTS.md`, or set **Project instructions** to
-  `claude-md-and-agents-md` in `/config`. `install`, `apply` and the dry run print a note when the project root has
-  such a file and none of them imports `AGENTS.md` (`@../AGENTS.md` in `.claude/CLAUDE.md`); they do not change it.
-- Claude Code supports direct `AGENTS.md` reading from v2.1.277 when its built-in AGENTS plugin is enabled, but some sessions before v2.1.281 read only
-  `CLAUDE.md`; import `AGENTS.md` there or update the session as the official documentation advises.
-
-## Authoring AGENTS.md
-
-Keep the complete, rendered `AGENTS.md` at or below **24,000 UTF-8 bytes**, including line endings, generated
-fragments, linked repository entries, and project-owned text. Antigravity truncates individual rules files above
-this limit. See [Antigravity's rules size limits](https://antigravity.google/docs/rules/#size-limits-and-token-budgets).
-
-- Keep the rules every session needs at startup: required reading and when to read it, authorization boundaries,
-  prohibitions, and routes to the owning contracts. Before adding a rule, look there for an existing rule to update.
-  Keep procedures, examples, and host-specific details in the relevant contract or guide, and link to it where it applies.
-- Edit the owning source. Changes inside the managed markers start in the pack. Project-specific rules outside
-  the markers are edited in their own project. Avoid duplicating rules or including a whole guide in an entry file.
-- Downstream instructions and guides link to the contract in the project's installed `.mercury/packs/<pack>/`.
-  Record only project-specific decisions locally. Link to an optional pack's rules when that pack is selected.
-  Keep concrete model names in host configuration and role definitions. This also applies to model examples in
-  user-level and project `AGENTS.md` files.
-- Before review, measure the generated file in Mercury and the affected downstream targets using the installer's
-  result. From the repository root, `python -c "from pathlib import Path; print(len(Path('AGENTS.md').read_bytes()))"`
-  prints the byte count of an already rendered file. When a shortening update still leaves an existing downstream
-  file over the limit, report the remaining bytes to its owner and preserve the project-owned text.
-
-## Reporting a problem to Mercury
-
-A project does not change the Mercury area, so a problem in it is fixed in Mercury. The agent that meets the problem
-reports it itself; the user is not the messenger. A problem is anything Mercury installed that blocks legitimate work,
-lacks an entry the work needs, contradicts another installed rule, or states something that turned out false.
-
-1. Find the repository: `source_repo` in `.mercury/lock.json` (in Mercury itself, its own repository). `source_commit`
-   in the same file is the installed release. If the lock file names no repository, ask the user where Mercury's
-   Issues are kept.
-2. Search its open Issues (`gh issue list -R <source_repo> --search "<keywords>"`). If one covers the problem, add a
-   comment with the new evidence instead of opening another.
-3. Otherwise open one (`gh issue create -R <source_repo>`) whose title starts with `[downstream-feedback]`, and add the
-   label `downstream-feedback` when the account may set it (GitHub drops a label silently when it may not; the
-   title prefix is what the report is found by). The Issue states:
-   - what was being done and which installed file or command was involved (path under `.mercury/packs/`, or the
-     managed section);
-   - what happened: the command and its exact output, or the rule's wording, and what the agent did instead;
-   - what is needed: the missing entry or the corrected behavior, as an outcome, not as a patch;
-   - the installed release (`source_commit`), the host (Claude Code or Codex) and the operating system;
-   - whether work is blocked now or a compliant detour exists.
-4. Tell the user the link, record it where the project tracks the blocked task, and continue with what does not depend
-   on the fix. The fix arrives through the next Mercury update.
-
-The repository may be public: no credentials, tokens or secret-matching text, no machine paths, no private content of
-the project (describe its role, for example "a downstream game project", and quote only what the problem needs).
-The standing authorization covers opening such an Issue and commenting on one. It does not cover pull requests, labels
-on other Issues, closing Issues, or any write to Mercury's branches. A detour that breaks the rule in question is not
-a compliant detour: stop that step and say so in the Issue.
-
-In Mercury, the main agent starts harness work from the open Issues that carry the label `downstream-feedback` or
-the title prefix `[downstream-feedback]` (and adds the label where it is missing), checks each report
-against the code and the evidence before acting on it (a report is a claim, not a finding), and answers on the Issue.
+Before taking an update that first tracks a host settings file, check each local worktree for private copies and move
+them aside, because CI cannot see local or global excludes. Use git-safe where installed so that a fast-forward does not
+overwrite ignored files.
 
 ## The project area
 
-The project owns its own roles and skills and declares them in `.mercury/local.json`; Mercury updates never change them.
-The tool only generates, checks and retires their host files:
+The project owns its own roles and skills. Mercury updates never change them. The tool only generates, checks and
+retires their host files.
 
-- the project owns and edits `.mercury/local.json`, the role sources `.mercury/local/roles/<role>.md`, and each skill's
-  full directory (the `path` the manifest names);
-- the tool generates `.claude/agents/<role>.md`, `.codex/agents/<role>.toml` and the thin skill entries
-  `.claude/skills/<skill>/SKILL.md` and `.agents/skills/<skill>/SKILL.md` (none where the skill directory itself is the
-  entry location), and records them and their sources in the `local` section of `.mercury/lock.json`.
+| The project edits | The tool generates |
+|---|---|
+| `.mercury/local.json`, which declares the roles and skills | the `local` section of `.mercury/lock.json` |
+| `.mercury/local/roles/<role>.md` | `.claude/agents/<role>.md` and `.codex/agents/<role>.toml` |
+| each skill's directory (its `path` in the manifest) | `.claude/skills/<skill>/SKILL.md` and `.agents/skills/<skill>/SKILL.md`, except where the skill directory is itself the entry |
 
-Create, update and retire through `python tools/mercury.py apply` (add an entry and its source; change the source; remove
-the entry). Do not edit a generated file: a hand edit stops the next `apply`. Retiring deletes only generated files that
-the lock's `local` section recorded, never a source. Taking over an existing project file at a generated path for the
-first time needs the explicit `--adopt-local` flag. A Mercury update pull request never changes the manifest, a source
-or the set of generated files; it may only carry generated files regenerated from unchanged sources when a Mercury
-release renders them differently, and anything else in the area is refused. Names in this area never start with `mercury-`.
-
-## Cleaning up after an update
-
-When an update replaces a workflow, Mercury removes its own files. The project's agent removes the rest in the project's
-next pull request: duplicated or outdated instructions, switches and scripts that the project wrote itself. Search the
-project for the old names and record what remains and why. The adoption is complete only after that search.
+- Create, update and retire through `python tools/mercury.py apply`: add an entry and its source, change the source, or
+  remove the entry. Retiring deletes only generated files that the `local` section recorded, never a source.
+- Do not edit a generated file: a hand edit stops the next `apply`.
+- Taking over an existing project file at a generated path for the first time needs `--adopt-local`.
+- Names in this area never start with `mercury-`.
+- A Mercury update pull request never changes the manifest, a source or the set of generated files. It may only carry
+  files regenerated from unchanged sources because a release renders them differently. Any other change here is refused.
 
 ## Everything else
 
-The project owns everything else: its code, domain skills, domain rules, configuration outside the managed entries,
-workflows other than `mercury-*.yml`, the part of `AGENTS.md` outside the markers (which Mercury never modifies), its other `.claude/rules/` files, and its
-`CLAUDE.md` if it keeps one. `.mercury/config.json` is the
-project's own file: it selects the packs, declares linked repositories (`linked_repos`: purpose, how to locate, how to
-use, rules), and sets parameters (`params`). Linked repositories are listed in the managed section of `AGENTS.md`;
-anything their rules do not allow needs its own authorized scope.
+The project owns its code, domain skills and rules, configuration outside the managed entries, workflows other than
+`mercury-*.yml`, its other `.claude/rules/` files, its `CLAUDE.md` if it keeps one, and the part of `AGENTS.md` outside
+the markers, which Mercury never modifies.
 
-Read-only roles (reviewer, acceptance, design, research) must not write. On Codex this holds by instruction only: a subagent follows the parent session's sandbox and approval settings; on
-Claude Code the role carries a `PreToolUse` guard that blocks write commands. A project can name more write-type
-scripts for the guard in `params.guard_write_scripts` (blocked outright) and `params.guard_write_actions` (blocked only
-for the listed `-Action` values, and whenever the action cannot be read).
+It also owns `.mercury/config.json`, which selects the packs, sets parameters (`params`) and declares linked repositories
+(`linked_repos`: purpose, how to locate, how to use, rules). The managed section of `AGENTS.md` lists them. Anything their
+rules do not allow needs its own authorized scope.
+
+## Read-only roles
+
+`mercury-reviewer`, `mercury-acceptance`, `mercury-design` and `mercury-research` must not write. A role description
+grants no extra permission.
+
+**On Codex** this holds by instruction only. A subagent follows the parent session's sandbox and approval settings.
+
+**On Claude Code** the role file removes the Edit, Write and NotebookEdit tools (`disallowedTools`). A subagent without
+them can still change files through a shell, so a `PreToolUse` hook, the read-only guard, checks each Bash and PowerShell
+command before it runs. It blocks commands that write to files, Git or GitHub and scripts known to write. When the guard
+cannot run or fails, the command is blocked too.
+
+These controls are not operating-system isolation:
+
+- The guard reads the text of a command. It catches a write written plainly. It misses, for example, writes inside
+  `python -c` or `node -e`, downloads to a file, package installs, commands hidden in `eval`, and a command or script path
+  that the text keeps in a variable. The header of `.mercury/packs/core/hooks/readonly_guard.py` has more.
+- Hooks in a project's role files run only after the workspace trust dialog is accepted for the folder containing the role
+  file. A `-p` session does not count as acceptance. **Unverified:** the exact trust root for a worktree, how parent
+  folders count for role files, and the Agent SDK. Check the current runtime before relying on the guard there.
+- Before Claude Code 2.1.295 the guard does not stop a command when it times out or its shell cannot start.
+- A parent session in `bypassPermissions`, `acceptEdits` or `auto` mode overrides the role's `permissionMode`.
+- A separate user-level `PreToolUse` guard helps only when it is loaded and its behavior has been verified.
+
+Sources: Claude Code on [subagents and permission modes](https://code.claude.com/docs/en/sub-agents) and
+[hooks](https://code.claude.com/docs/en/hooks).
+
+A project can name more scripts for the guard in `.mercury/config.json`. `params.guard_write_scripts` blocks a script
+outright. `params.guard_write_actions` blocks it only for the listed `-Action` values and whenever the action cannot be
+read.
+
+## Reporting a problem to Mercury
+
+A problem in the Mercury area is fixed in Mercury, not in the project. The agent that meets it reports it itself; the user
+is not the messenger. A problem is anything Mercury installed that blocks legitimate work, lacks an entry the work needs,
+contradicts another installed rule, or states something that turned out false.
+
+1. Find the repository: `source_repo` in `.mercury/lock.json` (in Mercury itself, its own repository). If the lock names
+   none, ask the user where Mercury's Issues are kept.
+2. Search its open Issues with `gh issue list -R <source_repo> --search "<keywords>"`. If one covers the problem, comment
+   on it with the new evidence.
+3. Otherwise open one with `gh issue create -R <source_repo>`. Start its title with `[downstream-feedback]`, by which
+   reports are found. Add the label `downstream-feedback` when the account may set it; GitHub silently drops it when it
+   may not. State:
+   - what was being done, and the installed file or command involved (path under `.mercury/packs/`, or the managed
+     section);
+   - the command and its exact output, or the rule's wording, and what the agent did instead;
+   - the missing entry or corrected behavior that is needed, as an outcome, not as a patch;
+   - the installed release (`source_commit` in the lock), the host (Claude Code or Codex) and the operating system;
+   - whether work is blocked now or a compliant detour exists.
+4. Give the user the link, record it where the project tracks the blocked task, and continue with what does not depend on
+   the fix. The fix arrives with the next Mercury update.
+
+A detour that breaks the rule in question is not compliant: stop that step and say so in the Issue.
+
+The repository may be public. Leave out credentials, tokens, secret-matching text, machine paths and private project
+content. Describe the project by its role (“a downstream game project”) and quote only what the problem needs.
+
+You have standing authorization to open such an Issue and to comment on one. It does not cover pull requests, labels on
+other Issues, closing Issues or any write to Mercury's branches.
+
+In Mercury, the main agent starts harness work from the open Issues with that label or title prefix and adds a missing
+label. A report is a claim: check it against the code and the evidence before acting on it, and answer on the Issue.
+
+## Cleaning up after an update
+
+When an update replaces a workflow, Mercury removes its own files. In the project's next pull request, the project's agent
+removes the duplicated or outdated instructions, switches and scripts that the project wrote itself. Search the project
+for the old names and record what remains and why. The adoption is complete only after that search.
+
+## Claude Code and AGENTS.md
+
+Claude Code v2.1.277 and later reads `AGENTS.md` by itself when all of this holds:
+
+- its built-in AGENTS plugin is enabled;
+- the **Project instructions** setting has its default, `claude-md-or-agents-md`;
+- it finds no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the working directory or above it.
+
+Under that default it also loads unscoped `.claude/rules/` files at startup and path-scoped ones when their paths apply.
+Other settings request both instruction types or exclude project instructions. The
+[Claude Code memory documentation](https://code.claude.com/docs/en/memory) describes them and the disabled plugin.
+
+If Claude Code misses the rules in `AGENTS.md`, check two causes:
+
+- **One of those three files exists** in the project or above it and can take precedence. Have it import `@AGENTS.md`
+  (`@../AGENTS.md` in `.claude/CLAUDE.md`), or set **Project instructions** to `claude-md-and-agents-md` in `/config`.
+- **The version is older than v2.1.281.** Some of those sessions read only `CLAUDE.md`. Import `AGENTS.md` there or update
+  the session, as the documentation advises.
+
+Mercury never creates or deletes a `CLAUDE.md`; whether to keep one is the project's decision. Mercury changes one in a
+single case (Mercury #833): an update removes the managed section that an earlier release wrote there and, if the rest of
+the file does not import `AGENTS.md`, puts an `@AGENTS.md` line in its place. When the project root has one of the three
+files and none of them has the import, `install`, `apply` and the dry run print a note and leave the files as they are.
+
+## Authoring AGENTS.md
+
+Keep the complete rendered `AGENTS.md` at or below **24,000 UTF-8 bytes**. Before editing it or a pack fragment, read
+[mercury-agents-md.md](mercury-agents-md.md).
