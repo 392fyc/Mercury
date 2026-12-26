@@ -54,7 +54,7 @@ GIT_WRITE = {
 }
 GIT_SUBCOMMAND_WRITE = {
     "worktree": {"add", "move", "prune", "remove", "repair", "lock", "unlock"},
-    "submodule": {"add", "update", "sync", "deinit", "init", "set-branch", "set-url"},
+    "submodule": {"absorbgitdirs", "add", "update", "sync", "deinit", "init", "set-branch", "set-url"},
     "remote": {"add", "remove", "rm", "rename", "set-url", "set-branches", "prune"},
     "reflog": {"expire", "delete", "drop", "write"},
     "sparse-checkout": {"set", "add", "init", "disable", "reapply"},

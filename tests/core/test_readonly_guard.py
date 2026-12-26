@@ -362,6 +362,8 @@ SHELL_BLOCKED = [
     ('bash', "git submodule foreach 'git push'"),
     ("bash", "git submodule --quiet foreach 'git push'"),
     ("bash", "git submodule --quiet update"),
+    ("bash", "git submodule absorbgitdirs"),
+    ("bash", "git submodule --quiet absorbgitdirs"),
     ("bash", "git submodule -q update --init"),
     ("bash", "git submodule foreach -q 'git push'"),
     ('bash', 'git reflog expire --expire=now --all'),
