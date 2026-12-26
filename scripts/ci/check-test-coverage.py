@@ -678,8 +678,14 @@ def _statement_hits(stmt: str, tests: list[str], wd: str, last_only: bool) -> se
         except ValueError:
             item_words = items.split()
         # Without errexit, only a single literal iteration can reliably carry its final status.
-        if last_only and (len(item_words) != 1 or _has_glob(item_words[0]) or stmt[loop.end():].strip(" ;")):
-            return set()
+        if last_only:
+            if len(item_words) != 1 or _has_glob(item_words[0]):
+                return set()
+            tail = stmt[loop.end():].strip(" ;")
+            if tail:
+                failure = re.fullmatch(r"\|\|\s*exit\s+(\d{1,3})", tail)
+                if not failure or int(failure[1]) % 256 == 0:
+                    return set()
         lines = _logical_lines(body)
         concrete, known = [], set(tests)
         for item in item_words:

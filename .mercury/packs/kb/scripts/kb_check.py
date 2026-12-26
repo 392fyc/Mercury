@@ -50,7 +50,8 @@ def prose_lines(text, keep_code=False):
             paragraph.clear()
         if level < depth:
             comment = False  # a comment ends with its quote
-        depth, single = level, bool(LINE_BLOCK.match(content))
+        if not comment:  # Quote markers inside an open comment are literal text.
+            depth, single = level, bool(LINE_BLOCK.match(content))
         if comment or opens:  # a comment that starts a line hides everything up to its end
             _, end, line = line.partition("-->")
             comment = not end

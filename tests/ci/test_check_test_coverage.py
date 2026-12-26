@@ -409,6 +409,12 @@ class StepsThatNeverRunOrNeverFail(unittest.TestCase):
             repo = Repo(self, [self.T], {"w.yml": workflow(script)})
             self.assertEqual(bool(repo.analyse()[1][self.T]), counts)
 
+    def test_single_loop_with_explicit_exit_without_errexit(self):
+        loop = 'set +e\nfor t in tests/test_a.py; do python "$t"; done || '
+        self.assertCounts(workflow(loop + "exit 1"))
+        self.assertDoesNotCount(workflow(loop + "exit 0"))
+        self.assertDoesNotCount(workflow(loop + "true"))
+
     def test_loop_with_masked_status_is_not_coverage(self):
         for body in ('python "$t"; echo done', 'python "$t"'):
             script = 'set +e\nfor t in *.py; do ' + body + '; done'

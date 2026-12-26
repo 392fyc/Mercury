@@ -264,6 +264,8 @@ SHELL_ALLOWED = [
     ('bash', 'git archive HEAD'),
     ('powershell', '$x = (git rev-parse HEAD 2>$null)'),
     ('powershell', '$x = Get-Content y'),
+    ('powershell', '$p="packs/paseo/scripts/mercury_agents.py"; Get-Content $p'),
+    ("powershell", "$p = 'packs/paseo/scripts/mercury_agents.py'; Get-Content $p"),
     # the null device of each shell, spelled without quotes or escapes
     ("bash", "git diff HEAD~1 -- a.py 2>/dev/null"),
     ("bash", "echo done > /dev/null"),
@@ -404,6 +406,9 @@ SHELL_BLOCKED = [
     ('bash', '(( n > 5 )) > out.txt'),
     ('powershell', '$null = New-Item -ItemType Directory x'),
     ('powershell', '$out = git push origin HEAD'),
+    ('powershell', '$p = "$(git push origin HEAD)"'),
+    ('powershell', '$p = "text" > out.txt'),
+    ('powershell', '$p = & "packs/paseo/scripts/mercury_agents.py" register'),
     ('powershell', '$r = Remove-Item x'),
     ('powershell', '$r=Remove-Item x'),
     ('powershell', 'Get-Process | Tee-Object -FilePath x.txt'),

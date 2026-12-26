@@ -156,6 +156,14 @@ class KbCheckTests(unittest.TestCase):
         for name in examples:
             self.assertIn(f"link to missing {name}.md", out)
 
+    def test_quote_markers_inside_a_comment_do_not_change_its_depth(self):
+        self.append("README.md", "\n<!--\n> sample\n[x](ignored.md)\n-->\n> <!--\n> > sample\n> [x](hidden.md)\n\n[x](gone.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("ignored.md", out)
+        self.assertNotIn("hidden.md", out)
+        self.assertIn("link to missing gone.md", out)
+
     def test_comment_block_interrupts_an_unclosed_backtick(self):
         self.append("README.md", "\n`example\n<!-- hidden `\n[x](ignored.md)\n-->\n[x](gone.md)\n")
         code, out = self.run_check()

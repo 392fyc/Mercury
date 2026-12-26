@@ -830,7 +830,11 @@ def check_segment(segment: str, depth: int = 0, extra: frozenset = frozenset(), 
     if depth > 3:
         raise Blocked("nested shell depth exceeded")
     if shell == "powershell":
-        segment = re.sub(r"^\s*\$[\w:]+\s*=(?!=)", "", segment)
+        segment, assigned = re.subn(r"^\s*\$[\w:]+\s*=(?!=)", "", segment)
+        if assigned and segment.lstrip().startswith(("'", '"')):
+            # A quoted value is data. check_command still checks substitutions and pipeline stages.
+            check_redirects(segment, shell)
+            return
     tokens = strip_wrappers(tokenize(segment, shell))
     word, args = (command_word(tokens[0]), tokens[1:]) if tokens else ("", [])
     lowered = segment.lower()
