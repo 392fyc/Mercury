@@ -115,12 +115,19 @@ class KbCheckTests(unittest.TestCase):
         self.assertIn("wikilink to missing [[lost]]", out)
 
     def test_multiline_code_span_does_not_start_a_comment(self):
-        self.append("README.md", "\n`example\n<!-- [hidden](ignored.md)`\n[x](gone.md)\n[[lost]]\n")
+        self.append("README.md", "\n`example\nliteral <!-- [hidden](ignored.md)`\n[x](gone.md)\n[[lost]]\n")
         code, out = self.run_check()
         self.assertEqual(code, 1, out)
         self.assertIn("link to missing gone.md", out)
         self.assertIn("wikilink to missing [[lost]]", out)
         self.assertNotIn("ignored.md", out)
+
+    def test_comment_block_interrupts_an_unclosed_backtick(self):
+        self.append("README.md", "\n`example\n<!-- hidden `\n[x](ignored.md)\n-->\n[x](gone.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("ignored.md", out)
+        self.assertIn("link to missing gone.md", out)
 
     def test_escaped_comment_opener_does_not_hide_links(self):
         self.append("README.md", r"\\<!-- [hidden](ignored.md) -->" + "\n" + r"\<!-- [shown](here.md)" + "\n[x](later.md)\n")

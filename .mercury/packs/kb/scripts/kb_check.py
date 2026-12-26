@@ -44,10 +44,10 @@ def prose_lines(text, keep_code=False):
         return "\n" * m[0].count("\n")
 
     fence = None  # the opening fence: a block closes only on the same character, at least as long, and nothing after
-    # A code span can cross a soft line break, but cannot cross a blank line or a fence.
+    # Code spans cross soft breaks. A blank line, fence or HTML comment block interrupts the paragraph.
     paragraph = []
     for line in text.splitlines() + [""]:
-        if paragraph and (not line.strip() or FENCE.match(line)):
+        if paragraph and (not line.strip() or FENCE.match(line) or re.match(r" {0,3}<!--", line)):
             yield from INLINE.sub(replace, "\n".join(paragraph)).split("\n")
             paragraph.clear()
         if comment:
