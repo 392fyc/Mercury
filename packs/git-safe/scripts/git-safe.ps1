@@ -187,9 +187,25 @@ function Assert-PushTargets {
 }
 
 function Invoke-Git {
-  param([string[]]$GitArgs)
+  param([string[]]$GitArgs, [switch]$Capture)
 
-  & git @GitArgs
+  # On Unix, PowerShell expands e.g. [id] before Git sees --literal-pathspecs (PowerShell#24178).
+  if ($PSVersionTable.PSEdition -eq "Core" -and $GitArgs[0] -eq "--literal-pathspecs") {
+    $start = [Diagnostics.ProcessStartInfo]::new("git")
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.StandardOutputEncoding = [Text.Encoding]::UTF8
+    foreach ($arg in $GitArgs) { $start.ArgumentList.Add($arg) }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+      $output = $process.StandardOutput.ReadToEnd()
+      $process.WaitForExit()
+      if ($process.ExitCode -ne 0) { throw "Git failed (exit $($process.ExitCode))." }
+      if ($output) { $output }
+    } finally { $process.Dispose() }
+    return
+  }
+  if ($Capture) { Invoke-Utf8Native "git" $GitArgs } else { & git @GitArgs }
   if ($LASTEXITCODE -ne 0) {
     throw "git command failed: git $($GitArgs -join ' ')"
   }
@@ -431,10 +447,7 @@ function Get-NulSeparated {
   # The entries of a `-z` listing: names arrive unquoted, whatever characters they hold.
   param([string[]]$GitArgs)
 
-  $raw = (@(Invoke-Utf8Native "git" $GitArgs) -join "`n")
-  if ($LASTEXITCODE -ne 0) {
-    throw "git command failed: git $($GitArgs -join ' ')"
-  }
+  $raw = (@(Invoke-Git -GitArgs $GitArgs -Capture) -join "`n")
   return @($raw.Split([char]0) | Where-Object { $_ -ne "" })
 }
 

@@ -45,7 +45,7 @@ function global:gh {
       Write-Output ($fixture.default_branch | ConvertTo-Json -Depth 5 -Compress)
       return
     }
-    if ($PWD.Path -ne (Split-Path -Parent $env:GUARD_FIXTURE)) { throw "repo lookup outside the guarded checkout" }
+    if (-not (Test-Path -LiteralPath ./fixture.json -PathType Leaf)) { throw "repo lookup outside the guarded checkout" }
     Write-Output '{"owner":{"login":"392fyc"},"name":"Mercury"}'
     return
   }
@@ -283,6 +283,7 @@ class GuardPreMergeTests(unittest.TestCase):
 
     def test_relative_receipt_from_outside_the_guarded_checkout(self):
         self.receipt_path = Path("repo") / self.receipt_path.name
+        self.env["GUARD_FIXTURE"] = str(self.root / ".." / "repo" / self.fixture_path.name)
         result = self.run_guard(cwd=self.root.parent)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

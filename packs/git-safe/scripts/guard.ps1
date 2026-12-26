@@ -138,11 +138,9 @@ function Get-ReviewExemptPaths {
 function Assert-ReviewExemptChanges {
   # The receipt names an earlier commit. Accept it only when that commit is an ancestor of HEAD and every file that any
   # commit since then changed lies under params.review_exempt_paths; otherwise the current HEAD needs its own review.
-  param([string]$ReviewedHead, [string]$Head)
+  param([string]$ReviewedHead, [string]$Head, [string[]]$Exempt)
 
   $stale = "Native review receipt head does not match the current HEAD."
-  $exempt = Get-ReviewExemptPaths -Commit $ReviewedHead
-  if ($exempt.Count -eq 0) { throw $stale }
   $null = Invoke-Utf8Native "git" @("-C", $repoRoot, "merge-base", "--is-ancestor", $ReviewedHead, $Head)
   if ($LASTEXITCODE -ne 0) {
     throw "$stale The reviewed head $ReviewedHead is not an ancestor of it (a rewritten branch?); review the current HEAD."
@@ -666,7 +664,11 @@ function Assert-NativeReviewReceipt {
   if ([long]$receipt.pull_request -ne $PullRequest) {
     throw "Native review receipt pull_request does not match the requested PR."
   }
-  if ($receipt.head -isnot [string]) {
+  $exempt = @()
+  if ($receipt.head -is [string] -and $receipt.head -cne $Head) {
+    $exempt = Get-ReviewExemptPaths -Commit $receipt.head
+  }
+  if ($receipt.head -isnot [string] -or ($receipt.head -cne $Head -and $exempt.Count -eq 0)) {
     throw "Native review receipt head does not match the current HEAD."
   }
   if ($receipt.verdict -isnot [string] -or $receipt.verdict -cne "pass") {
@@ -691,7 +693,7 @@ function Assert-NativeReviewReceipt {
   }
   # Last, once the receipt is otherwise valid: an earlier reviewed head is accepted only under the exempt paths.
   if ($receipt.head -cne $Head) {
-    Assert-ReviewExemptChanges -ReviewedHead $receipt.head -Head $Head
+    Assert-ReviewExemptChanges -ReviewedHead $receipt.head -Head $Head -Exempt $exempt
   }
 }
 
