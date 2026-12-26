@@ -46,16 +46,19 @@ implementation finished.
 ### Git writes without a guarded action
 
 Run every Git write through `git-safe.ps1`, in all hosts. Only the writes below run Git directly, because the script has
-no action for them. The integrating agent makes them, each under the conditions in
-[Worktree Workflow](worktree-workflow.md):
+no action for them. The integrating agent makes them, each under the conditions of the guide that describes it: the
+[packs guide](../../packs/README.md) for the last item, [Worktree Workflow](worktree-workflow.md) for the others.
 
 - creating a task worktree with its branch, or a detached worktree for a read-only check (`git worktree add`);
 - renaming a branch that a tool created with an unaccepted name, before its first commit;
 - removing a detached worktree after its read-only check (`git worktree remove`, without `--force`);
 - removing abandoned work after the user confirmed it (`git worktree remove`, `git branch -D`, the remote branch through
   `gh api`, then `git fetch --prune`). `retire-worktree` covers only a released task whose pull request is merged.
+- setting the executable bit of a new script on Windows (`git update-index --chmod=+x`), and removing the configuration
+  keys that an abandoned `source add` left (`git config --unset`).
 
-This list is complete. A missing action is no permission: for any other write, keep the work and report the blocker.
+This list is complete for the project's own checkouts. A missing action is no permission: for any other write, keep the
+work and report the blocker.
 
 ## Main checkout
 
