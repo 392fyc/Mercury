@@ -120,8 +120,9 @@ released task" holds, or both conditions above do. Then check every submodule pa
   - `git -C <submodule> rev-parse --show-toplevel` names the submodule itself. Otherwise the next check looks at the parent
     repository.
   - `git -C <submodule> status --porcelain --ignored=matching` shows nothing except caches that can be rebuilt.
-  - `git -C <submodule> log --oneline --all --reflog --not --remotes` shows nothing. A commit listed there, for example on a local
-    branch or in a stash, may exist nowhere else, and the removal deletes it.
+  - After `git -C <submodule> fetch --prune origin`, `git -C <submodule> log --oneline --all --reflog --not --remotes=origin` shows
+    nothing. A commit listed there, for example on a local branch or in a stash, may exist nowhere else, and the removal deletes
+    it. Without the fetch, an outdated record of a remote branch can hide such a commit.
 
 Every repository below that `modules/` must belong to a checked-out submodule that passed. Otherwise keep the worktree and the
 branch and report it: a leftover repository may hold commits that exist nowhere else.
