@@ -27,43 +27,35 @@ LINK = re.compile(r"(?=\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*"
                   r"""(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))""")
 QUOTE = re.compile(r"(?: {0,3}> ?)*")
 LINE_BLOCK = re.compile(r"\s*(?:#{1,6}\s|\|)")  # check headings and table rows individually
-BLOCK_START = re.compile(r"\s*(?:[-*+]|\d+[.)])\s| {0,3}<!--")  # list item or HTML comment block
-INLINE = re.compile(r"(`+).*?\1|\\[\\<`]|<!--.*?(-->|$)", re.S)
+BLOCK_START = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")  # list item
+INLINE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|\\[\\<`]|<!--.*?-->", re.S)
 WIKILINK = re.compile(r"!?\[\[([^\]|#^]*)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
 
 
 def prose_lines(text, keep_code=False):
     """Skip comments and fenced code. Keep inline code only for table cells."""
-    comment = False
-
     def replace(m):
-        nonlocal comment
-        if m[0].startswith("\\"):
-            return m[0]
-        if m[1] and keep_code:
-            return m[0]
-        if not m[1]:
-            comment = not m[2]
-        return "\n" * m[0].count("\n")
+        return m[0] if m[0].startswith("\\") or (m[1] and keep_code) else "\n" * m[0].count("\n")
 
     fence = None  # the opening fence: a block closes only on the same character, at least as long, and nothing after
-    # Code spans can cross soft breaks within a paragraph.
-    paragraph = []
-    depth, single = 0, False
+    # Code spans and comments can cross soft breaks, but not the end of their paragraph.
+    comment, paragraph, depth, single = False, [], 0, False
     for line in text.splitlines() + [""]:
         prefix = QUOTE.match(line)[0]
-        content = line[len(prefix):]
-        level = prefix.count(">")
-        if paragraph and (level != depth or not content.strip() or FENCE.match(content)
+        content, level = line[len(prefix):], prefix.count(">")
+        opens = not fence and re.match(r" {0,3}<!--", content)
+        if paragraph and (level != depth or not content.strip() or FENCE.match(content) or opens
                           or BLOCK_START.match(content) or single or LINE_BLOCK.match(content)):
             yield from INLINE.sub(replace, "\n".join(paragraph)).split("\n")
             paragraph.clear()
+        if level < depth:
+            comment = False  # a comment ends with its quote
         depth, single = level, bool(LINE_BLOCK.match(content))
-        if comment:
+        if comment or opens:  # a comment that starts a line hides everything up to its end
             _, end, line = line.partition("-->")
-            if not end:
+            comment = not end
+            if comment:
                 continue
-            comment = False
         m = FENCE.match(line)
         if fence:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line[m.end():].strip():

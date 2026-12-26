@@ -64,7 +64,7 @@
     ".mercury/packs/kb/agents.md": "50188540ef18809c8393eedabe85575eb263e11d3ffe0d44599f041dee8e7b2a",
     ".mercury/packs/kb/docs/kb-conventions.md": "d543605e0e7fbb8d77aafcb4377c4a4323cc17881cbb93b3fa27fb48886313d2",
     ".mercury/packs/kb/pack.json": "88e5ff1b11a713efe4760967d009eefb468af3054a5c74a033dc9b93ef474ea5",
-    ".mercury/packs/kb/scripts/kb_check.py": "20ef88d239a046fb5e9f1b2779b3c95d6340203888fe73f07f048becc9784be8",
+    ".mercury/packs/kb/scripts/kb_check.py": "061d6135a9e539ba71ac97d2e6eb6c45fbe8843a0a0e911c915b2ea21891ae22",
     ".mercury/packs/kb/templates/issue-task.md": "d00000b67f3e9639e39e2f2bc43fd87b329d05420bb1b110ddf99e27e84188bf",
     ".mercury/packs/kb/templates/pull_request_template.md": "9b86ee6477775e03a6793f6e0734a6c874e86792acb4db288baef5fb2eaa2342",
     ".mercury/packs/paseo/agents.md": "814d063654567cc274cc416d047be51834354b88bbef294d6436cb45920b38e6",

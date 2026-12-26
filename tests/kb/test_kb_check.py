@@ -122,6 +122,18 @@ class KbCheckTests(unittest.TestCase):
         self.assertIn("wikilink to missing [[lost]]", out)
         self.assertNotIn("ignored.md", out)
 
+    def test_unclosed_inline_comment_does_not_hide_later_links(self):
+        self.append("README.md", "\nWrite <!-- to start a comment.\n\n## Next\n\n[x](gone.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+
+    def test_text_after_a_quoted_fence(self):
+        self.append("README.md", "\n> ```\n> code\n> ```\n> see `a` [x](gone.md) and `b`\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+
     def test_soft_break_in_a_quoted_code_span(self):
         self.append("README.md", "\n> `example\n> literal <!-- [hidden](ignored.md)`\n> [x](gone.md)\n")
         code, out = self.run_check()
