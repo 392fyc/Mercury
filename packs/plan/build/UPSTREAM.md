@@ -17,7 +17,7 @@
 | `UPSTREAM.md` | overlay（Mercury 自写） | 随技能下发的改动说明 |
 | `references/design-proposals.md` | overlay（Mercury 自写，#661） | 上游没有对应文件，不登记 manifest |
 
-`localize.py` 是适配层代码（原在技能目录 `maintenance/localize.py`），不属于下发内容，也不登记 manifest。
+`localize.py` 是适配层代码，不属于下发内容，也不登记 manifest。
 
 ## 命令
 
@@ -30,11 +30,11 @@ python packs/plan/build/generate.py --check   # 比对；有差异时退出 1 �
 
 ## 升级步骤（另开 PR）
 
-1. 在子模块里检出新提交，`git add sources/claude-plugins-community`，同时把 `generate.py` 里的 `PIN` 改成新提交（否则 `--check` 只会报“未检出到钉住的提交”）。
+1. 运行 `python tools/mercury.py source update claude-plugins-community --to <sha>`。它移动子模块并更新 `mercury.json`，要求子模块仍停在旧提交，所以不要先手工检出。再把 `generate.py` 里的 `PIN` 改成新提交（否则 `--check` 只会报“未检出到钉住的提交”），用 `git-safe.ps1 add` 暂存。
 2. 先核对上游 `html-plan/` 自钉住提交以来的差异，确认 `plugin.json` 与目录里没有新增 hooks、MCP、命令或可执行内容；确认 `plugin.json` 的许可证声明。
 3. 运行 `generate.py --check`。`localize.table` 有失效项会逐条列出，按上游新文本修表；补丁不再适用时重做 `blocks.md.patch`。
 4. 对照上游 diff 手动更新 `overlay/SKILL.md`、`overlay/examples/scheduled-send.html`（整篇翻译，不会自动更新）。
-5. 更新所有写死旧提交或日期的出处：`blocks.md.patch` 第 1 行的 SHA、`localize.py` 署名头的 `DATE`、`overlay/SKILL.md` frontmatter 的 `upstream_sha`、`overlay/UPSTREAM.md`、`license-header.txt` 与 manifest 的 SHA；运行 `generate.py` 写出，经独立审查后提交。
+5. 用 `git grep <旧提交的前 7 位>` 找出其余写死旧提交的地方并逐处更新（`packs/plan/build/` 的源文件、manifest 和 `tests/tools/test_mercury_install.py`），再更新 `localize.py` 署名头的 `DATE`。`packs/plan/skills/` 和 `.mercury/packs/` 里的由生成命令改写，不手改。运行 `generate.py` 写出，经独立审查后提交。
 
 ## 原版插件的版本固定
 

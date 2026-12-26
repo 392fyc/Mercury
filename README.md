@@ -1,174 +1,60 @@
 # Mercury
 
-Mercury is a **Claude Code harness framework** for keeping AI coding agents working continuously, autonomously, and at high quality. It is a repo you clone and point Claude Code at, not an application you install and launch.
+Mercury is a light harness for AI coding agents. It gives Claude Code, Codex, Pi and similar tools the same rules,
+roles, skills and checks, so that they can work in one project for a long time without losing quality. You install it
+into a project as files. There is no app to start and no service to run.
 
-Mercury solves the things Claude Code alone does not:
+Mercury builds only what the tools themselves and other projects do not offer:
 
-- Session continuity when context fills up (handoff to a fresh session)
-- Cross-session, cross-project long-term memory
-- Quality gates for unattended long-running work
+- Each tool keeps its own permissions, skills and subagents. Mercury configures them.
+- Sessions, agents working in parallel, messages between agents and the GUI come from
+  [Paseo](https://github.com/getpaseo/paseo) ([decision](docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md)).
+- The way an agent designs, plans, tests and reviews its work comes from
+  [Superpowers](packs/superpowers/UPSTREAM.md) ([decision](docs/03-decisions/DEC-2026-12-23-superpowers.md)).
+- Memory is kept in files. There is no database and no vector search.
 
-See [`docs/README.md`](docs/README.md) to find the rules, guides, decisions and evidence for a task.
+The [current principles](docs/01-rules/principles.md) (in Chinese) say what belongs in Mercury and what does not.
 
-## What Mercury is NOT
+## Packs
 
-The earlier README described a Tauri/Vue desktop application with a Node.js orchestrator sidecar. That architecture was archived in April 2026 as part of the direction pivot (see the former charter, deleted from `docs/` and kept at a fixed commit: [DIRECTION-2026-04.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/90-archive/DIRECTION-2026-04.md) §五).
+A pack is one part of Mercury that you can install. `core` and `superpowers` come with every installation. You choose
+the others, and you can remove each of them on its own.
 
-- **Not** a CLI wrapper — Mercury does not wrap `claude` / `codex` / `opencode` binaries; it configures them
-- **Not** a custom orchestrator — Claude Code native sub-agents cover the dispatch role; the old orchestrator code was removed and remains in Git history
-- **Not** a closed system — every skill, hook, agent, and adapter is designed to be lifted out and used in another repo
-- **Not** "weak-model" software — features are designed for upward compatibility with stronger models, never around current limitations
+| Pack | What it adds to your project |
+|---|---|
+| `core` | The rules for tasks, evidence and review, five roles (`mercury-dev`, `mercury-research`, `mercury-reviewer`, `mercury-acceptance`, `mercury-design`), guards that keep read-only roles from writing and stop endless waits, and skills for handoff, web research, images and test files |
+| `superpowers` | The project settings for the Superpowers plugin, and the rules for using it in a team. You install the plugin yourself |
+| `git-safe` | Git commands that refuse unsafe actions, checks before a merge, and cleanup of worktrees |
+| `kb` | Conventions, templates and a checker for a knowledge base in the project |
+| `paseo` | Messages, addresses and quota information for a team of agents in Paseo |
+| `graphify` | A skill that follows references between code and documents |
+| `plan` | A skill that writes an implementation plan as an interactive page in Chinese |
+| `deploy` | Workflows that open a pull request in your project when Mercury has a new release |
 
-Mercury no longer builds its own GUI: sessions, parallel agents and the GUI come from Paseo, Mercury's one orchestration upstream ([decision](docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md), #831). The earlier self-built GUI can be recovered from Git history.
+## Install it in a project
 
-## Current status (snapshot — 2026-06)
-
-Mercury was built phase by phase against the former roadmap, deleted from `docs/` and kept at a fixed commit: [EXECUTION-PLAN.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/90-archive/EXECUTION-PLAN.md). This table is a historical snapshot. GitHub Issues track current work.
-
-| Phase | Scope | Status |
-|---|---|---|
-| **Phase 0** | Cleanup + scaffolding — archive pre-pivot stack, migrate roles to `.claude/agents/*.md` | ✅ Complete |
-| **Phase 1** | Dev/acceptance roles + `pr-flow` (the former `dev-pipeline` chain was removed in #666; `pr-flow` was removed in #672, its merge rule now lives in `git-flow.md`) | ✅ Complete |
-| **Phase 2** | Quality gates — mechanical Stop-hook adapters (since removed in #666; see Git history) | ✅ Complete |
-| **Phase 3** | Memory layer — mem0 + Qdrant cross-session/cross-project memory (user-level) | ✅ Complete |
-| **Phase 4** | Session continuity — `claude-handoff` session-chain, worktree-per-task, compact-prevention, stall detection | ✅ Complete |
-| ~~**Phase 5**~~ | ~~Notify hub — Telegram channel~~ — **abandoned & removed** ([#512](https://github.com/392fyc/Mercury/issues/512)): the Telegram/Channels approach is gated by Anthropic's server-side `tengu_harbor` rollout flag (unavailable on personal accounts), so the subsystem was stripped | ❌ Removed |
-| **Phase 6** | GUI — provided by Paseo; Mercury builds no GUI of its own (#645, #831) | ⚪ Not planned |
-
-Phase 6 was never in the committed roadmap. The GUI is provided by Paseo, and Mercury no longer builds its own GUI (#645, #831); the earlier `mercury-gui/` MVP is available through Git history.
-
-Recent additions on top of the core phases:
-
-- **Paseo peer agents** — agents for a user-defined work route message each other directly and make task changes in per-task worktrees (see [Paseo peer agents](#paseo-peer-agents))
-- **Codex native project layer** — `AGENTS.md`, `.codex/rules/`, and guarded PowerShell wrappers carry branch, review, and task policy (see [Multi-agent runtimes](#multi-agent-runtimes))
-
-## Architecture at a glance
-
-```
-Mercury (lightweight core — only builds what no external project provides)
-├── .claude/
-│   ├── agents/        sub-agent roles `mercury-{dev,reviewer,acceptance,design,research}` (generated from packs/core/roles/)
-│   ├── skills/        installed `mercury-*` skill entries (managed by tools/mercury.py; the skills live in .mercury/packs/)
-│   └── settings.json  permissions and Superpowers settings (no project hooks)
-├── .codex/            Codex CLI config + agents + rules (project-level hook registrations retired)
-├── .mercury/
-│   ├── gates/         quality-gate configurations
-│   ├── config.json    packs this repository installs into itself
-│   ├── packs/         installed copies of those packs (generated by tools/mercury.py; do not edit)
-│   └── lock.json      sha256 of every installed file
-├── packs/             installable content: one directory per pack with pack.json, skills/, scripts/, docs/ and a build/ for generators (see packs/README.md)
-├── mercury.json       master switch: which packs exist and which are enabled
-├── tools/             mercury.py, the installer (`check` / `apply --target <project>`)
-├── scripts/           maintenance scripts (worktree-reaper, mem0 hooks, codex guardrails, ...)
-└── sources/           external projects exactly as upstream (pinned git submodules — see External project mounts)
-```
-
-Every Mercury installation includes `core` and the [Superpowers workflow](packs/superpowers/UPSTREAM.md). Mercury also selects `plan`, `kb`, `graphify` and `paseo`. Mercury writes project switches for Claude Code, Codex and Pi. Users handle plugin installation and repair on their computers. The `deploy` pack supplies downstream workflows and Mercury calls `git-safe` through `scripts/codex/` without installing it.
-
-Configuration lives at the repo root:
-
-- `.claude/rules/` — Claude Code additions to `AGENTS.md` (`mercury-claude.md` generated from the packs, `project.md` project-owned)
-- `AGENTS.md` — the shared instructions, read by Claude Code and Codex sessions
-
-## Getting started
-
-### Prerequisites
-
-- [Claude Code CLI](https://claude.com/claude-code)
-- [`gh`](https://cli.github.com/) — GitHub CLI for the PR flow
-- `git` (worktree support recommended)
-- Optional, per-agent:
-  - [Codex CLI](https://developers.openai.com/codex/) — for `AGENTS.md`-driven sessions (see below)
-
-### Clone and enter
+You need Git and Python 3.11 or later. The first `install` command only prints the plan.
 
 ```bash
 git clone https://github.com/392fyc/Mercury.git
 cd Mercury
-claude   # launch a Claude Code session at the repo root
+python tools/mercury.py install --target <project> --packs core,kb --dry-run
+python tools/mercury.py install --target <project> --packs core,kb
 ```
 
-On session start, Claude Code auto-discovers every agent under `.claude/agents/` and every skill under `.claude/skills/`. Mercury registers no project-level Claude Code hooks in settings; `.claude/settings.json` holds permissions and managed plugin settings. The only hooks Mercury generates are the read-only write guard in the generated read-only `mercury-*` roles and the wait guard in every generated role. Codex reads `AGENTS.md`, `.codex/config.toml`, `.codex/agents/`, and `.codex/rules/`; Mercury does not register project-level Codex hooks. No build step is required.
+Then commit the new files in your project. The [pack guide](packs/README.md) covers settings, updates and removal.
 
-### Typical first-session checklist
+## Work on Mercury
 
-1. Read `AGENTS.md` (loaded by Claude Code and Codex at startup) — issue-first workflow, guarded Git writes via `scripts/codex/git-safe.ps1`, PR-to-`master` rule (single trunk)
-2. Read `docs/README.md` — find the first read and authority for your task
-3. Skim `.claude/skills/` — opt-in workflow entries (`mercury-html-plan-zh`; the full skills are installed from `packs/` into `.mercury/packs/`); each runs only when you ask for it or an agreed plan requires it. The PR review and merge rule is in `docs/02-guides/git-flow.md`
-4. Run your first task by assigning a bounded scope to the `mercury-dev` sub-agent, then ask the `mercury-acceptance` sub-agent for a blind review of the result
+1. Read [`AGENTS.md`](AGENTS.md). Claude Code and Codex load it by themselves.
+2. Find your task in [`docs/README.md`](docs/README.md). It names what to read first.
+3. Start from a GitHub Issue. Every change reaches `master` through a pull request
+   ([Git workflow](docs/02-guides/git-flow.md)).
+4. Change the sources in `packs/`, then run `python tools/mercury.py apply --target .`. It writes the copies in
+   `.mercury/packs/` and the `mercury-*` files of each tool. Do not edit those by hand.
 
-## Skills and sub-agents
-
-Mercury keeps each pack self-contained. Projects can remove optional packs independently. Superpowers and its project switches ship with Mercury, with no per-project opt-out. The `mercury-*` roles are generated from `packs/core/roles/`. Skill frontmatter lists the trigger phrases in English and Chinese. Treat the directory contents as the authoritative list; the snapshot below is current as of this writing and intentionally not a pinned count.
-
-Optional planning skill:
-
-| Skill | Purpose |
-|-------|---------|
-| `html-plan-zh` | Interactive Chinese implementation plan as an HTML page |
-
-The core pack installs `mercury-handoff`, `mercury-image-api` and `mercury-test-file-delivery` for Codex and Claude Code, and `mercury-web-research` for Codex only.
-
-Sub-agents (5, installed by `tools/mercury.py` from `packs/core/roles/` into `.claude/agents/mercury-*.md` and `.codex/agents/mercury-*.toml`): `mercury-dev`, `mercury-reviewer`, `mercury-acceptance`, `mercury-design`, `mercury-research`. The game-design agents moved out of Mercury (Mercury #586): the Codex copies to Ship of Theseus `.codex/agents/` (392fyc/Ship_of_Theseus#41), and the Claude copies to the user-level `~/.claude/agents/`. The user-facing session is the top-level agent. There is no separate `main` subagent.
-
-## Hooks
-
-Mercury registers no project-level hooks in settings for Claude Code or Codex; its generated hooks are the read-only write guard in the frontmatter of the generated read-only Claude `mercury-*` roles (`.mercury/packs/core/hooks/`, extendable with `params.guard_write_scripts` in `.mercury/config.json`) and the wait guard in every generated Claude role, which blocks a wait loop without a deadline (#706). The native Superpowers plugin supplies its own Claude Code startup hook when installed and enabled. Git safety is enforced by the permission rules in `.claude/settings.json`, `.codex/rules/`, and the guarded wrappers `scripts/codex/git-safe.ps1` and `scripts/codex/guard.ps1`. Memory location is supplied by a user-level `SessionStart` hook that only returns paths; see [Ecosystem](#ecosystem).
-
-## Paseo peer agents
-
-A **team** is the group of agents the user starts for one work route. Each agent's starting prompt names its roles.
-Long-lived peers share the main checkout's Paseo workspace, publish their own address in the team's ignored
-address book, and send task instructions and reports directly as YAML messages. Task changes live in worktrees,
-with branches named `<type>/<purpose>[-<team>][-<agent>]`.
-
-See the [dispatch guide](packs/paseo/docs/mercury-dispatch.md) and [starting prompt](packs/paseo/docs/peer-start-prompt.md).
-
-## Multi-agent runtimes
-
-Claude Code, Codex and Pi run side by side under Paseo, and none is the primary host. They read the same project rules, but what each host enforces differs; the verified protections per host are in the [decision record](docs/03-decisions/DEC-2026-11-30-paseo-orchestration-upstream.md).
-
-- **Claude Code** — reads `AGENTS.md` and `.claude/rules/` (v2.1.277 or later; a `CLAUDE.md` would take precedence over `AGENTS.md`), auto-discovers `.claude/{agents,skills}`, and applies the permission rules in `.claude/settings.json`
-- **Codex CLI** — reads `AGENTS.md` and the native `.codex/` project layer. Mercury has retired project-level Codex hook registrations; `.codex/rules/` is the verified command-enforcement layer, `scripts/codex/*.ps1` provides guarded operations, and instructions cover hosted tools that command-prefix rules cannot reach
-
-## Ecosystem
-
-Some Mercury capabilities run as separate, independently-deployable layers rather than in-repo code:
-
-| Layer | Where | Role |
-|---|---|---|
-| **claude-handoff** | Local plugin ([392fyc/claude-handoff](https://github.com/392fyc/claude-handoff)) | Session handoff / continuation + `session_chain` SQLite — backs Phase 4 |
-| **Memory layer** | User-level `~/.claude/hooks/` + `~/.claude/scripts/` | mem0 + Qdrant adapter, session-start/end/pre-compact hooks, cost tracker — backs Phase 3 |
-| **Argus** | Self-hosted PR review bot | Automated PR review on GitHub (currently excluded; see the merge rule in `git-flow.md`) |
-| **oh-my-claudecode (OMC)** | Optional Claude Code plugin — not enabled in the committed `.claude/settings.json` | Multi-agent orchestration companion: UltraQA cycling, agent teams, deep-research, skill lifecycle. Adopted as a plugin (DEC-4 "Path β"); its LLM-level `SubagentStop` gate is an optional companion. **Opt-in & reversible** — after cloning, run `/plugin marketplace add https://github.com/Yeachan-Heo/oh-my-claudecode`, then `/plugin install oh-my-claudecode@omc`, then `/reload-plugins` (marketplace-add only registers the catalog — the explicit install step is what fetches the plugin); it is not enabled in the committed settings, so enable it only in your gitignored `.claude/settings.local.json`; Mercury runs without it and the shared config is never touched. |
-
-For user-level configuration, hooks and scripts, follow [Git and local safety](AGENTS.md#git-and-local-safety) for backups, rollback and Issue tracking outside the project PR process.
-
-> **OMC is a plugin, not a `sources/` mount.** Phase 2-1 evaluated OMC (alongside GSD / Superpowers / OpenSpace) against a mechanical Stop-hook criterion and deferred it (PR #195) for two reasons: OMC's gate is LLM-level rather than a mechanical exit-code check, and OMC ships **plugin-only with no git-submodule path** — which did not fit the then-strict "mount as a submodule under `sources/`" reading of the mount-first principle. That is why OMC is not under `sources/`. OMC was later adopted on its *supported* axis — a Claude Code **plugin** (DEC-4 "Path β"); the committed `.claude/settings.json` no longer enables it. So Mercury *does* use OMC as a plugin companion; it simply is not (and cannot be) vendored as a submodule. The plugin stays **opt-in** — enable it in your gitignored `.claude/settings.local.json` if you want it; Mercury runs unchanged without it: a convenience companion, not a hard dependency. See [External project mounts](#external-project-mounts) for the submodule philosophy.
-
-## External project mounts
-
-Mercury's mount philosophy (`docs/01-rules/principles.md`, rules P1 and E1): build the minimum in-house; mount external projects via git submodule under `sources/` with a thin `packs/<pack>/build/` translation layer (≤200 LOC). [Superpowers](packs/superpowers/UPSTREAM.md) uses a commit-pinned native plugin with installer-managed project settings. Its pin is tracked by `.mercury/state/upstream-manifest.json` and `scripts/upstream-drift-check.sh`.
-
-For external file copies, follow the [full import protocol](docs/02-guides/cherry-pick-carve-out.md#full-import-protocol) for license and commit checks, attribution, manifest entries and drift monitoring. Check [exception eligibility](docs/02-guides/cherry-pick-carve-out.md#when-an-exception-applies) before importing CLI scaffolding or registry items.
-
-## Documentation index
-
-| Topic | Path |
-|---|---|
-| Knowledge base entry | [`docs/README.md`](docs/README.md) |
-| Current principles | [`docs/01-rules/principles.md`](docs/01-rules/principles.md) |
-| Session instructions (Claude Code and Codex) | [`AGENTS.md`](AGENTS.md) |
-| Claude Code additions | [`.claude/rules/`](.claude/rules/) |
-| Git-flow conventions | [`docs/02-guides/git-flow.md`](docs/02-guides/git-flow.md) |
-| Issue-first workflow | [`docs/02-guides/issue-workflow.md`](docs/02-guides/issue-workflow.md) |
-| Agent dispatch and branch naming | [Paseo dispatch guide](packs/paseo/docs/mercury-dispatch.md), [Git workflow](docs/02-guides/git-flow.md) |
-| Architecture evaluation (PR #162) | [Original evaluation at 60742c5](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/issue-158-architecture-evaluation.md) |
-
-## Removed legacy components
-
-The pre-pivot orchestrator stack, the `archive/` tree, the `packages/` workspace, the root Node/TypeScript tooling, `GEMINI.md` / `OPENCODE.md`, the loop-detector and test-gate adapters, and the `dev-pipeline` / `dual-verify` skills were removed in #666. They and the research and decision records about them remain available through Git history; `docs/` keeps only what is current (#736).
+The [architecture guide](docs/02-guides/architecture.md) (in Chinese) explains the directories.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

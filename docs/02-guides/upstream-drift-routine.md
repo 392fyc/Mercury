@@ -1,47 +1,67 @@
-# Upstream dependency drift routine
+# 上游漂移检查
 
-> 立项: Issue [#508](https://github.com/392fyc/Mercury/issues/508)(side-bug lane)。
-> 背景:`.mercury/state/upstream-manifest.json` 自导入(2026-04~05)起所有条目 `last_drift_check=null`,周期检查从未跑过;本机制把「上游依赖漂移检查」制度化,避免 ①组件过期产生局部问题 ②组件已失效却仍错误使用。
+Mercury 用到的外部文件和固定版本登记在 `.mercury/state/upstream-manifest.json`（下称清单）。漂移指登记之后上游又有变化，
+或者组件已经失效。检查分两层：脚本比对文件，代理审计脚本看不出的问题（[#508](https://github.com/392fyc/Mercury/issues/508)）。
 
-Mercury 挂载/借鉴了若干外部组件(cherry-pick 的 skill/agent 文件、version-pin 的 adapter、plugin 依赖、pinned 模型 ID)。这些上游会演进、会失效。本文档定义**两层周期检查机制 + 漂移裁决流程**。
+## 收到 CHANGED 或 ACTION-NEEDED 时
 
-## 两层机制
+逐条三选一：
 
-| | Tier 1 — 机械漂移 | Tier 2 — LLM staleness 审计 |
+1. **拉取更新（pull-update）**：上游有值得拉的改进或修复。按[导入协议](cherry-pick-carve-out.md#full-import-protocol)更新本地副本和
+   清单的 `upstream_sha_at_import`，删除该条目的 `accepted_upstream_sha`（若有）。走独立审查和 PR。
+2. **升级固定版本（re-pin）**：钉住版本的适配器落后且值得升。更新固定处（启动包、pyproject 或 Cargo）并重新安装，更新
+   `UPSTREAM.md` 和清单 SHA，删除该条目的 `accepted_upstream_sha`（若有）。走独立审查和 PR。
+3. **接受现状（accept-as-owned）**：上游变更只是表面改动、影响不到 Mercury，或 Mercury 已有自己的改写。不改代码。在该条目记
+   `accepted_upstream_sha`，值为复核时上游默认分支的提交 SHA（`gh api repos/<owner>/<repo>/commits/<branch>`）。
+   `upstream_sha_at_import` 是来源记录，不改。
+
+收到 `UPSTREAM_GONE` 时，先查上游是删除了文件还是改了位置。决定继续保留本地副本，就在该条目记 `upstream_removed: true`，
+脚本以后跳过它（#668）。否则改用替代文件，或移除本地副本和条目。
+
+脚本以 `accepted_upstream_sha` 为比较基准，没有时用 `upstream_sha_at_import`。所以接受过的变化不会每月重报，升级后不删旧值
+则照样报 CHANGED。
+
+裁决后运行 `bash scripts/upstream-drift-check.sh --write-back`，经 PR 提交刷新的清单。所有 CHANGED 都裁决后再关闭跟踪 Issue。
+
+## 两层检查
+
+| | 第一层：脚本比对 | 第二层：代理审计 |
 |---|---|---|
-| 工具 | `scripts/upstream-drift-check.sh` | 按需人工或代理审计(原 `mercury-staleness-audit` Workflow 已于 #579 退役)|
-| 触发 | `.github/workflows/upstream-drift.yml` 月度 cron(+ `workflow_dispatch`)| 人工周期例行(建议季度,或 Tier-1 告警后)|
-| 判定 | 确定性:比较 cherry-pick artifact 的上游 blob SHA(基准 vs HEAD;基准是 `accepted_upstream_sha`,没有时是导入 SHA)→ `CLEAN/CHANGED/UPSTREAM_GONE/SKIP` | LLM + 对抗验证:判「落后多少」「组件是否已失效/disabled」「上游是否 archived」「破坏性变更 Mercury 是否真触达」→ `ACTIVE-RISK/ACTION-NEEDED/ACCEPTABLE-DRIFT/DORMANT-OK/NOT-STALE/UNVERIFIED` |
-| 抓得到 | cherry-pick 文件内容漂移、上游文件被删 | 版本落后幅度、失效/禁用组件仍被引用、上游 archived、纯 transitive 依赖(blob 模型抓不到)|
-| 成本 | 零 LLM,~秒级,gh api | 一次 run 数十 agent + web,~分钟级 |
-| 产出 | 有漂移→ find-or-create 单一 tracking issue(label `upstream-drift`)贴报告 | 分类报告(不开 issue),喂给 operator 裁决 |
+| 怎么跑 | `scripts/upstream-drift-check.sh`，不用模型，约几秒 | 人工或代理按需审计，联网查证并对抗验证 |
+| 何时 | `.github/workflows/upstream-drift.yml` 每月一次，也可手动触发 | 建议每季度一次，或第一层告警后 |
+| 判断什么 | 上游文件在基准提交和最新提交的内容指纹（blob SHA）是否相同 | 落后多少，组件是否失效或被禁用，上游是否归档，破坏性变更是否真的影响 Mercury |
+| 结果 | `CLEAN`（没变）、`CHANGED`（变了）、`UPSTREAM_GONE`（上游文件或基准提交已找不到）、`SKIP`（没有比对，原因写在括号里）、`ERROR`（查询上游失败） | `ACTIVE-RISK`、`ACTION-NEEDED`、`ACCEPTABLE-DRIFT`、`DORMANT-OK`、`NOT-STALE`、`UNVERIFIED` |
+| 产出 | 有漂移时新建或更新唯一的跟踪 Issue（标签 `upstream-drift`） | 分类报告，不开 Issue，交维护者裁决 |
 
-**为什么要两层**:Tier-1 只比对 blob SHA —— 它知道「caveman SKILL.md 上游变了」,但不知道「某个钉住的 npm 版本落后 latest 几个版本」「Fable5 已被禁用」「某 npm 依赖已 archived」。后者需要 web + 判断,是 Tier-2 的职责。Tier-1 抓 case ①(过期),Tier-2 兼抓 case ①②(过期 + 失效误用)。
+有 `ERROR` 时这次检查不完整：即使别的条目有漂移，脚本也以 4 退出，不回写日期；工作流报错，不发漂移报告。排除原因后重跑。
 
-## last_drift_check 语义(重要)
+清单里的 `last_drift_check` 是上次人工复核的日期，与当次结果无关。只有本地运行 `--write-back` 才会写入，并经 PR 提交。
+GitHub Actions 只告警，绝不回写：它不能推送 `master`。
 
-- `last_drift_check` = **「上次人工复核日期」**,由本地 `bash scripts/upstream-drift-check.sh --write-back` 回写、经 PR 提交。它**独立于**当次 CLEAN/CHANGED 状态(状态是瞬时的,重跑即得)。
-- **GHA 只读、绝不回写**:GitHub Actions 不能 push master(Mercury PR-only 规则)。月度 GHA 是「自动告警」(检测→开/更新 tracking issue),不动 manifest。manifest 的时间戳只在人工复核 + PR 时前进。
-- 这样分工:`upstream-drift` tracking issue = 「机器说有漂移」;`last_drift_check` = 「人看过了,日期为证」。
+## 哪些不归第一层
 
-## 漂移裁决流程(收到 CHANGED / Tier-2 ACTION-NEEDED 时)
+- 间接的 npm、cargo 依赖不进清单。版本由 `package-lock.json`、`Cargo.lock` 钉住，由第二层审计扫描。
+- 用户级组件（OMC 插件、`~/.claude/scripts/` 里的模型 ID 等）按 [#259](https://github.com/392fyc/Mercury/issues/259) 处理，不走本仓库 PR。
+  第二层只标出，由用户在自己的全局环境更新。
+- Argus 基座（冻结的 pr-agent）归 [#498](https://github.com/392fyc/Mercury/issues/498) 的 fork-rebase 专项。本机制只标出落后，不负责升级。
 
-逐条三选一:
+## 升级 Graphify
 
-1. **pull-update** —— 上游有实质改进/修复值得拉:按 cherry-pick 协议更新本地副本 + 更新 manifest `upstream_sha_at_import`,并删除该条目的 `accepted_upstream_sha`(若有;否则检查仍以旧的接受基线比较,升级后照样报 CHANGED),走独立审查 + PR。
-2. **re-pin** —— version-pin adapter 落后且值得升:更新 pin(launch 包/pyproject/Cargo)+ 重新 provision + 更新 `UPSTREAM.md` + manifest SHA,并删除该条目的 `accepted_upstream_sha`(若有,理由同上),走独立审查 + PR。
-3. **accept-as-owned** —— 上游变更是 cosmetic、不可达、或 Mercury 已自有适配(cherry-pick 协议下本地副本是 Mercury-owned,无 live-sync 义务):无需改代码。在该条目里记 `accepted_upstream_sha` = 复核时上游默认分支的提交 SHA(用 `gh api repos/<owner>/<repo>/commits/<branch>` 取得),再 `--write-back` 刷新 `last_drift_check`。检查脚本以 `accepted_upstream_sha`(没有时用 `upstream_sha_at_import`)为基准比较,所以已接受的变化不会每月重报,之后上游再变才会报 CHANGED;`upstream_sha_at_import` 保留为来源记录,不改。
+月度检查时，维护代理查看 [Graphify 发布记录](https://github.com/Graphify-Labs/graphify/releases)，核对许可和相关修复。要升级时，在任务工作树：
 
-裁决后跑 `bash scripts/upstream-drift-check.sh --write-back` + 提交刷新的 manifest;tracking issue 在所有 CHANGED 裁决完成后关闭。
+1. 运行 `python tools/mercury.py source update graphify --to <sha>`。
+2. 同步 `packs/graphify/UPSTREAM.md`、清单和 `tests/tools/test_mercury_install.py` 中 `RepositorySources` 的固定提交。
+3. 用候选 CLI 从空目录重建图谱，复验文档引用、代码查询和图页。
+4. 按 Mercury 发布流程交付给选装该 pack 的项目。
 
-## 覆盖面与边界
+## 升级 DeerFlow 研究技能
 
-Graphify 的选装 pack 使用固定提交的本地 CLI。月度上游检查时，维护代理查看 [Graphify 发布记录](https://github.com/Graphify-Labs/graphify/releases)，核对许可与相关修复。升级在 Mercury 任务工作树用 `python tools/mercury.py source update graphify --to <sha>` 更新来源，随后同步 `packs/graphify/UPSTREAM.md`、`upstream-manifest.json` 和 `RepositorySources` 测试中的固定提交。用候选 CLI 从空目录重建图谱并复验文档引用、代码查询与图页，再通过 Mercury 发布流程交付给选装该 pack 的项目。
+它按原文随 core 分发，下游不需要另装。在任务工作树：
 
-DeerFlow 的研究技能按原文随 core 分发。在任务工作树运行 `python tools/mercury.py source update deer-flow --to <sha>` 更新子模块和 `mercury.json` 的登记，把 `tests/tools/test_mercury_install.py` 中 `RepositorySources` 对 DeerFlow 的预期提交同步到该 SHA。从 `sources/deer-flow/` 复制 `skills/public/deep-research/SKILL.md` 和 `LICENSE` 到 `packs/core/skills/web-research/`，分别命名为 `deerflow.md` 和 `LICENSE-deerflow`。核对这两份文件、技能入口的来源信息及 manifest 后，运行 Mercury 安装器重新生成宿主入口。下游只需现有的 core pack。
+1. 运行 `python tools/mercury.py source update deer-flow --to <sha>`，更新子模块和 `mercury.json`。
+2. 把 `tests/tools/test_mercury_install.py` 中 `RepositorySources` 对 DeerFlow 的预期提交改成该 SHA。
+3. 从 `sources/deer-flow/` 把 `skills/public/deep-research/SKILL.md` 和 `LICENSE` 复制到 `packs/core/skills/web-research/`，
+   分别命名为 `deerflow.md` 和 `LICENSE-deerflow`。
+4. 核对这两份文件、技能入口的来源信息和清单，再运行 Mercury 安装器重新生成宿主入口。
 
-- manifest(因而 Tier-1)覆盖 **cherry-pick 文件 + 显式 adapter version-pin**。**纯 transitive npm/cargo 依赖**(`package-lock.json` / `Cargo.lock` 里的间接依赖)不进 manifest —— 由 lockfile 钉版本 + Tier-2 审计(其 discover agent 会扫 lockfile/pin)兜底。
-- **用户级组件**(OMC plugin、`~/.claude/scripts/` 模型 ID 等)漂移走 [#259](https://github.com/392fyc/Mercury/issues/259) user-level governance,不在本 repo PR 流程内 —— Tier-2 会标出,由用户在其全局环境执行更新。
-- **Argus 基座**(pr-agent 冻结)漂移归 [#498](https://github.com/392fyc/Mercury/issues/498) fork-rebase 专项,本机制只负责「标出落后」,不负责升级。
-
-首次核对方法和样本见[首跑记录](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/02-guides/upstream-drift-routine.md#首跑基线2026-06-24-utc508)。判断当前漂移应重新运行检查并核对 manifest。
+首次核对的方法和样本见[首跑记录](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/02-guides/upstream-drift-routine.md#首跑基线2026-06-24-utc508)。判断当前漂移要重新运行检查并核对清单。

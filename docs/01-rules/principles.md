@@ -1,8 +1,8 @@
 # 现行原则
 
-收编自原 `.mercury/docs/DIRECTION.md`（2026-04-06 制定）的仍然有效部分，2026-10-31（#736）。
-这里只写“现在怎么做”；理由和讨论过程见“来源”一列。“来源”中的“DIRECTION 某节”指原文，原文已从知识库删除，全文见固定提交
-[DIRECTION-2026-04.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/90-archive/DIRECTION-2026-04.md)；其中未收编的部分不再有效。
+这里只写“现在怎么做”，理由和讨论过程见“来源”一列。“DIRECTION 某节”指
+[DIRECTION-2026-04.md](https://github.com/392fyc/Mercury/blob/27a5468528c4119c1250e1da2d737d111205aad0/docs/90-archive/DIRECTION-2026-04.md)
+的原文，其中没有写进下表的部分不再有效。
 
 ## Mercury 是什么
 
@@ -18,7 +18,7 @@
 | 编号 | 规则 | 来源 |
 |---|---|---|
 | P1 | 本体只做宿主和外部项目做不到的事；能用原生能力或挂载外部项目的，不自研。 | DIRECTION 二 P1；[架构评估](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/issue-158-architecture-evaluation.md)（采纳薄核心取舍，旧组件清单和实验性接口不作现状依据） |
-| P2 | 外部项目的差异由 `packs/<pack>/build/` 吸收；转换层只做转换，不含业务逻辑，外部集成不超过 200 行。 | DIRECTION 二 P2、四；`packs/README.md` 的 External integrations |
+| P2 | 外部项目的差异由 `packs/<pack>/build/` 吸收；转换层只做转换，不含业务逻辑，外部集成不超过 200 行代码。 | DIRECTION 二 P2、四；`packs/README.md` 的 External integrations |
 | P3 | 各 pack 在源码中保持独立，依赖由使用方写明。项目可单独移除选装包。每次安装都下发 `core`、`superpowers` 和插件项目开关，Mercury 没有按项目退出的选项。 | DIRECTION 二 P3、[Superpowers 决定](../03-decisions/DEC-2026-12-23-superpowers.md) |
 | P4 | 设计必须在模型变强后依然成立；不做“假设模型做不到 X”的设计。 | DIRECTION 二 P5 |
 
@@ -38,16 +38,12 @@
 
 ## 质量门禁
 
-外部依赖要核实标识符在目标场景中能否使用。提醒和自动审查不能代替一手核实。
-[模型名称事故](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/incidents/INC-001-unverified-model-name.md)只说明当时的误用，不能据此推断如今的权限或可用模型。
-
-用完整、易懂的中文交付，保留必要的英文专名。中英文行话都要解释。判断依据是读者能否理解，
-不按英文词数计分。[表达调查中的用户纠正](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/issue-525-zh-output-readability-2026-06.md#问题再定义用户原话归纳)适用于沟通，不能替代代码或产品的语言约定。
+外部依赖的标识符（包括模型名称）要从一手来源核实，并确认在目标场景中能用。提醒和自动审查不能代替这一步。
 
 | 编号 | 规则 | 来源 |
 |---|---|---|
 | Q1 | 门禁分三层：机械检查（退出码、测试、`kb_check`、`guard.ps1`）、代理自检，以及审查与合并层：独立审查和 Argus 对最终提交的建议都处理完后，负责整合和 Git 写入的代理按 PR 规程合并（#773）。新门禁优先放在机械层，不足时再上移。 | DIRECTION 八-4；`02-guides/git-flow.md` |
-| Q2 | 审查深度按风险选择；重要行为改动、跨仓写入、安全或权限变更、代理指令或规则变更须独立审查。 | DIRECTION 七；`packs/core/docs/mercury-task-contract.md` 的 Review and completion |
+| Q2 | 审查深度按风险选择。哪些改动必须独立审查，见任务合同的 Review and completion。 | DIRECTION 七；`packs/core/docs/mercury-task-contract.md` |
 
 ## 知识库
 

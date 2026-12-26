@@ -28,9 +28,9 @@ Decided by the user on 2026-11-10 (#773, Argus #56).
    timing are **unverified**. Agents do not resolve threads unless they verified that Argus is malfunctioning or a
    person allowed it. `guard.ps1 pre-merge` counts only unresolved threads.
 5. On 2026-12-01, authenticated GitHub API queries verified that Mercury's `master` required zero approving reviews
-   and seven status checks, set `enforce_admins=false`, and had applicable `deletion` and `non_fast_forward` rules.
+   and a list of status checks, set `enforce_admins=false`, and had applicable `deletion` and `non_fast_forward` rules.
    The [Git flow guide](../02-guides/git-flow.md#branch-protection-github) lists the checks and query commands.
-   Current settings for Mercury's `develop` and the other repositories recorded in #773 are **unverified**.
+   Current settings of the other repositories recorded in #773 are **unverified**.
    Agents never use `--admin`.
 6. Speeding up a pull request (decided by the user on 2026-12-01, #833, after #838 took about an hour of fixed
    per-PR cost: two local full test runs of over ten minutes each, a new review after every change, then CI and

@@ -15,16 +15,9 @@ managed-file boundary and preserve project-owned files during acceptance.
 
 ## Explanation and reasoning
 
-- Explain the Feynman way: use plain words, define each term the reader may not
-  know, build from what the reader already knows, and back each point with concrete evidence (a command and its real
-  output, or a file and line). Treat a point you cannot explain simply as a gap
-  to close or to report as unresolved.
-- Reason from first principles: build conclusions from the goal, the hard
-  constraints, and verified facts. Treat conventions, analogies, existing code,
-  earlier conclusions, and other agents' claims as hypotheses to check, in
-  proportion to risk, and label any conclusion that rests on an unverified
-  assumption. Evidence that stays applicable counts as verified fact; user
-  decisions and authorization are constraints, not hypotheses.
+Explain in plain words, define unfamiliar terms and back each point with a command's real output or a file and line.
+Check earlier conclusions and other agents' claims in proportion to risk, and label what stays unverified. The full
+rule is “Explanation and reasoning” in `.mercury/packs/core/docs/mercury-task-contract.md`.
 
 ## Input boundary
 

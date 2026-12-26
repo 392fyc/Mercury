@@ -18,6 +18,7 @@ context_files = [
   "docs/01-rules/principles.md",
   "docs/02-guides/kb-structure.md",
   "docs/02-guides/git-flow.md",
+  "packs/git-safe/docs/pr-procedure.md",
 ]
 
 max_context_chars = 60000
