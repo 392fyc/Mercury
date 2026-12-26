@@ -122,6 +122,21 @@ class KbCheckTests(unittest.TestCase):
         self.assertIn("wikilink to missing [[lost]]", out)
         self.assertNotIn("ignored.md", out)
 
+    def test_a_lone_backtick_does_not_reach_the_next_block(self):
+        examples = {
+            "list": "- literal `\n- ",
+            "ordered": "1. literal `\n2. ",
+            "nested": "- literal `\n  - ",
+            "heading": "# literal `\n",
+            "table": "| literal ` | value |\n|---|---|\n| ",
+            "quote": "> literal `\n> ",
+        }
+        self.append("README.md", "".join(f"\n\n{start}[x]({name}.md) | `code` |\n" for name, start in examples.items()))
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        for name in examples:
+            self.assertIn(f"link to missing {name}.md", out)
+
     def test_comment_block_interrupts_an_unclosed_backtick(self):
         self.append("README.md", "\n`example\n<!-- hidden `\n[x](ignored.md)\n-->\n[x](gone.md)\n")
         code, out = self.run_check()
