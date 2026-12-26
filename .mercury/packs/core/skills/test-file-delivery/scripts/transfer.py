@@ -35,7 +35,7 @@ def manifest_at(path):
         raw = stream.read(8193)
     if len(raw) > 8192:
         raise ValueError("manifest exceeds 8192 bytes")
-    m = json.loads(raw.decode("utf-8"))
+    m = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(m, dict) or m.get("schema") != SCHEMA:
         raise ValueError("unsupported manifest")
     for key in ("total_bytes", "chunk_bytes", "parts"):
@@ -110,7 +110,7 @@ def receive(manifest, input_path, output):
     else:
         write_json(saved_manifest, m)
     accepted = 0
-    with input_path.open(encoding="utf-8") as stream:
+    with input_path.open(encoding="utf-8-sig") as stream:
         while True:
             line = stream.readline(2 * MAX_CHUNK_BYTES)
             if not line:

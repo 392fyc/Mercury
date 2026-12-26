@@ -107,6 +107,109 @@ class KbCheckTests(unittest.TestCase):
                 self.append("01-rules/README.md", f"\n[old]({name}/README.md)\n")
                 self.assert_problem(f"01-rules/{name}: archive directory")
 
+    def test_comment_markers_in_code_do_not_hide_prose(self):
+        self.append("README.md", "\n`<!--`\n[x](gone.md)\n`-->`\n~~~\n<!--\n~~~\n[[lost]]\n<!-- -->\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+        self.assertIn("wikilink to missing [[lost]]", out)
+
+    def test_multiline_code_span_does_not_start_a_comment(self):
+        self.append("README.md", "\n`example\nliteral <!-- [hidden](ignored.md)`\n[x](gone.md)\n[[lost]]\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+        self.assertIn("wikilink to missing [[lost]]", out)
+        self.assertNotIn("ignored.md", out)
+
+    def test_unclosed_inline_comment_does_not_hide_later_links(self):
+        self.append("README.md", "\nWrite <!-- to start a comment.\n\n## Next\n\n[x](gone.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+
+    def test_text_after_a_quoted_fence(self):
+        self.append("README.md", "\n> ```\n> code\n> ```\n> see `a` [x](gone.md) and `b`\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+
+    def test_soft_break_in_a_quoted_code_span(self):
+        self.append("README.md", "\n> `example\n> literal <!-- [hidden](ignored.md)`\n> [x](gone.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+        self.assertNotIn("ignored.md", out)
+
+    def test_a_lone_backtick_does_not_reach_the_next_block(self):
+        examples = {
+            "list": "- literal `\n- ",
+            "ordered": "1. literal `\n2. ",
+            "nested": "- literal `\n  - ",
+            "heading": "# literal `\n",
+            "table": "| literal ` | value |\n|---|---|\n| ",
+            "quote": "> literal `\n>\n> ",
+        }
+        self.append("README.md", "".join(f"\n\n{start}[x]({name}.md) | `code` |\n" for name, start in examples.items()))
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        for name in examples:
+            self.assertIn(f"link to missing {name}.md", out)
+
+    def test_quote_markers_inside_a_comment_do_not_change_its_depth(self):
+        self.append("README.md", "\n<!--\n> sample\n[x](ignored.md)\n-->\n> <!--\n> > sample\n> [x](hidden.md)\n\n[x](gone.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("ignored.md", out)
+        self.assertNotIn("hidden.md", out)
+        self.assertIn("link to missing gone.md", out)
+
+    def test_comment_block_interrupts_an_unclosed_backtick(self):
+        self.append("README.md", "\n`example\n<!-- hidden `\n[x](ignored.md)\n-->\n[x](gone.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("ignored.md", out)
+        self.assertIn("link to missing gone.md", out)
+
+    def test_escaped_comment_opener_does_not_hide_links(self):
+        self.append("README.md", r"\\<!-- [hidden](ignored.md) -->" + "\n" + r"\<!-- [shown](here.md)" + "\n[x](later.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing here.md", out)
+        self.assertIn("link to missing later.md", out)
+        self.assertNotIn("ignored.md", out)
+
+    def test_escaped_backticks_do_not_hide_links(self):
+        self.append("README.md", r"\`[shown](here.md)\` and \\`[hidden](ignored.md)`" + "\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing here.md", out)
+        self.assertNotIn("ignored.md", out)
+
+    def test_formatted_status_and_escaped_bar(self):
+        self.write("01-rules/README.md", "| Doc | Why | Status |\n|---|---|---|\n"
+                                         "| [rules](principles.md) | A \\| B | `current` |\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+
+    def test_wiki_path_with_dotted_stem(self):
+        self.write("02-research/v1.2-notes.md", "# Notes\n")
+        self.append("02-research/README.md", "| [v](v1.2-notes.md) | draft |\n")
+        self.append("README.md", "[[02-research/v1.2-notes]]\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+
+    def test_inline_link_destinations(self):
+        self.write("a_(b).png", "")
+        self.append("README.md", "[a](a_(b).png) [b](<README.md>)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+        self.append("README.md", "[a](gone.md 'title') [b](<my file.md>) [![c](a_(b).png)](outer.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        for target in ("gone.md", "my file.md", "outer.md"):
+            self.assertIn(f"link to missing {target}", out)
+
     def test_a_fence_closes_only_on_its_own_kind(self):
         """Review of #736: a ``` line inside a ~~~ block must not end it, or later links go unchecked."""
         self.append("01-rules/principles.md", "\n~~~\n```\n[[in-fence]]\n~~~\n[[after-fence]]\n")

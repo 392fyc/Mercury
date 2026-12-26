@@ -38,7 +38,7 @@ FOLLOW_RULES = [
     ("journalctl", lambda r: re.search(r"(?<!\S)(?:-[A-Za-z]*f[A-Za-z]*|--follow)(?![\w-])", r)),
     ("docker|podman|kubectl", lambda r: (lambda m: m and re.search(r"(?<!\S)(?:-f|--follow)(?![\w-])", r[m.end():]))(
         re.search(r"(?<!\S)logs(?!\S)", r))),
-    ("gh", lambda r: re.search(r"(?<!\S)--watch(?![\w-])", r) or re.match(r"\s*run\s+watch(?![\w-])", r)),
+    ("gh", lambda r: "--watch" in r and re.search(r"(?<!\S)--watch(?![\w-])", r) or re.match(r"\s*run\s+watch(?![\w-])", r)),
     ("sleep", lambda r: re.match(r"\s*(?:inf|infinity)(?![\w-])", r)),
     ("wait-job|wait-process", lambda r: not re.search(r"(?<!\S)-timeout(?![\w-])", r, re.IGNORECASE)),
 ]
@@ -51,13 +51,16 @@ WATCH = re.compile(r"(?:^|(?<=[;&|(\n]))\s*watch\s")
 FOR_EVER = re.compile(W + r"for\s*\(\(\s*;\s*;\s*\)\)|" + W + r"for\s*\(\s*;\s*;\s*\)", re.IGNORECASE)
 # The top-level command `timeout [options] <duration> ...` (coreutils; gtimeout on macOS). Case-sensitive, as in sh.
 TIMEOUT = re.compile(
-    r"\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*g?timeout(?:\s+(?:-[sk]\s+\S+|--(?:signal|kill-after)\s+\S+|-\S+))*"
+    r"\s*(?:if\s+)?(?P<group>(?:[A-Za-z_]\w*=\$)?\(\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
+    r"(?:/usr/bin/|/bin/)?g?timeout(?:\s+(?:-[sk]\s+\S+|--(?:signal|kill-after)\s+\S+|-\S+))*"
     r"\s+(?:0*[1-9]\d*(?:\.\d+)?|0*\.\d*[1-9]\d*)[smhd]?\s")  # a duration of 0 means no limit
-CLOCK = re.compile(r"\$\{?SECONDS\b|" + W + r"date\s+\+%s|get-date|stopwatch|\.elapsed|\[datetime\]::(?:utc)?now",
+CLOCK = re.compile(r"\$\{?SECONDS\b|" + W + r"date\s+(?:(?:-u|--utc)\s+)?\+%(?:s|H:?%M)\b|get-date|stopwatch|\.elapsed|\[datetime\]::(?:utc)?now",
                    re.IGNORECASE)
-COUNT = re.compile(r"(?:-lt|-le|-gt|-ge|-ne|<=?|>=?)\s*\d+|\d+\s*(?:-lt|-le|-gt|-ge|<=?|>=?)", re.IGNORECASE)
+# A descriptor redirect (2>file) is not a reversed comparison (60 > n) in an arithmetic test.
+COUNT = re.compile(r"(?:-lt|-le|-gt|-ge|-ne|<=?|>=?)\s*\d+|\d+\s*(?:-lt|-le|-gt|-ge)"
+                   r"|\(\([^()]*?\b\d+\s*[<>]=?\s*\$?\w+", re.IGNORECASE)
 INCREMENT = re.compile(r"\+\+|\+=\s*1\b|\$\(\(\s*\$?\w+\s*\+\s*1\s*\)\)|\b\w+\s*=\s*\$?\w+\s*\+\s*1\b")
-READ = re.compile(W + r"read\b")
+READ = re.compile(r"\s*(?:IFS=\S*\s+)?read(?:\s|$)")
 
 
 def segments(command: str) -> list[tuple[int, int]]:
@@ -90,12 +93,14 @@ def wrapped(command: str, pos: int, shell: str, segs: list[tuple[int, int]]) -> 
         return False
     for start, end in segs:
         if start <= pos < end:
-            return bool(TIMEOUT.match(command, start))
+            match = TIMEOUT.match(command, start, end)
+            # A timeout inside $(...) does not apply to the command following it.
+            return bool(match and (not match["group"] or ")" not in command[match.end():pos]))
     return False
 
 
 def bounded(cond: str, body: str, sh: bool) -> bool:
-    if CLOCK.search(cond) or (sh and READ.search(cond)):
+    if CLOCK.search(cond) or (sh and READ.match(cond)):
         return True
     return bool(COUNT.search(cond) and (INCREMENT.search(body) or INCREMENT.search(cond)))
 

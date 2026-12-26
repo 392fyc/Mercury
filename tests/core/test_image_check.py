@@ -108,6 +108,8 @@ class ImageCheckTests(unittest.TestCase):
             check.png_facts(bytes(data))
         whole = png(4, 4, emblem)
         with self.assertRaisesRegex(ValueError, "layout"):
+            check.png_facts(whole[:33] + png(8, 8, emblem)[8:])
+        with self.assertRaisesRegex(ValueError, "layout"):
             check.png_facts(whole[:-12])
         raw = zlib.compress(b"".join(bytes(10) for _ in range(4)))  # RGB rows one byte short
         short = whole[:33] + chunk(b"IDAT", raw) + chunk(b"IEND", b"")

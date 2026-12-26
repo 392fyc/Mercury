@@ -36,7 +36,9 @@ def png_facts(data):
         body = data[pos + 8:pos + 8 + length]
         require(len(body) == length and zlib.crc32(kind + body) ==
                 struct.unpack(">I", data[pos + 8 + length:pos + 12 + length])[0], "corrupt PNG chunk")
-        ihdr = body if kind == b"IHDR" else ihdr
+        if kind == b"IHDR":
+            require(pos == 8, "bad PNG layout")
+            ihdr = body
         idat += [body] if kind == b"IDAT" else []  # joined once below, not copied per chunk
         pos, palette = pos + 12 + length, palette or kind == b"PLTE"
     require(data[12:16] == b"IHDR" and kind == b"IEND" and not body and pos == len(data) and idat, "bad PNG layout")
@@ -149,8 +151,9 @@ def run(config_path, card_path, image_path, execute=False):
         record.update(usage=dict(zip(("input_tokens", "output_tokens"), tokens)), actual_usd=charge / 1e6)
         require(response.get("stop_reason") == "end_turn", "answer incomplete or refused")
         text = "".join(b["text"] for b in response["content"] if b.get("type") == "text")
-        answer = {i["id"]: i for i in json.loads(text)["items"]}
-        require(len(answer) == len(json.loads(text)["items"]) and set(answer) == set(range(1, len(criteria) + 1)),
+        items = json.loads(text)["items"]
+        answer = {i["id"]: i for i in items}
+        require(len(answer) == len(items) and set(answer) == set(range(1, len(criteria) + 1)),
                 "answer must judge each criterion exactly once")
         record["items"] = [{"id": n, "criterion": c, "result": answer[n]["result"], "reason": answer[n]["reason"]}
                            for n, c in enumerate(criteria, 1)]

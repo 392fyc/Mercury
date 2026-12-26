@@ -15,7 +15,7 @@
 #   project — artifact lives in the repo (path relative to repo root)
 #   user    — artifact lives in user-global dir (~/.claude/...)
 #
-# Output per artifact: CLEAN | CHANGED | UPSTREAM_GONE | SKIP
+# Output per artifact: CLEAN | CHANGED | UPSTREAM_GONE | SKIP | ERROR
 # Summary includes per-scope counts.
 #
 # Flags:
@@ -30,6 +30,7 @@
 #   1  at least one CHANGED
 #   2  at least one UPSTREAM_GONE (most severe; takes precedence over CHANGED)
 #   3  --write-back failed (manifest left unchanged)
+#   4  incomplete upstream queries (takes precedence over drift; no write-back)
 #   5  prerequisite missing (jq/gh not installed) or no manifest found
 #   64 usage error (bad argument)
 # NOTE: drift is signalled ONLY by 1/2. Setup/precondition failures use 5 (not 1)
@@ -39,10 +40,7 @@
 # Run manually:        bash scripts/upstream-drift-check.sh
 # Backfill timestamps: bash scripts/upstream-drift-check.sh --write-back
 #
-# Tier 1 (mechanical/deterministic) of Mercury's upstream-staleness mechanism
-# (Issue #508). Tier 2 is the periodic /mercury-staleness-audit LLM workflow
-# (dead-component + version-lag judgment). Cadence + triage protocol:
-# docs/02-guides/upstream-drift-routine.md.
+# Cadence and triage: docs/02-guides/upstream-drift-routine.md.
 
 set -euo pipefail
 
@@ -50,7 +48,7 @@ WRITE_BACK=0
 usage() {
   echo "Usage: bash scripts/upstream-drift-check.sh [--write-back]"
   echo "  --write-back  stamp last_drift_check (UTC date) on project-manifest entries after checking"
-  echo "Exit: 0 clean · 1 CHANGED present · 2 UPSTREAM_GONE present · 3 write-back failed · 5 prerequisite/no-manifest · 64 usage error"
+  echo "Exit: 0 clean · 1 CHANGED present · 2 UPSTREAM_GONE present · 3 write-back failed · 4 incomplete queries · 5 prerequisite/no-manifest · 64 usage error"
 }
 for arg in "$@"; do
   case "$arg" in
@@ -88,15 +86,12 @@ trap 'rm -f "$MERGED" "${WB_TMP:-}"' EXIT
 jq -s 'add' "${manifest_files[@]}" > "$MERGED"
 
 count=$(jq 'length' "$MERGED")
-sources=""
-for f in "${manifest_files[@]}"; do sources="$sources $f"; done
 
 echo "Upstream drift check — $count artifacts"
-echo "Manifests:$(echo "$sources")"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "---"
 
-clean=0; changed=0; gone=0; skipped=0
+clean=0; changed=0; gone=0; skipped=0; errors=0
 scope_project=0; scope_user=0; scope_unknown=0
 
 for ((i=0; i<count; i++)); do
@@ -146,54 +141,26 @@ for ((i=0; i<count; i++)); do
   # URL-encode upstream_path to handle spaces, #, ? and other special characters
   encoded_path=$(jq -rn --arg p "$upstream_path" '$p | @uri')
 
-  # Fetch the blob SHA at the baseline commit. Branch on gh's EXIT CODE, not
-  # on whether the capture is empty: gh api prints the HTTP-error body — a JSON object
-  # carrying a "status" field — to STDOUT on failure, so a non-empty capture does NOT
-  # mean success (a 404 body would sail past a `-z` check and be mis-compared as
-  # CHANGED instead of UPSTREAM_GONE). On failure we read that JSON's "status" field
-  # STRUCTURALLY (via jq) rather than grepping localized stderr text, so a format /
-  # locale change in gh's stderr can't cause a mis-classification. This also removes
-  # the need for a stderr temp file entirely. (Root-caused in #530: obra/superpowers
-  # deleted spec-reviewer-prompt.md / code-quality-reviewer-prompt.md upstream; the old
-  # `|| true` + `-z` guard reported CHANGED, never GONE, and exited 1 instead of 2.)
-  if snap_blob=$(gh api "repos/$upstream_repo/contents/$encoded_path?ref=$baseline_sha" --jq '.sha' 2>/dev/null); then
-    :
-  elif [[ "$(printf '%s' "$snap_blob" | jq -r '.status // empty' 2>/dev/null)" == "404" ]]; then
-    echo "UPSTREAM_GONE (baseline SHA unreachable: $baseline_sha)"
-    gone=$((gone + 1))
-    continue
-  else
-    echo "SKIP (gh api error checking baseline SHA — not 404)"
-    skipped=$((skipped + 1))
-    continue
-  fi
-  # Defensive: a 200 response with no .sha field (unexpected for the contents API)
-  if [[ -z "$snap_blob" ]]; then
-    echo "SKIP (baseline ref returned no .sha)"
-    skipped=$((skipped + 1))
-    continue
-  fi
-
-  # Fetch the blob SHA at upstream HEAD (same exit-code + structural-status discipline
-  # as the baseline fetch above — parse the error body's "status" on failure to catch
-  # a file removed from upstream HEAD as UPSTREAM_GONE rather than CHANGED). See #530.
-  if head_blob=$(gh api "repos/$upstream_repo/contents/$encoded_path" --jq '.sha' 2>/dev/null); then
-    :
-  elif [[ "$(printf '%s' "$head_blob" | jq -r '.status // empty' 2>/dev/null)" == "404" ]]; then
-    echo "UPSTREAM_GONE (file removed from upstream HEAD)"
-    gone=$((gone + 1))
-    continue
-  else
-    echo "SKIP (gh api error checking upstream HEAD — not 404)"
-    skipped=$((skipped + 1))
-    continue
-  fi
-  # Defensive: a 200 response with no .sha field (unexpected for the contents API)
-  if [[ -z "$head_blob" ]]; then
-    echo "SKIP (upstream HEAD returned no .sha)"
-    skipped=$((skipped + 1))
-    continue
-  fi
+  # gh prints the HTTP error body on stdout. Only a structured 404 means a missing file (#530).
+  endpoint="repos/$upstream_repo/contents/$encoded_path"
+  for ref in "?ref=$baseline_sha" ""; do
+    if blob=$(gh api "$endpoint$ref" --jq '.sha' 2>/dev/null); then
+      if [[ -z "$blob" || "$blob" == "null" ]]; then
+        echo "ERROR (no blob SHA from $endpoint$ref)"
+        errors=$((errors + 1))
+        continue 2
+      fi
+    elif [[ "$(printf '%s' "$blob" | jq -r '.status // empty' 2>/dev/null)" == 404 ]]; then
+      echo "UPSTREAM_GONE ($endpoint$ref)"
+      gone=$((gone + 1))
+      continue 2
+    else
+      echo "ERROR (gh api failed for $endpoint$ref)"
+      errors=$((errors + 1))
+      continue 2
+    fi
+    if [[ -n "$ref" ]]; then snap_blob=$blob; else head_blob=$blob; fi
+  done
 
   if [[ "$snap_blob" == "$head_blob" ]]; then
     echo "CLEAN"
@@ -205,8 +172,10 @@ for ((i=0; i<count; i++)); do
 done
 
 echo "---"
-echo "Summary: CLEAN=$clean  CHANGED=$changed  UPSTREAM_GONE=$gone  SKIP=$skipped  total=$count"
+echo "Summary: CLEAN=$clean  CHANGED=$changed  UPSTREAM_GONE=$gone  SKIP=$skipped  ERROR=$errors  total=$count"
 echo "Scopes:  project=$scope_project  user=$scope_user  unknown=$scope_unknown"
+
+if [[ "$errors" -gt 0 ]]; then exit 4; fi
 
 # --write-back: stamp last_drift_check on every PROJECT-manifest entry to record
 # that a drift review ran on this date. Only the project manifest is rewritten

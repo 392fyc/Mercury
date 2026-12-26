@@ -43,4 +43,5 @@ jobs:
       - name: Update pull requests keep to Mercury paths and a released source
         env:
           MERCURY_HEAD_REF: ${{ github.head_ref }}
+        shell: bash
         run: python -B mercury/tools/mercury_update.py verify --target target --mercury mercury --base "$MERCURY_BASE" --head-ref "$MERCURY_HEAD_REF"

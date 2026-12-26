@@ -6,8 +6,8 @@ Exit codes: 0 no problem, 1 problems found, 2 invalid input.
 The conventions are in ../docs/kb-conventions.md. This script checks only what can be decided from the files:
 every directory has a README index; the KB root holds no document besides that README; each document in a
 directory is listed in that index (a table with a status column) as current or draft; there is no archive
-directory; numbered names (00-, 01-, ...) do not repeat within a directory; every link in every KB document,
-Markdown or wikilink, reaches an existing file. Whether a rule is right is left to review.
+directory; numbered names (00-, 01-, ...) do not repeat within a directory; inline Markdown links and wikilinks reach existing files.
+Reference-style links are not checked. Whether a rule is right is left to review.
 """
 import argparse
 import os
@@ -21,24 +21,52 @@ STATUS_HEADERS = {"status", "状态"}
 ARCHIVE = re.compile(r"^(\d+[-_]|_)?(archive|archived|history)$", re.I)
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 NUMBERED = re.compile(r"^(?!\d{4}-\d{2}-\d{2}-)(\d+)-")
-LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# Look ahead so a linked image contributes both its target and the outer link.
+LINK = re.compile(r"(?=\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*"
+                  r"(<[^<>]+>|(?:[^()\s<>]|\([^()\s]*\))+)"
+                  r"""(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))""")
+QUOTE = re.compile(r"(?: {0,3}> ?)*")
+LINE_BLOCK = re.compile(r"\s*(?:#{1,6}\s|\|)")  # check headings and table rows individually
+BLOCK_START = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")  # list item
+INLINE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|\\[\\<`]|<!--.*?-->", re.S)
 WIKILINK = re.compile(r"!?\[\[([^\]|#^]*)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
 
 
-def prose_lines(text):
-    """Lines outside fenced code blocks and HTML comments, with inline code removed."""
-    text = re.sub(r"(?s)<!--.*?-->", "", text)
+def prose_lines(text, keep_code=False):
+    """Skip comments and fenced code. Keep inline code only for table cells."""
+    def replace(m):
+        return m[0] if m[0].startswith("\\") or (m[1] and keep_code) else "\n" * m[0].count("\n")
+
     fence = None  # the opening fence: a block closes only on the same character, at least as long, and nothing after
-    for line in text.splitlines():
+    # Code spans and comments can cross soft breaks, but not the end of their paragraph.
+    comment, paragraph, depth, single = False, [], 0, False
+    for line in text.splitlines() + [""]:
+        prefix = QUOTE.match(line)[0]
+        content, level = line[len(prefix):], prefix.count(">")
+        opens = not fence and re.match(r" {0,3}<!--", content)
+        if paragraph and (level != depth or not content.strip() or FENCE.match(content) or opens
+                          or BLOCK_START.match(content) or single or LINE_BLOCK.match(content)):
+            yield from INLINE.sub(replace, "\n".join(paragraph)).split("\n")
+            paragraph.clear()
+        if level < depth:
+            comment = False  # a comment ends with its quote
+        if not comment:  # Quote markers inside an open comment are literal text.
+            depth, single = level, bool(LINE_BLOCK.match(content))
+        if comment or opens:  # a comment that starts a line hides everything up to its end
+            _, end, line = line.partition("-->")
+            comment = not end
+            if comment:
+                continue
         m = FENCE.match(line)
-        if fence is None and m:
-            fence = m.group(1)
-            continue
-        if fence is not None:
+        if fence:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line[m.end():].strip():
                 fence = None
-            continue
-        yield re.sub(r"(`+).*?\1", "", line)
+        elif m:
+            fence = m.group(1)
+        elif line.strip():
+            paragraph.append(line)
+        else:
+            yield line
 
 
 def links(text):
@@ -46,6 +74,7 @@ def links(text):
     out = []
     for line in prose_lines(text):
         for target in LINK.findall(line):
+            target = target.strip("<>")
             if re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I) or target.startswith("#"):
                 continue
             target = unquote(re.split(r"[#?]", target, maxsplit=1)[0])
@@ -62,7 +91,7 @@ def wikilinks(text):
 
 
 def cells(line):
-    return [c.strip() for c in line.strip().strip("|").split("|")]
+    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
 
 
 def plain(cell):
@@ -72,7 +101,7 @@ def plain(cell):
 def index_rows(text):
     """Rows of the index tables in a README (tables with a status column): (first-cell targets, status)."""
     rows, header = [], None
-    for line in prose_lines(text):
+    for line in prose_lines(text, keep_code=True):
         if not line.lstrip().startswith("|"):
             header = None
             continue
@@ -109,21 +138,23 @@ def main(argv):
         print(f"kb-check: {root} is not a directory", file=sys.stderr)
         return 2
     root = root.resolve()
-    problems, texts = [], {}
+    problems, targets_by_doc = [], {}
     rel = lambda p: p.relative_to(root).as_posix() or "."
     hidden = lambda p: any(part.startswith(".") for part in p.relative_to(root).parts)
 
     def read(path):
         try:
-            return path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8")
+            targets_by_doc[path] = links(text), wikilinks(text)
+            return text
         except (OSError, UnicodeDecodeError) as error:
             problems.append(f"{rel(path)}: cannot be read as UTF-8 text ({type(error).__name__})")
             return None
 
-    dirs = [root] + sorted(p for p in root.rglob("*") if p.is_dir() and not hidden(p))
-    files = [p for p in root.rglob("*") if p.is_file() and not hidden(p)]
+    entries = [p for p in root.rglob("*") if not hidden(p)]
+    dirs = [root] + sorted(p for p in entries if p.is_dir())
     by_name = {}
-    for f in files:
+    for f in filter(Path.is_file, entries):
         by_name.setdefault(f.name.lower(), []).append(f)
         if f.suffix.lower() == ".md":
             by_name.setdefault(f.stem.lower(), []).append(f)
@@ -148,8 +179,7 @@ def main(argv):
         text = read(readme)
         if text is None:
             continue
-        texts[readme] = text
-        listed, linked = set(), {(d / t).resolve() for t in links(text)}
+        listed, linked = set(), {(d / t).resolve() for t in targets_by_doc[readme][0]}
         for targets, status in index_rows(text):
             for t in targets[:1]:
                 path = (d / t).resolve()
@@ -168,9 +198,7 @@ def main(argv):
                     problems.append(f"{c.name}: the KB root holds only the entry README; move it into a directory")
                 elif c.resolve() not in listed:
                     problems.append(f"{rel(readme)}: {c.name} is not listed in the index")
-                body = read(c)
-                if body is not None:
-                    texts[c] = body
+                read(c)
             elif c.is_dir() and not ({c.resolve(), (c / "README.md").resolve()} & linked):
                 problems.append(f"{rel(readme)}: subdirectory {c.name}/ is not linked")
     evidence, sources, cited = set(), set(), set()
@@ -180,21 +208,21 @@ def main(argv):
             print("kb-check: warning: citation check skipped. Specify three separate directories under the KB root.")
         else:
             evidence_dir, rules, decisions = trees
-            evidence = {doc for doc in texts if doc.name != "README.md" and evidence_dir in doc.parents}
+            evidence = {doc for doc in targets_by_doc if doc.name != "README.md" and evidence_dir in doc.parents}
             sources = {doc for doc in current if rules in doc.parents or decisions in doc.parents}
-    for doc, text in texts.items():
-        for t in links(text):
+    for doc, (markdown, wiki) in targets_by_doc.items():
+        for t in markdown:
             if t.startswith("/"):
                 problems.append(f"{rel(doc)}: link {t} starts with /; write it relative to the document")
             elif not exists_exactly(doc.parent / t):
                 problems.append(f"{rel(doc)}: link to missing {t}")
             elif doc in sources:
                 cited.add((doc.parent / t).resolve())
-        for t in wikilinks(text):
+        for t in wiki:
             # Obsidian: a path from the vault root, else from the note's folder; a bare name matches a file of that
             # name anywhere (letter case ignored; with several, Obsidian picks one, so any match passes).
-            name = t if Path(t).suffix else t + ".md"
-            target = next((p for p in (root / name, doc.parent / name) if exists_exactly(p)), None)
+            names = (t, t + ".md") if Path(t).suffix else (t + ".md",)
+            target = next((base / n for n in names for base in (root, doc.parent) if exists_exactly(base / n)), None)
             matches = by_name.get(t.lower(), []) if "/" not in t else []
             if target is None and not matches:
                 problems.append(f"{rel(doc)}: wikilink to missing [[{t}]]")

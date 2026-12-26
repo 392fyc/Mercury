@@ -30,21 +30,27 @@ def lines(entries, now):
         yield f"{e['sourceId']} (read {(now - read).total_seconds() / 60:.0f} min ago)"
         for w in report["windows"]:
             used, reset = w.get("usedPct"), w.get("resetsAt") and when(w["resetsAt"])
-            if used is None or not reset:
+            if used is None:
                 continue
-            if reset <= now:
+            if reset and reset <= now:
                 yield f"  {w['label']}: reset since this reading"
                 continue
             text = f"  {w['label']}: {used:.0f}% used"
-            if w.get("durationSeconds"):
+            if reset and w.get("durationSeconds"):
                 text += f", {100 * (1 - (reset - read).total_seconds() / w['durationSeconds']):.0f}% of the period gone"
-            yield text + f", resets {reset.astimezone():%m-%d %H:%M}" + (" [LOW]" if 100 - used < LOW else "")
+            if reset:
+                text += f", resets {reset.astimezone():%m-%d %H:%M}"
+            yield text + (" [LOW]" if 100 - used < LOW else "")
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    if NOTE.exists():
+    try:
         print("User's note:", NOTE.read_text(encoding="utf-8-sig").strip())
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError):
+        print("User's note unavailable")
     try:
         r = subprocess.run([shutil.which("paseo") or "paseo", "usage", "--json"], capture_output=True, timeout=60)
         print("\n".join(lines(json.loads(r.stdout), dt.datetime.now(dt.timezone.utc))) or "quota unknown")

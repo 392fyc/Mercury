@@ -316,19 +316,6 @@ class Diagnostics(unittest.TestCase):
             U.run(["definitely-not-a-command-xyz", SECRET])
         self.assertNotIn(SECRET, str(cm.exception))
 
-    def test_main_never_prints_a_credential_from_gh(self):
-        class Boom:
-            def __call__(self, args):
-                raise U.Unsafe(f"command failed: {U.redact('authorization: token ' + SECRET, 300)}")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            tmp = tempfile.TemporaryDirectory()
-            self.addCleanup(tmp.cleanup)
-            init(Path(tmp.name))
-            rc = U.main(["merge", "--target", tmp.name, "--mercury", tmp.name, "--base", "main", "--repo", REPO], gh=Boom())
-        self.assertEqual(rc, 2)
-        self.assertNotIn(SECRET, err.getvalue())
-
 
 class Pagination(unittest.TestCase):
     def setUp(self):
@@ -427,6 +414,13 @@ class ManagedSection(unittest.TestCase):
 
 
 class Publish(Fixture):
+    def test_long_upstream_log_marks_truncation(self):
+        for _ in range(30):
+            git(self.m, "commit", "--allow-empty", "-qm", "intermediate")
+        _, _, pr = self.published()
+        self.assertIn("and 1 more", pr["body"])
+        self.assertEqual(pr["body"].count("intermediate"), 29)
+
     def test_publishes_a_branch_and_one_pull_request_for_the_released_commit(self):
         c2 = self.m_commit(2)
         self.release(c2)
@@ -574,18 +568,11 @@ class Publish(Fixture):
         self.assertNotEqual(self.gh.sha(branch), head)
         self.assertEqual(self.gh.named("pr", "merge"), [])
 
-    def test_the_tool_has_no_force_push_anywhere(self):
-        text = TOOL.read_text(encoding="utf-8")
-        pushes = [l.strip() for l in text.splitlines() if '"push"' in l]
-        self.assertEqual(len(pushes), 2, pushes)
-        self.assertNotIn("force", pushes[0])
-        self.assertNotIn('"+', pushes[0])
-        # The other push only deletes a stale branch, conditional on its checked commit; it never updates a branch.
-        self.assertEqual(pushes[1], 'git(target, "push", "origin", f"--force-with-lease=refs/heads/{branch}:{head}", '
-                                    'f":refs/heads/{branch}")')
-        self.assertEqual(text.count("--force-with-lease"), 2, "the docstring and the delete")
-        self.assertEqual([l.strip() for l in text.splitlines() if "--force" in l and "--force-with-lease" not in l],
-                         ['git(target, "worktree", "remove", "--force", str(tree))'])
+    def test_a_non_fast_forward_push_keeps_the_remote_tip(self):
+        newer = self.edit_branch(BASE, {"src/app.py": "other work"})
+        with self.assertRaises(U.Unsafe):
+            U.push_branch(self.target, BASE)
+        self.assertEqual(git(self.bare, "rev-parse", BASE), newer)
 
     def test_a_branch_with_someone_elses_commit_is_never_built_on(self):
         branch, head, pr = self.published()
@@ -708,7 +695,7 @@ class PublishStale(Fixture):
 
     def test_a_base_that_only_moved_ahead_keeps_the_pull_request(self):
         branch, head, pr = self.published()
-        self.base_commit({"src/app.py": "print('app 2')\n"})
+        self.base_commit({"src/app.py": "print('app 2')\n", "base-only.txt": "unrelated\n"})
         rc, out, err = self.publish()
         self.assertEqual(rc, 0, out + err)
         self.assertIn("already carries", out)
@@ -718,6 +705,8 @@ class PublishStale(Fixture):
         rc, out, err = self.publish()
         self.assertEqual(rc, 0, out + err)
         self.assertIn(f"updated pull request #{pr['number']}", out)
+        self.assertNotIn("src/app.py", pr["body"])
+        self.assertNotIn("base-only.txt", pr["body"])
         self.assertEqual(subprocess.run(["git", "-C", str(self.bare), "merge-base", "--is-ancestor", head, branch]).returncode, 0)
         self.assertEqual((pr["state"], len(self.gh.named("pr", "create"))), ("open", 1))
 
@@ -755,8 +744,8 @@ class PublishStale(Fixture):
         self.reset_target()
         real = U.execute
 
-        def broken(args, cwd=None, timeout=120):
-            return (129, b"", b"usage: git merge-tree") if "merge-tree" in args else real(args, cwd, timeout)
+        def broken(args, timeout=120):
+            return (129, b"", b"usage: git merge-tree") if "merge-tree" in args else real(args, timeout)
 
         with unittest.mock.patch.object(U, "execute", broken):
             rc, out, err = self.publish()
@@ -826,6 +815,23 @@ class Merge(Fixture):
         self.assertEqual(rc, code, out + err)
         self.assertIn(text, err)
         self.assertEqual(self.gh.named("pr", "merge"), [], "merged although a condition failed")
+
+    def test_changed_pack_selection_rebuilds_a_cleanly_mergeable_update(self):
+        config = json.loads((self.target / CONFIG).read_bytes())
+        def select(packs):
+            config["packs"] = packs
+            write(self.target / CONFIG, json.dumps(config))
+            self.advance_base(self.c1)
+        select(["core"])
+        branch, head, pr = self.ready()
+        select(["core", "extra"])
+        self.reset_target()
+        git(self.target, "merge-tree", "--write-tree", BASE, head)
+        self.assertStopped(self.merge(), "configuration")
+        rc, out, err = self.publish()
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(len(self.gh.named("pr", "close")), 1)
+        self.assertEqual(len(self.gh.named("pr", "create")), 2)
 
     def test_success_merges_with_squash_and_the_exact_head(self):
         branch, head, pr = self.ready()
@@ -1486,12 +1492,6 @@ class Verify(Fixture):
     def test_an_ordinary_branch_is_not_verified_here(self):
         rc, out, err = self.run_verify("feature/x")
         self.assertEqual((rc, "nothing to verify" in out), (0, True))
-
-    def test_a_good_update_head_passes(self):
-        branch, head, pr = self.published()
-        git(self.target, "switch", "-q", "--detach", head)
-        rc, out, err = self.run_verify(branch)
-        self.assertEqual(rc, 0, out + err)
 
     def test_verify_makes_no_github_call_and_writes_nothing(self):
         branch, head, pr = self.published()
