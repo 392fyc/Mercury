@@ -9,7 +9,7 @@ Mercury 是一套轻量 harness（给编码代理用的配置、规则、技能�
 packs/          可装载内容（技能、角色、脚本、指南）的源；pack.json 声明技能和受管设置项，build/ 放生成器
 mercury.json    总控：有哪些 pack、哪些启用（core、superpowers 随每次安装下发），以及外部来源的固定提交
 sources/        外部项目原样（固定提交的 git submodule），不在这里改
-tools/          mercury.py：安装器，check 检查、apply --target 装载；harness_monitor/：本机 harness 报告（原则 M4 的例外）
+tools/          mercury.py：安装器，check 检查、apply --target 装载；mercury_update.py：项目更新工作流用的发布与合并
 scripts/        Mercury 专用维护脚本；scripts/codex/ 转发到 packs/git-safe/scripts/ 的受控 Git 脚本，所有宿主都用它
 paseo.json      Paseo 的项目配置：分支名、提交说明和 PR 文本的生成指引（不用 Paseo 建 worktree）
 .mercury/       config.json（选用的 pack 和参数）、gate.json（改文件前的必读清单）、state/（外部来源登记）；

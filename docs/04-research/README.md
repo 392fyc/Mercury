@@ -9,4 +9,3 @@ together. That snapshot catalogs earlier investigations and cannot establish cur
 |---|---|---|
 | [KB framework comparison](kb-framework-2026-12.md) | current | Rechecking the layout, traceability and downstream trade-offs in #888. |
 | [Agent lookup](agent-lookup-measurement-2026-11.md) | current | Designing a recall check or comparing lookup with correct use. |
-| [Monitor validation](harness-monitor-validation-2026-11.md) | current | Changing classification rules or deciding which counters to trust. |

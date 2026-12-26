@@ -183,59 +183,24 @@ jobs:
       - name: Lint Claude-context files for literal tool-call markers
         run: bash scripts/toolcall-xml-lint.sh
 
-      - name: Self-test the linter
-        run: bash scripts/test-toolcall-xml-lint.sh
-
   shell-tests-linux:
     name: Shell tests (Linux) (#686)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Branch cleanup script
-        run: bash scripts/ci/run-isolated.sh tests/test_cleanup_worktree_branch.sh
-      - name: Worktree reaper
-        run: bash scripts/ci/run-isolated.sh tests/test_worktree_reaper.sh
-
-  shell-tests-windows-reaper:
-    name: Shell tests (Windows, Git Bash), worktree reaper (#686)
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - name: Worktree reaper
-        run: bash scripts/ci/run-isolated.sh tests/test_worktree_reaper.sh
-
-  shell-tests-windows-cleanup:
-    name: Shell tests (Windows, Git Bash), branch cleanup and linter (#686)
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: Tool-call XML linter self-test
         run: bash scripts/ci/run-isolated.sh scripts/test-toolcall-xml-lint.sh
-      - name: Branch cleanup script
-        run: bash scripts/ci/run-isolated.sh tests/test_cleanup_worktree_branch.sh
 
   shell-tests-windows:
     name: Shell tests (Windows, Git Bash) (#686)
-    needs: [shell-tests-windows-reaper, shell-tests-windows-cleanup]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 5
     steps:
-      - name: Every part passed
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS"
-          echo "$NEEDS" | jq -e 'length > 0 and all(.[]; .result == "success")'
+      - uses: actions/checkout@v7
+      - name: Tool-call XML linter self-test
+        shell: bash
+        run: bash scripts/ci/run-isolated.sh scripts/test-toolcall-xml-lint.sh
 
   test-coverage:
     name: Every test file is run by a workflow (#686)

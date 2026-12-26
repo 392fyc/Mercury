@@ -30,8 +30,8 @@ Only the integrating agent creates or changes Git worktrees. Before it dispatche
    to hand back checks that need staging.
 
 Task worktrees live only in `.worktrees/` inside the repository. Git ignores that directory, and worktrees must not be
-committed. Do not create one outside the repository, for example in a sibling directory `Mercury-<short>`: the audit, the
-cleanup script and `.gitignore` all assume the in-repo location.
+committed. Do not create one outside the repository, for example in a sibling directory `Mercury-<short>`: the audit and
+`.gitignore` assume the in-repo location.
 
 Special cases:
 
@@ -40,8 +40,8 @@ Special cases:
 - **Read-only checks.** Use a detached worktree (no branch) only for these, and remove it when finished.
 - **Replacing a draft tree.** Reconcile and preserve its work, then retire it in the same turn under the cleanup rules
   below.
-- **`.worktrees/lanes/`.** The audit and the cleanup script's auto-discovery skip existing worktrees there. The
-  integrating agent handles one explicitly, under the same cleanup rules.
+- **`.worktrees/lanes/`.** The audit skips existing worktrees there. The integrating agent handles one explicitly, under
+  the same cleanup rules.
 
 ## Work in a task worktree
 
@@ -82,100 +82,55 @@ powershell -File scripts/codex/git-safe.ps1 retire-worktree "${TASK_BRANCH}" "${
 ```
 
 - If any condition fails, keep the worktree and the branch and report why.
-- `bash scripts/worktree-reaper.sh --dry-run` runs the same audit with the PR lookups. It tries `python3` first, then
-  `python`, and needs Python 3.9 or newer. Its old `--prune` option refuses and deletes nothing.
 - If Windows reports `Permission denied` when removing the directory, look for the worktree path in process command lines
   using `Win32_Process`. Wait within a deadline or notify the owner of the process. Do not kill another agent's process.
 
-**`--force`.** The general rule: do not run `git worktree remove --force` by hand, least of all for a worktree whose
-check failed. The only exception for an agent is [abandoned work](#abandoned-without-merging), when the user confirms the
-removal and also confirms discarding its uncommitted content. The cleanup script below decides by itself about its single
-forced removal of a verified submodule worktree.
+**`--force`.** Do not run `git worktree remove --force` by hand, least of all for a worktree whose check failed. There are
+only two exceptions: a worktree with [verified submodules](#cases-that-retire-worktree-does-not-take), and
+[abandoned work](#abandoned-without-merging) when the user confirms the removal and also confirms discarding its
+uncommitted content.
 
-### Targeted cleanup script
+### Cases that `retire-worktree` does not take
 
-`retire-worktree` needs a merged pull request and keeps worktrees with submodule data. Use this script for a released,
-verified submodule worktree, and for an old branch that the audit lists as `CONFIRM` because `origin/master` already
-contains its commits. Verify each such branch on its own.
+`retire-worktree` needs a merged pull request and keeps a worktree with submodule data. In the two cases below, the integrating
+agent removes a released task by hand, from the main checkout, after `git fetch --prune origin`. "Clean", "Not protected" and
+"Released" of "Retire a released task" apply in full. If a check fails or cannot be made, delete nothing. Report the path, the
+branch and what is uncommitted or unverified.
 
-For an individually verified branch covered only by base ancestry, use the project's
-targeted cleanup procedure, `scripts/cleanup-worktree-branch.sh <branch> master` in Mercury.
-The targeted script verifies the merge and branch protection before removal,
-then reads the remote back. GitHub's automatic head-branch deletion handles the
-remote branch. Handle a surviving remote branch through the procedure below.
+**No merged pull request, but `origin/master` already contains the branch.** The audit lists an old one as `CONFIRM`. Both must
+hold:
 
-The script takes a branch as proven merged by a merged pull request from the same repository that contains the branch
-tip, or in the second way below. It does not check which branch that pull request went into, and for the second way it
-also accepts the local `master`. Before you run it, verify the merge into `master` on GitHub, or the ancestry in
-`origin/master`, yourself.
+- `git merge-base --is-ancestor <tip> origin/master` exits 0.
+- The branch has a commit of its own: its tip differs from the commit in the oldest entry of its reflog, where it was created.
+  Without a reflog there is no proof. Containment alone proves nothing: a branch just cut from `master` is contained too, and
+  deleting it would destroy a task that has only just started.
 
-- The branch has at least one commit of its own (evidence: its tip differs from the
-  commit recorded by the oldest entry of its reflog, i.e. where it was created; no
-  reflog means no evidence) **and** all of it is already in the base
-  branch (`git merge-base --is-ancestor <tip> origin/master`).
+Then run `git worktree remove <path>` and `git branch -d <branch>`.
 
-Being an ancestor of the base branch alone proves nothing: a branch that was
-just cut from `master` and has no commit of its own is also an ancestor of
-`master`, and deleting it would destroy a task that has only just started.
-A branch with no own commit and no merged PR is therefore never removed
-automatically. The audit lists a recent one as `KEEP` and an old one as `CONFIRM`.
+**A worktree with submodule data.** Git refuses a plain `git worktree remove` when a submodule is checked out, or when `modules/`
+in the worktree's Git directory still holds the repository of one. First prove the merge, by the head of a merged pull request
+into `master` or as above. Then check every submodule path of the worktree (mode `160000` in
+`git -C <path> ls-files --stage`), and every submodule path inside a checked-out one:
 
-**Worktree with checked-out submodules: the one exception to "never `--force`"
-(Issue #670).** Once a submodule was checked out inside a task worktree, git refuses
-a plain `git worktree remove` ("working trees containing submodules cannot be moved
-or removed"), because the submodule repositories live under `<git-dir>/modules` of
-that worktree. The targeted branch cleanup script uses a single `git worktree remove --force` for
-such a worktree, and only when **all** of these hold:
+- **Without a `.git` entry**, the path must be missing or an empty directory. Git's status does not report files there.
+- **With a `.git` entry**, whatever `git submodule status` says about it, all of these must hold:
+  - Its line in `git -C <parent> submodule status` starts with a space: the checked-out commit is the recorded one. `<parent>` is
+    the worktree, or the submodule that contains this one.
+  - `git -C <submodule> rev-parse --show-toplevel` names the submodule itself. Otherwise the next check looks at the parent
+    repository.
+  - `git -C <submodule> status --porcelain --ignored=matching` shows nothing except caches that can be rebuilt.
+  - No local branch in it has commits that exist nowhere else. The removal deletes them.
 
-1. The worktree passes every check above (registered root, merge proven, no staged,
-   unstaged or untracked content, no ignored files other than regenerable caches).
-2. Every **checked-out** submodule, recursively, is verified. "Checked out" means
-   `<submodule path>/.git` exists; the `git submodule status` prefix alone is not trusted,
-   because a submodule shown as `-` can still hold files. For each one:
-   - the status prefix is a space, i.e. the checked-out commit equals the commit the
-     superproject records (`+` differs, `U` is a conflict, and `-` on a checked-out
-     submodule means "checked out but not active", which cannot be verified and blocks);
-   - the path is its own repository root (`git rev-parse --show-toplevel`), so the check
-     cannot silently run against the superproject;
-   - `git -C <submodule> status --porcelain --ignored=matching` shows nothing except
-     regenerable caches;
-   - the same applies to the submodules inside it. A submodule that is not checked out
-     (no `.git`) is skipped.
-3. Then exactly one `git worktree remove --force` runs (no retry, no `rm -rf`), followed
-   by the usual branch delete and remote read-back.
+Every repository below that `modules/` must belong to a checked-out submodule that passed. Otherwise keep the worktree and the
+branch and report it: a leftover repository may hold commits that exist nowhere else.
 
-`git submodule deinit` is deliberately **not** run. `submodule init` and `deinit` write
-`submodule.<name>.url` into the config shared by all worktrees
-(`$GIT_COMMON_DIR/config`), so a deinit in a task worktree also unregisters the
-submodules of the main checkout (verified with git 2.43: afterwards the main checkout's
-`git submodule status` shows `-`). A plain force removal deletes only the task worktree
-directory and its own `<common-dir>/worktrees/<name>/` data; the main checkout's url,
-status and files stay intact.
+Then run `git worktree remove --force <path>` once, with no retry and no `rm -rf`. After a merged pull request, delete the branch
+with `retire-worktree` without `-WorktreePath`: it deletes the branch only while it is still at the verified tip. Otherwise use
+`git branch -d`. Never run `git submodule deinit`: it changes the configuration that all worktrees share and unregisters the
+submodules of the main checkout.
 
-Limits: only the checked-out commit is compared with the recorded one. Commits that
-exist only on other local branches inside a submodule are **not** examined and are lost
-with the force removal; push such work from the submodule before cleaning up. A worktree
-that has `<git-dir>/modules` but no checked-out submodule also takes this force path
-(that leftover repository data is removed with it). The `--force` rm-rf fallback of
-`cleanup-worktree-branch.sh` refuses any worktree whose index holds a gitlink with a
-checked-out `.git` below it.
-
-If any condition fails, the worktree and the branch are kept: `cleanup-worktree-branch.sh`
-prints the reason and exits 1. The guarded retirement entry preserves worktrees with submodule repository data.
-Use the targeted procedure above for verified, released submodule worktrees.
-`--dry-run` prints only the `remove --force` command. A worktree without a checked-out
-submodule and without `<git-dir>/modules` keeps the plain, never-forced removal. The
-decision "which worktrees are forced" lives in the scripts, not in agent judgement: do
-not run `--force` by hand for a worktree whose check failed.
-
-**Dirty worktree or merge cannot be verified: delete nothing.** Report the
-path, the branch and what is uncommitted or unverified. `--force` does not
-override this: `cleanup-worktree-branch.sh --force` exists only to retry on
-Windows file locks and still skips a dirty or unverifiable worktree. Its `rm -rf`
-fallback runs only for a registered, verified-clean worktree root whose plain remove
-failed, and never under `.worktrees/lanes`. An explicit `--worktree-path` must be such
-a root and must check out the given branch, otherwise the script exits 1 and deletes
-nothing.
+**In both cases**, keep the branch if the command refuses to delete it. Finish with `git fetch --prune origin`, and report a remote
+branch that still exists or a check that failed.
 
 ### Abandoned without merging
 

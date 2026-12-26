@@ -2122,66 +2122,6 @@ def set_exe(path, exe):
 
 
 
-# --- v1 template adoption (.codex/mercury-template.lock) ---
-
-V1_LOCK_REL = ".codex/mercury-template.lock"
-V1_GROUPS = {"agents": ".toml", "rules": ".rules", "project": ".md"}
-V1_KEEP_DIRS = {(".codex", "agents"), (".codex", "rules")}
-HEX64_RE = re.compile(r"^[0-9a-f]{64}\Z")
-
-
-def read_v1(target):
-    """{project-relative path: raw sha256} for the files a v1 template lock lists, or None when there is no v1 lock.
-
-    v1 hashes the raw bytes (sync-project-template.py `_sha256`); adoption also accepts a CRLF-only difference, see v1_hashes."""
-    p = target / V1_LOCK_REL
-    if not os.path.lexists(p):
-        return None
-    check_inside(target, V1_LOCK_REL, "v1 lock")
-    if is_link(p) or not p.is_file():
-        raise BuildError(f"{V1_LOCK_REL}: exists but is not a regular file")
-    data, _ = load_json(p, "v1 template lock")
-    return parse_v1(data)
-
-
-def parse_v1(data):
-    """{project-relative path: raw sha256} from the parsed JSON of a v1 template lock."""
-    files = data.get("files") if isinstance(data, dict) else None
-    if not isinstance(files, dict) or data.get("schema_version") != 1:
-        raise BuildError(f"{V1_LOCK_REL}: not a schema 1 template lock")
-    out, seen = {}, set()
-    for rel, h in files.items():
-        plain_rel(rel, "v1 lock")
-        parts = rel.split("/")
-        ext = V1_GROUPS.get(parts[0])
-        name = parts[-1]
-        if ext is None or len(parts) != 2 or not name.startswith(STUB_PREFIX) or not name.endswith(ext) \
-                or len(name) <= len(STUB_PREFIX) + len(ext) or not isinstance(h, str) or not HEX64_RE.match(h):
-            raise BuildError(f"{V1_LOCK_REL}: entry outside the v1 template namespace or malformed: {rel!r}")
-        full = f".codex/{rel}"
-        if fold(full) in seen:
-            raise BuildError(f"{V1_LOCK_REL}: entries that are the same path on Windows: {rel!r}")
-        seen.add(fold(full))
-        out[full] = h
-    return out
-
-
-def v1_hashes(target, rel):
-    """None when absent, 'not-a-file' for anything that is not a plain file, else the set of sha256 values that count as
-    "unmodified since v1": the raw bytes (what v1 hashes) and the same bytes with CRLF folded to LF. A Windows checkout with
-    core.autocrlf rewrites line endings of a committed file, which changes no content, so it must not block adoption."""
-    p = target / rel
-    if not os.path.lexists(p):
-        return None
-    if is_link(p) or not p.is_file():
-        return "not-a-file"
-    data = p.read_bytes()
-    out = {hashlib.sha256(data).hexdigest()}
-    if b"\0" not in data:
-        out.add(hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest())
-    return out
-
-
 class Plan:
     """What one run would do. Built by plan(); reading only."""
 
@@ -2233,11 +2173,10 @@ def plan_local(target, want, lock_files, adopt_local):
     return outputs, sources, writes, deletes, conflicts
 
 
-def plan(src, target, selected, chash, extras, external, same, adopt_local=False, installing=False):
+def plan(src, target, selected, chash, extras, same, adopt_local=False, installing=False):
     want, frags = desired_files(src, selected, extras["params"])
     lock, lock_sections, lock_local, _lock_local_sources, recorded = read_lock(target)
     settings = checkout_settings(target, declared_settings(src, selected), recorded, installing)
-    v1 = read_v1(target) if external else None
     check_inside(target, LOCK_REL, "lock")
     check_inside(target, CONFIG_REL, "config")
     for entry in list(SECTION_FILES.values()) + list(LEGACY_SECTION_FILES):
@@ -2248,40 +2187,13 @@ def plan(src, target, selected, chash, extras, external, same, adopt_local=False
     legacy_actions, legacy_conflicts = plan_legacy_sections(target, lock_sections, before)
     section_actions += legacy_actions
     section_conflicts += legacy_conflicts
-    for rel in list(want) + list(lock) + list(v1 or {}):
+    for rel in list(want) + list(lock):
         check_inside(target, rel, "target")
     # A lock spelling that folds to a wanted path but is spelled differently is a case-only rename.
     # On Windows both spellings are one file, so the old one must be removed before the new one is written.
     want_fold = {fold(r): r for r in want}
     renamed_from = {want_fold[fold(r)]: r for r in lock if r not in want and fold(r) in want_fold}
     writes, deletes, conflicts = [], [], list(section_conflicts)
-    # v1 files: a file the v1 lock owns is taken over only while it still has the exact bytes the v1 lock recorded.
-    lock_folds = {fold(r) for r in lock}
-    adopt, adopt_same, v1_deletes = {}, [], []
-    for rel, h in sorted((v1 or {}).items()):
-        if rel not in want and fold(rel) in want_fold:
-            # The v1 lock spells a path differently from the new installation (case or trailing dot): on Windows that is the
-            # same file. Adopting it under the new spelling would silently rename it, and leaving it as a v1 deletion would
-            # delete the file the new installation needs. sync-project-template.py refuses the same case-only rename, so
-            # this refuses too, with nothing written; fix the spelling in the project first.
-            conflicts.append(f"{rel}: the v1 lock spells this path differently from the new installation ({want_fold[fold(rel)]}); "
-                             "the two are one file on Windows, so it is not adopted or deleted; make the spelling match first")
-            continue
-        if fold(rel) in lock_folds:
-            continue  # this installer already owns it; the ordinary rules apply
-        raw = v1_hashes(target, rel)
-        if raw is None:
-            continue
-        if raw == "not-a-file":
-            conflicts.append(f"{rel}: listed in the v1 lock but is not a regular file")
-        elif rel in want and digest(want[rel][0]) == current_hash(target, rel):
-            adopt_same.append(rel)
-        elif h not in raw:
-            conflicts.append(f"{rel}: modified since the v1 installation (its hash differs from the v1 lock); not adopted")
-        elif rel in want:
-            adopt[rel] = h
-        else:
-            v1_deletes.append(rel)
     for rel, (data, exe) in want.items():
         d, cur = digest(data), current_hash(target, rel)
         old = renamed_from.get(rel)
@@ -2295,8 +2207,6 @@ def plan(src, target, selected, chash, extras, external, same, adopt_local=False
                 writes.append((rel, "rename"))  # same bytes, new spelling: still has to be rewritten after the delete
             elif exe_differs(target / rel, exe):
                 writes.append((rel, "mode"))  # identical content, wrong executable bit
-        elif rel in adopt:
-            writes.append((rel, "adopt"))
         elif rec is None:
             conflicts.append(f"{rel}: exists with different content and is not in the lock (not managed)")
         elif cur != rec:
@@ -2332,8 +2242,7 @@ def plan(src, target, selected, chash, extras, external, same, adopt_local=False
     P.want, P.writes, P.deletes, P.conflicts = want, writes, deletes, conflicts
     P.lock_text, P.lock_same, P.section_actions = lock_text, lock_same, section_actions
     P.legacy_entries = [name for name in LEGACY_SECTION_FILES if name in lock_sections]
-    P.adopt_same, P.v1_deletes, P.origin = adopt_same, v1_deletes, origin
-    P.v1_lock = V1_LOCK_REL if v1 is not None else None
+    P.origin = origin
     P.config_create = None
     P.selected = selected
     P.local_want, P.local_sources, P.local_writes, P.local_deletes = local_out, local_src, local_writes, local_deletes
@@ -2362,17 +2271,6 @@ def prune_local_dir(target, rel):
             d.rmdir()
 
 
-def prune_v1_dirs(target, rel):
-    """After a v1 file is deleted: remove the directories it emptied below .codex (never .codex, .codex/agents or .codex/rules)."""
-    stop = target / ".codex"
-    parent = (target / rel).parent
-    while parent != stop and stop in parent.parents and parent.is_dir() and not any(parent.iterdir()):
-        if tuple(parent.relative_to(target).parts) in V1_KEEP_DIRS:
-            break
-        parent.rmdir()
-        parent = parent.parent
-
-
 # --- checks against the target repository ---
 
 def target_git_root(target):
@@ -2398,25 +2296,6 @@ def ignored_paths(target, rels):
 def ignore_message(hit):
     return ("the target's Git ignore rules cover managed paths (the files would never be committed); "
             "change the ignore rules first:\n  " + "\n  ".join(hit))
-
-
-WORKFLOW_RE = re.compile(r"mercury-template|mercury-sync|sync-project-template|sync-downstream-pr|verify-project-template")
-
-
-def v1_workflows(target):
-    """[(file, [(line number, line)])] for .github/workflows files that mention the v1 template, its sync or verify scripts."""
-    out = []
-    wf = target / ".github" / "workflows"
-    if not wf.is_dir() or is_link(wf):
-        return out
-    for p in sorted(wf.iterdir()):
-        if p.suffix not in (".yml", ".yaml") or is_link(p) or not p.is_file():
-            continue
-        text = p.read_bytes().decode("utf-8", "replace")
-        hits = [(i, l.strip()) for i, l in enumerate(text.splitlines(), 1) if WORKFLOW_RE.search(l)]
-        if hits or WORKFLOW_RE.search(p.name):
-            out.append((f".github/workflows/{p.name}", hits or [(0, "(the file name matches)")]))
-    return out
 
 
 def find_references(target, paths, skip):
@@ -2483,8 +2362,6 @@ def managed_paths(P):
 def report_lines(P):
     report = [f"conflict: {c}" for c in P.conflicts]
     report += [f"{kind}: {rel}" for rel, kind in P.writes] + [f"delete: {rel}" for rel in P.deletes]
-    report += [f"adopt: {rel} (v1 file, already identical)" for rel in P.adopt_same]
-    report += [f"delete: {rel} (v1 file)" for rel in P.v1_deletes]
     report += [f"{kind}: {rel} (project area)" for rel, kind in P.local_writes]
     report += [f"delete: {rel} (project area, retired)" for rel in P.local_deletes]
     report += [f"{kind}: {rel} (managed settings)" for rel, kind in P.settings.actions]
@@ -2493,8 +2370,6 @@ def report_lines(P):
         report.append(f"create: {CONFIG_REL}")
     if not P.lock_same:
         report.append(f"update: {LOCK_REL}")
-    if P.v1_lock:
-        report.append(f"delete: {P.v1_lock} (v1 lock)")
     return report
 
 
@@ -2503,18 +2378,15 @@ def dry_report(P, target, hit):
     o = P.origin
     groups = {"create": [], "update": [], "adopt": [], "delete": []}
     for rel, kind in P.writes:
-        groups["adopt" if kind == "adopt" else "create" if kind == "create" else "update"].append(
-            rel + (" (replaces the v1 file)" if kind == "adopt" else " (executable bit)" if kind == "mode" else ""))
-    groups["adopt"] += [f"{r} (v1 file, content already identical; only the lock takes it over)" for r in P.adopt_same]
-    groups["delete"] += P.deletes + [f"{r} (v1 file, no longer shipped)" for r in P.v1_deletes]
+        groups["create" if kind == "create" else "update"].append(
+            rel + (" (executable bit)" if kind == "mode" else ""))
+    groups["delete"] += P.deletes
     for rel, kind in P.local_writes:
         groups["adopt" if kind == "adopt-local" else "create" if kind == "create" else "update"].append(
             rel + (" (project area; replaces the existing file, --adopt-local)" if kind == "adopt-local" else " (project area)"))
     for rel, kind in P.settings.actions:
         groups[kind].append(rel + " (managed settings)")
     groups["delete"] += [f"{r} (project area, retired from {LOCAL_REL})" for r in P.local_deletes]
-    if P.v1_lock:
-        groups["delete"].append(f"{P.v1_lock} (the v1 lock)")
     if P.config_create is not None:
         groups["create"].insert(0, f"{CONFIG_REL} (packs: {', '.join(P.selected)})")
     if not P.lock_same:
@@ -2532,17 +2404,12 @@ def dry_report(P, target, hit):
         print("  managed sections are already up to date")
     for name, kind, _, where in P.section_actions:
         print(f"  {name}: {kind}: {where}")
-    removed = sorted(set(P.deletes) | set(P.v1_deletes) | set(P.local_deletes) | ({P.v1_lock} if P.v1_lock else set()))
+    removed = sorted(set(P.deletes) | set(P.local_deletes))
     skip = set(removed) | {LOCK_REL}
-    refs = find_references(target, [r for r in removed if r != P.v1_lock], skip)
+    refs = find_references(target, removed, skip)
     print(f"tracked files that mention a path about to be removed ({len(refs)}):")
     for name, line, path in refs[:200]:
         print(f"  {name}:{line}: {path}")
-    flows = v1_workflows(target)
-    print(f"v1 workflows that need handling by the project; this tool does not change them ({len(flows)}):")
-    for name, hits in flows:
-        for line, text in hits[:3]:
-            print(f"  {name}:{line}: {text}")
     print(f"ignored by the target's Git ignore rules ({len(hit)}); an install stops while this is not empty:")
     for item in hit:
         print(f"  {item}")
@@ -2576,7 +2443,7 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
                              "or preview with --dry-run")
         print(f"mercury: source commit {src.commit}" + ("" if published else " (NOT on origin/master: preview only, nothing can be written)"))
     selected, chash, extras, cfg_raw = prepare_config(target, master, packs_arg, may_create, params_arg)
-    P = plan(src, target, selected, chash, extras, external, same, adopt_local, installing=apply or dry)
+    P = plan(src, target, selected, chash, extras, same, adopt_local, installing=apply or dry)
     P.config_create = cfg_raw
     hit = ignored_paths(target, managed_paths(P)) if external else []
     if hit and not dry:
@@ -2600,9 +2467,6 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
     for rel in P.deletes:
         (target / rel).unlink()
         prune_empty_dirs(target, rel)
-    for rel in P.v1_deletes:
-        (target / rel).unlink()
-        prune_v1_dirs(target, rel)
     for rel in P.local_deletes:
         (target / rel).unlink()
         prune_local_dir(target, rel)
@@ -2639,14 +2503,9 @@ def run(src, target, apply, *, external=False, same=False, dry=False, packs_arg=
         lp = target / LOCK_REL
         lp.parent.mkdir(parents=True, exist_ok=True)
         lp.write_bytes(P.lock_text.encode("utf-8"))
-    if P.v1_lock:
-        (target / P.v1_lock).unlink()  # last: until the new lock is written a rerun can still adopt the v1 files
-    n_del = settings_deleted + len(P.deletes) + len(P.v1_deletes) + len(P.local_deletes) + (1 if P.v1_lock else 0)
+    n_del = settings_deleted + len(P.deletes) + len(P.local_deletes)
     print(f"mercury: wrote {settings_written + len(P.writes) + len(P.local_writes) + len(P.section_actions)}, deleted {n_del}, "
           f"{len(P.want)} file(s) managed" + (f", {len(P.local_want)} project-area file(s)" if P.local_want else ""))
-    if external:
-        for name, hits in v1_workflows(target):
-            print(f"mercury: note: v1 workflow {name} still refers to the v1 template; the project must retire or change it")
     note = claude_entry_note(target)
     if note:
         print(f"mercury: note: {note}")

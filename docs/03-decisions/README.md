@@ -14,4 +14,3 @@ The file name identifies each decision. A short retirement can live in its row.
 | [2026-11-30 · Orchestration](DEC-2026-11-30-paseo-orchestration-upstream.md) | current | Choosing the orchestration boundary. Paseo owns sessions, hosts supply native roles, local guards prevent mistakes (#831, #836). |
 | [2026-11-12 · Downstream feedback](DEC-2026-11-12-downstream-feedback.md) | current | Reporting a harness defect. Downstream agents may open or comment on a matching Mercury Issue (#783). |
 | [2026-11-10 · PR review](DEC-2026-11-10-pr-procedure-argus.md) | current | Checking who reviews and merges, which findings block and when Argus runs (#773). |
-| [2026-11-05 · Harness monitor](DEC-2026-11-05-harness-monitor.md) | current | Changing the local usage report. Keep the M4 exception to a one-shot report without conversation content (#755). |

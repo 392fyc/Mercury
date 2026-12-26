@@ -10,7 +10,7 @@ Before copying, verify a permissive license (MIT, Apache-2.0 or equivalent) and 
 the records that apply to them:
 
 1. An entry in `.mercury/state/upstream-manifest.json`: `path` (the source path under `packs/`, never the installed copy
-   under `.mercury/packs/`), `scope` (`project` for repository files, `user` for global files), `upstream_repo`,
+   under `.mercury/packs/`), `scope` (`project`), `upstream_repo`,
    `upstream_path`, `upstream_sha_at_import`, `upstream_license`, `import_pr`, `import_date`, `import_rationale` and
    `last_drift_check` (initially `null`).
 2. Skill frontmatter: `upstream_source`, `upstream_sha`, `upstream_license`, `cherry_picked_in`, `cherry_picked_at`.

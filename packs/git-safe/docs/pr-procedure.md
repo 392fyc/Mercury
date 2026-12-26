@@ -225,7 +225,7 @@ A project may integrate on one branch and keep another as the repository's defau
 schedules only from the default branch, so such a project releases there from time to time. The same steps and gates
 apply, with these differences:
 
-- `guard.ps1 pre-merge` with a receipt accepts the integration branch and the repository's default branch as the base,
+- `guard.ps1 pre-merge` accepts the integration branch and the repository's default branch as the base,
   and no other branch.
 - Cut the pull request's branch from the integration branch, so that it carries the installed scripts. `pre-merge`
   checks the worktree that holds it against the pull request's head, so a branch cut from a default branch without the

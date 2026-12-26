@@ -195,7 +195,6 @@ class GuardPreMergeTests(unittest.TestCase):
                 "isDraft": False,
                 "mergeable": "MERGEABLE",
                 "reviewDecision": "REVIEW_REQUIRED",
-                "statusCheckRollup": [success_check()],
                 "headRefName": "fix/621-test-guard-codex",
                 "headRefOid": self.head,
                 "baseRefName": "master",
@@ -247,7 +246,6 @@ class GuardPreMergeTests(unittest.TestCase):
         # 11 Chinese characters are 33 UTF-8 bytes: read as GBK, the odd last byte
         # swallows the closing quote and the JSON stops parsing (#764).
         check = dict(success_check(), name="仓库契约与采集配置测试")
-        self.fixture["pr"]["statusCheckRollup"] = [check]
         self.fixture["pages"]["checks"] = [check_page([check])]
         self.write_fixture()
         self.env["GUARD_NATIVE_PYTHON"] = sys.executable
@@ -256,11 +254,11 @@ class GuardPreMergeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(Path(f"{self.fixture_path}.cp").read_text(), "936")
 
-    def test_default_mode_still_requires_github_approval(self):
-        self.assert_rejected(receipt=False)
+    def test_pre_merge_requires_a_receipt_even_with_github_approval(self):
         self.fixture["pr"]["reviewDecision"] = "APPROVED"
         self.write_fixture()
-        self.assertEqual(self.run_guard(receipt=False).returncode, 0)
+        result = self.assert_rejected(receipt=False)
+        self.assertIn("NativeReviewReceipt", result.stderr + result.stdout)
 
     def test_valid_receipt_allows_missing_approval_with_green_complete_ci(self):
         result = self.run_guard()
@@ -721,15 +719,6 @@ class GuardPreMergeTests(unittest.TestCase):
         self.write_fixture()
         self.assert_rejected()
 
-    def test_default_allows_resolved_thread_but_rejects_unresolved_thread(self):
-        self.fixture["pr"]["reviewDecision"] = "APPROVED"
-        self.fixture["pages"]["threads"] = [thread_page([{"isResolved": True}])]
-        self.write_fixture()
-        self.assertEqual(self.run_guard(receipt=False).returncode, 0)
-        self.fixture["pages"]["threads"] = [thread_page([{"isResolved": False}])]
-        self.write_fixture()
-        self.assert_rejected(receipt=False)
-
     def test_review_thread_pagination_finds_an_unresolved_thread_on_a_later_page(self):
         self.fixture["pages"]["threads"] = [
             thread_page([{"isResolved": True}], has_next=True, cursor="thread-page-2"),
@@ -777,15 +766,6 @@ class GuardPreMergeTests(unittest.TestCase):
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("checks:check-page-2", self.call_log.read_text(encoding="utf-8"))
-
-    def test_default_mode_keeps_existing_skipped_and_neutral_check_behavior(self):
-        self.fixture["pr"]["reviewDecision"] = "APPROVED"
-        self.fixture["pr"]["statusCheckRollup"] = [
-            dict(success_check(), conclusion="SKIPPED"),
-            dict(success_check(), conclusion="NEUTRAL"),
-        ]
-        self.write_fixture()
-        self.assertEqual(self.run_guard(receipt=False).returncode, 0)
 
     def test_graphql_errors_and_incomplete_review_pagination_fail_closed(self):
         page = check_page([success_check()])

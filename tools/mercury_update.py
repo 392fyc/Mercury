@@ -19,8 +19,8 @@ publish  Reads the newest commit of Mercury's `origin/master`, and when the proj
          release) has its pull request closed and its branch deleted, and a fresh update is opened from the base.
 merge    Merges the one update pull request (squash, `--match-head-commit`) only when ALL of these hold on its exact head:
            1. it is from a same-repository `mercury/update-<12 hex>` branch and is the only such open pull request;
-           2. every changed path (merge base to head) is Mercury-managed: in the old or the new lock, a v1 file being
-              adopted or deleted, the lock itself, AGENTS.md where only the bytes between the Mercury markers
+           2. every changed path (merge base to head) is Mercury-managed: in the old or the new lock,
+              the lock itself, AGENTS.md where only the bytes between the Mercury markers
               changed, CLAUDE.md where only the retired Mercury section was removed (#833), or the three project settings
               files and .gitignore where the change exactly matches replay of the released declaration on the merge base;
               `.mercury/config.json` never changes, and neither does the project area
@@ -83,7 +83,7 @@ VERIFY_CHECK_NAME = "Mercury verify"  # the job name in packs/deploy/templates/m
 VERIFY_APP_SLUG = "github-actions"  # the app that owns check runs of Actions jobs
 BOT_NAME, BOT_EMAIL = "Mercury Update", "mercury-update@users.noreply.github.com"
 RELEASE_REF = inst.RELEASE_REF
-LOCK_REL, CONFIG_REL, V1_LOCK_REL = inst.LOCK_REL, inst.CONFIG_REL, inst.V1_LOCK_REL
+LOCK_REL, CONFIG_REL = inst.LOCK_REL, inst.CONFIG_REL
 LOCAL_REL, LOCAL_DIR = inst.LOCAL_REL, ".mercury/local"  # the project area: never changed by an update
 ENTRY_FILES = tuple(inst.SECTION_FILES.values()) + inst.LEGACY_SECTION_FILES  # AGENTS.md, and CLAUDE.md (section removed)
 REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+\Z")
@@ -454,18 +454,11 @@ def validate_update(target, mercury, base, head):
     old_doc, old_files, old_sections = (None, {}, {})
     if old_raw is not None:
         old_doc, old_files, old_sections = lock_of(old_raw, "the old lock")
-    v1 = set()
-    v1_raw = show(target, mb, V1_LOCK_REL)
-    if v1_raw is not None:
-        try:
-            v1 = set(inst.parse_v1(inst.parse_json(v1_raw, "v1 lock", "mercury-template.lock")[0])) | {V1_LOCK_REL}
-        except inst.BuildError as err:
-            raise Stop(f"the v1 template lock: {err}") from None
     # What may change, and how. A path that the NEW lock lists is verified byte for byte by `mercury.py check` on the head, so
-    # it may be created or modified. A path that only the old lock or the v1 lock lists is something this release stops
+    # it may be created or modified. A path that only the old lock lists is something this release stops
     # shipping: it may only be deleted. Nothing re-checks the content of such a path (the new lock no longer names it), so
     # "modified instead of deleted" would otherwise carry arbitrary content through.
-    allowed = set(new_files) | set(old_files) | v1 | {LOCK_REL}
+    allowed = set(new_files) | set(old_files) | {LOCK_REL}
     # The project area belongs to the project: an update never touches its manifest or its sources, never adds or
     # removes an output, and never changes the sources the lock's `local` section records. The one thing it may carry is
     # an output regenerated from those unchanged sources because the new Mercury commit renders them differently (#708):
@@ -599,8 +592,6 @@ def pr_text(target, mercury, base, new, old):
     else:
         lines += ["First installation from Mercury; no earlier source commit is recorded.", ""]
     mb = git(target, "merge-base", f"origin/{base}", "HEAD")
-    v1_raw = show(target, mb, V1_LOCK_REL)
-    v1 = set(inst.parse_v1(json.loads(v1_raw))) | {V1_LOCK_REL} if v1_raw else set()
     names = {"A": "Added", "M": "Updated", "D": "Deleted", "T": "Type changed"}
     changes = git(target, "diff", "--name-status", "--no-renames", mb, "HEAD").splitlines()
     if any(row.partition("\t")[2] in SETTINGS_PATHS for row in changes):
@@ -610,7 +601,7 @@ def pr_text(target, mercury, base, new, old):
     lines.append("")
     for row in changes[:100]:
         status, _, path = row.partition("\t")
-        lines.append(f"- {names.get(status[:1], status)}: `{path}`" + (" (v1 template file, taken over)" if path in v1 else ""))
+        lines.append(f"- {names.get(status[:1], status)}: `{path}`")
     if len(changes) > 100:
         lines.append(f"- ... and {len(changes) - 100} more")
     lines += ["", "This pull request is managed by `.github/workflows/mercury-update.yml`. Do not push to this branch. It is merged "

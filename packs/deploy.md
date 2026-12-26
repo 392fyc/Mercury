@@ -141,7 +141,7 @@ in the target repository.
 | Path | Allowed change |
 |---|---|
 | Listed in the new lock, and `.mercury/lock.json` itself | Create or modify. Condition 4 checks the content |
-| Listed only in the old lock or in the v1 lock, and the v1 lock itself | Delete only, because nothing checks its content again |
+| Listed only in the old lock | Delete only, because nothing checks its content again |
 | `AGENTS.md` | Only between the markers, and the section must match the new lock |
 | `CLAUDE.md` | Only the removal of the section that an earlier release wrote |
 | `.claude/settings.json`, `.codex/config.toml`, `.pi/settings.json`, `.gitignore` | Exactly what the release's settings produce on the merge base, with the same file mode, and the settings recorded in the lock must match them too. A new file must not be executable. Except for `.gitignore`, it must not be ignored there either |

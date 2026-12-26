@@ -54,6 +54,8 @@ no action for them. The integrating agent makes them under the conditions in `pa
 - removing a detached worktree after its read-only check (`git worktree remove`, without `--force`);
 - removing abandoned work after the user confirmed it (`git worktree remove`, `git branch -D`, the remote branch through
   `gh api`, then `git fetch --prune`). `retire-worktree` covers only a released task whose pull request is merged.
+- removing a released task that `retire-worktree` does not take (`git fetch --prune origin`, `git worktree remove`,
+  `git branch -d`), exactly as [these two cases](worktree-workflow.md#cases-that-retire-worktree-does-not-take) say;
 - setting the executable bit on Windows for a pack source file and its installed copy (`git update-index --chmod=+x`),
   and removing the two shared configuration keys left by an abandoned `source add` (`git config --unset`).
 
@@ -129,8 +131,8 @@ outside their scope, and how to answer a review finding that concerns only such 
 
 ### Merge requirements
 
-This applies to pull requests into `master`, the only target that `guard.ps1 pre-merge` accepts here with a receipt. The
-integrating agent merges without a separate go-ahead in chat, only when the merge gates of the PR procedure (step 4) hold
+This applies to pull requests into `master`, the only target that `guard.ps1 pre-merge` accepts here. The integrating
+agent merges without a separate go-ahead in chat, only when the merge gates of the PR procedure (step 4) hold
 on the exact head, and:
 
 1. the review is by an independent native subagent or a Paseo reviewer as described above;

@@ -25,8 +25,8 @@ and run the installer again.
 Line endings in text files never count as a difference. The executable bit does. On systems with mode bits, `apply` repairs a
 wrong one.
 
-A dry run also lists the project's text files that mention a path about to be removed, and its workflows that still refer to
-the v1 template. The installer never edits those. The project must.
+A dry run also lists the project's text files that mention a path about to be removed. The installer never edits those. The
+project must.
 
 ## The managed section in AGENTS.md
 
@@ -61,16 +61,13 @@ This list is complete:
    `.agents/skills/mercury-*/`, and the single files `.claude/agents/mercury-*.md`, `.claude/rules/mercury-*.md`,
    `.codex/agents/mercury-*.toml`, `.codex/rules/mercury-*.rules` and `.github/workflows/mercury-*.yml`. A lock entry anywhere
    else is an error, so a tampered lock cannot delete other project files.
-2. **Files of a v1 template installation**, if unmodified and no longer shipped: `.codex/agents/mercury-*.toml`,
-   `.codex/rules/mercury-*.rules` and `.codex/project/mercury-*.md` that the v1 lock lists, and that lock itself,
-   `.codex/mercury-template.lock`.
-3. **Outputs of retired project roles and skills**, if unmodified and recorded in the lock's `local` section:
+2. **Outputs of retired project roles and skills**, if unmodified and recorded in the lock's `local` section:
    `.claude/agents/<name>.md`, `.codex/agents/<name>.toml`, `.claude/skills/<name>/SKILL.md` and
    `.agents/skills/<name>/SKILL.md`.
-4. **Host settings files and `.gitignore`**, only if the installer created the file and it is empty without the managed
+3. **Host settings files and `.gitignore`**, only if the installer created the file and it is empty without the managed
    entries.
 
-Directories that the first three empty go too, but never `.codex` or a directory that holds the managed files, such as
+Directories that the first two empty go too, but never `.codex` or a directory that holds the managed files, such as
 `.claude/skills` and `.github/workflows`. `AGENTS.md` and `CLAUDE.md` are never deleted.
 
 ## Which tool `check` uses
@@ -82,10 +79,3 @@ updates. The commit must be in the history of the source checkout's `HEAD`. Only
 
 The older tool runs alone from a temporary folder. `tools/mercury.py` must therefore stay one file that uses only the standard
 library.
-
-## Taking over a v1 template installation
-
-A project with `.codex/mercury-template.lock` was installed by the old template synchroniser. `install` and `apply` take over
-the files that this lock lists while their content still matches the recorded hash, apart from line endings. Any other content
-stops the run, and so does an entry that differs from a new path only in upper and lower case. Fix the spelling first. The v1
-lock is deleted last, so an interrupted run can be repeated.

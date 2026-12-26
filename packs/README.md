@@ -93,9 +93,7 @@ A new project that selects `deploy` needs that pack's two required parameters fr
 python tools/mercury.py install --target <project> --packs core,deploy --params-json '{"integration_branch": "main", "required_checks": []}' --dry-run
 ```
 
-`--source <mercury checkout>` installs from another checkout than the one that holds the tool. For a project with
-`.codex/mercury-template.lock`, see
-[Taking over a v1 template installation](installer.md#taking-over-a-v1-template-installation).
+`--source <mercury checkout>` installs from another checkout than the one that holds the tool.
 
 ### Which commit is installed
 
