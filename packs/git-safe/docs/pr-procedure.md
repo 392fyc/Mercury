@@ -19,8 +19,9 @@ branch is `params.integration_branch` in `.mercury/config.json`, or `master` whe
 - **Subagents** implement or review. They never merge. A subagent that produced a pull request hands it back to the
   integrating agent with its branch, head commit and evidence.
 - **Argus** is an advisory review bot: its reviews are GitHub comments and never approve or block a merge. In the
-  documented Mercury deployment it runs only on request, and every run costs money ([sources](argus-notes.md)). Where
-  Argus is not installed on the repository, the pull request says so, and step 3 counts as a review that did not come.
+  documented Mercury deployment it runs only on request, and every run costs money ([sources](argus-notes.md)). In
+  another repository, verify its actual Argus deployment and repository settings before you rely on that. Where Argus is
+  not installed on the repository, the pull request says so, and step 3 counts as a review that did not come.
 
 ## Branch, commits and push
 

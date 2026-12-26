@@ -96,12 +96,14 @@ An empty result means that no scheduled run is recorded for that interval yet. A
 There is one update pull request at a time, on a branch `mercury/update-<12 hex>`.
 
 - If it is ready to merge, it is merged before a newer release is published. A failed optional check does not prevent this.
+  A workflow from an older release that does not pass on the list of required checks skips this step.
 - If it is a draft, blocked or still being checked, a newer release can be added on top with a regular push, which never
   discards anyone's commits.
-- It is closed with a comment, its branch is deleted if nobody moved it since the check, and a fresh one is opened if needed,
-  when it no longer merges cleanly with the base (for example after an `apply` by hand), when `.mercury/config.json` on the
-  base changed since the merge base, or when the base already matches the release. Other new commits on the base change
-  nothing.
+- It is retired when it no longer merges cleanly with the base (for example after an `apply` by hand), when
+  `.mercury/config.json` on the base changed since the merge base, or when the base already matches the release. The tool
+  comments on it, deletes its branch if nobody moved it since the check, closes it, and opens a fresh one if needed. If it
+  cannot delete the branch, the pull request stays open. Other new commits on the base change nothing.
+- Only a publish run does this. A run that a finished check started (`workflow_run`) only tries the merge.
 
 The tool changes or deletes only a branch in the same repository with that name pattern, whose commits beyond the base all
 carry the tool's committer identity. It leaves any other branch alone and reports it. That identity can be forged, so it is
@@ -124,7 +126,7 @@ The update is squash-merged at exactly the checked head, and only when all six c
    - The project's own names may come from a check run of any app or from a commit status. The project must make sure that no
      untrusted writer can claim them. If several sources report a name, all of them must be green.
 6. `.mercury/config.json` on the base has not changed since the merge base. The pull request is open, not a draft, and GitHub
-   reports it mergeable. After a configuration change or on a conflict, the next run replaces the pull request. If GitHub has
+   reports it mergeable. After a configuration change or on a conflict, the next publish run replaces the pull request. If GitHub has
    not computed the answer yet, a later run looks again.
 
 If a condition fails, the run prints the reason and does not merge. Credentials never appear in its output.

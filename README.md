@@ -1,8 +1,8 @@
 # Mercury
 
-Mercury is a light harness for AI coding agents. It gives Claude Code, Codex, Pi and similar tools the same rules,
-roles, skills and checks, so that they can work in one project for a long time without losing quality. You install it
-into a project as files. There is no app to start and no service to run.
+Mercury is a light harness for AI coding agents. It gives Claude Code, Codex, Pi and similar tools one set of
+project rules, and each tool the roles, skills and checks that it supports, so that they can work in one project for a
+long time without losing quality. You install it into a project as files. There is no app to start and no service to run.
 
 Mercury builds only what the tools themselves and other projects do not offer:
 

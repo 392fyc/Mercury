@@ -104,8 +104,10 @@ The targeted script verifies the merge and branch protection before removal,
 then reads the remote back. GitHub's automatic head-branch deletion handles the
 remote branch. Handle a surviving remote branch through the procedure below.
 
-The script takes a branch as proven merged by a merged pull request (the condition "Merged" in the pack document) or in
-this second way:
+The script takes a branch as proven merged by a merged pull request from the same repository that contains the branch
+tip, or in the second way below. It does not check which branch that pull request went into, and for the second way it
+also accepts the local `master`. Before you run it, verify the merge into `master` on GitHub, or the ancestry in
+`origin/master`, yourself.
 
 - The branch has at least one commit of its own (evidence: its tip differs from the
   commit recorded by the oldest entry of its reflog, i.e. where it was created; no
@@ -178,8 +180,8 @@ nothing.
 ### Abandoned without merging
 
 List first, delete only after the user confirms. Report branch, tip commit, number of commits not in the base branch,
-remote branch and PR state. After the user confirms, remove them in this order. `git-safe.ps1` has no action for this, so
-run Git directly:
+remote branch and PR state. After the user confirms, remove them in this order. This is one of the
+few writes that [run Git directly](git-flow.md#git-writes-without-a-guarded-action):
 
 ```bash
 git worktree remove "${WORKTREE_PATH}"        # add --force only if the user also confirms discarding uncommitted content

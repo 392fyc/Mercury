@@ -45,14 +45,17 @@ implementation finished.
 
 ### Git writes without a guarded action
 
-Run every Git write that `git-safe.ps1` has an action for through it, in all hosts. It has no action for the writes
-below, so the integrating agent runs Git directly for them, as [Worktree Workflow](worktree-workflow.md) describes:
+Run every Git write through `git-safe.ps1`, in all hosts. Only the writes below run Git directly, because the script has
+no action for them. The integrating agent makes them, each under the conditions in
+[Worktree Workflow](worktree-workflow.md):
 
 - creating a task worktree with its branch, or a detached worktree for a read-only check (`git worktree add`);
 - renaming a branch that a tool created with an unaccepted name, before its first commit;
 - removing a detached worktree after its read-only check (`git worktree remove`, without `--force`);
 - removing abandoned work after the user confirmed it (`git worktree remove`, `git branch -D`, the remote branch through
   `gh api`, then `git fetch --prune`). `retire-worktree` covers only a released task whose pull request is merged.
+
+This list is complete. A missing action is no permission: for any other write, keep the work and report the blocker.
 
 ## Main checkout
 

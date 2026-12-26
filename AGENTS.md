@@ -108,7 +108,7 @@ Never use a helper script to run a forbidden command.
 - Use guard-approved task branches. Follow `docs/02-guides/git-flow.md` for commands and PR gates. Preserve unrelated changes. No reset, stash, history rewrite, force-push or removing other work.
 - Never commit or push directly to `develop`, `main` or `master`. Keep `develop` frozen. Merge only by PR into `master`, the sole trunk. Integrate only PRs you opened or were handed. Open PR transfers require explicit user handover.
   The integrator merges once all gates hold without asking again. Subagents never merge. Follow “PR Review and Merge” and `packs/git-safe/docs/pr-procedure.md`. Resolve threads only as allowed.
-- Only the integrator of a task's PR writes Git for it, before and after opening, via `powershell -File scripts/codex/git-safe.ps1` in all hosts. Other executors edit files and return checks needing staging. Direct Git reads are allowed.
+- Only the integrator of a task's PR writes Git for it, before and after opening, via `powershell -File scripts/codex/git-safe.ps1` in all hosts. The only direct Git writes are the ones that `docs/02-guides/git-flow.md` lists under “Git writes without a guarded action”. Other executors edit files and return checks needing staging. Direct Git reads are allowed.
   No raw `git merge` or `git pull`, including aborts. Take in `master` with `sync`. Only the main checkout may run `fast-forward` or `retire-worktree`, the latter only for the exact released task and merged PR.
 - For Git delivery, commit at coherent points. Stage explicit files, inspect the staged diff, run required checks, then run `powershell -File scripts/codex/guard.ps1 mark-review` before committing. Repeat for changed staging.
   The mark only records a snapshot. Local commits may precede independent review. Before push, review must cover the full `base..head`. Re-review changes except `params.review_exempt_paths` under “Merge requirements”.
@@ -134,7 +134,7 @@ Never use a helper script to run a forbidden command.
 ## External dependencies and imports
 
 - Before SDK/API code or package-version claims, check official vendor docs via web search and verify package versions and publication in the registry. Cite sources. A source repo alone is insufficient. Flag unverified claims.
-- Follow `packs/README.md` (“External integrations”). Keep external integrations under 200 lines of code in any language (build layers and runtime wrappers, excluding internal `scripts/` and `tools/`).
+- Follow `packs/README.md` (“External integrations”). Keep external integrations at or below 200 lines of code in any language (build layers and runtime wrappers, excluding internal `scripts/` and `tools/`).
   Default to pinned submodules in `sources/`, added with `python tools/mercury.py source add`. Never edit upstream files there and never float a version.
   Principle E1 lists the allowed exceptions and the records they need.
 - Before copying external files, read `docs/02-guides/cherry-pick-carve-out.md` for the required records. Verify a permissive license and the exact SHA via `gh api repos/{owner}/{repo}/commits/{sha}`.

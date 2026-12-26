@@ -38,4 +38,5 @@ Rules for using them:
   The target can install `git-safe` with authorization.
 - Pull requests follow `.mercury/packs/git-safe/docs/pr-procedure.md`: who integrates which pull request, independent
   review, CI, one Argus review of the final head, and merge once every gate holds. Subagents never merge. Never resolve
-  review threads yourself, never use `--admin` or auto-merge, and stop to ask the user in the cases that document lists.
+  review threads yourself except as its step 3 allows, never use `--admin` or auto-merge, and stop to ask the user in the
+  cases that document lists.

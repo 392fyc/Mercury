@@ -29,6 +29,8 @@ under `.tmp/`. Each gets one class:
 - An old branch with no pull request, a tip that differs from its recorded creation commit and no commits ahead of the
   locally recorded `origin/<integration branch>` is also `CONFIRM`. Verify each one with the project's targeted cleanup
   procedure. This finding does not qualify it for `retire-worktree`.
+- A merged pull request that contains the tip counts before the activity: a branch merged today can be a
+  `RETIRE-CANDIDATE`. It still needs the owner's release and all checks below.
 - Several worktrees for one Issue are flagged as a hint for the owner. The flag does not block a named-branch checkout
   whose own pull request is merged and that passes the other checks.
 

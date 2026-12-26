@@ -1,8 +1,8 @@
 # Mercury packs
 
 A pack is a directory of skills, scripts, guides, roles and rules that Mercury installs into a project. `packs/` holds the
-sources, and no agent reads them directly. `tools/mercury.py` copies the packs that a project selects into it. Mercury
-installs itself the same way.
+sources. `tools/mercury.py` copies the packs that a project selects into it, and agents read the installed copies under
+`.mercury/packs/`. Mercury installs itself the same way, but some of its own rules point to the sources.
 
 Read these pages only when you need them:
 
@@ -226,7 +226,7 @@ packs/<pack>/
 
 An external integration is a thin translation layer. It converts an interface and holds no business logic.
 
-- Its code stays under 200 lines, in any language. That covers the generators in `packs/<pack>/build/`, code in its patches
+- Its code stays at or below 200 lines, in any language. That covers the generators in `packs/<pack>/build/`, code in its patches
   and overlays, and the runtime wrappers a pack ships. Translated text, replacement tables and documents are not code.
   Mercury's internal `scripts/` and `tools/` are exempt. `tests/tools/test_upstream_adapters.py` counts only the `.py` files
   in `build/`, so count other code by hand.

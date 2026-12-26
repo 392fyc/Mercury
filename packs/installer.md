@@ -7,8 +7,10 @@ install or update a project, see [Mercury packs](README.md#installation). The
 
 ## Why a run stops
 
-The run lists the conflicts and exits 1, or names an error and exits 2. It has then written nothing, with one exception under
-[Shared files](#shared-files).
+The run lists the conflicts and exits 1, or names an error and exits 2. A conflict or error found before the first write
+leaves the project unchanged. Once writing has begun, a file system error or a change to a [shared file](#shared-files)
+stops the run, and the earlier changes stay. The exit code does not tell the two apart: look at the project, fix the cause
+and run the installer again.
 
 - **A managed file or section was edited by hand.** It no longer matches its hash in the lock. This also stops the deletion of
   a file that is no longer shipped. A section whose markers are gone counts as edited.
