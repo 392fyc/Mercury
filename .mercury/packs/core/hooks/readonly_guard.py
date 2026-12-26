@@ -542,10 +542,17 @@ def check_git(args: list[str], depth: int, extra: frozenset, actions: dict) -> N
     options = rest[:rest.index("--")] if "--" in rest else rest
     if any(a.split("=")[0] == "--output" for a in options):
         raise Blocked(f"git {sub} writes output")
-    if sub == "submodule" and rest[:1] == ["foreach"]:
-        nested = [a for a in rest[1:] if not a.startswith("--")]
-        if nested:
-            check_command(" ".join(nested), depth + 1, extra, actions, "sh")
+    if sub == "submodule":
+        # Both submodule and foreach take leading options such as -q.
+        def positional(words):
+            for pos, word in enumerate(words):
+                if not word.startswith("-"):
+                    return words[pos:]
+            return []
+
+        rest = positional(rest)
+        if rest[:1] == ["foreach"]:
+            check_command(" ".join(positional(rest[1:])), depth + 1, extra, actions, "sh")
     if sub in GIT_WRITE:
         if sub in ("stash", "notes") and rest[:1] in (["list"], ["show"]):
             return
@@ -884,7 +891,7 @@ def check_segment(segment: str, depth: int = 0, extra: frozenset = frozenset(), 
         raise Blocked(word)
     elif word in ("sed", "perl"):
         # Stop before options taking inline code or a filename (-eprint, -fscript).
-        inplace = r"-[Enrsuz]*i" if word == "sed" else r"-[aclnpswT]*i"
+        inplace = r"-[Enrsuz]*i" if word == "sed" else r"-[aclnpswT0-9]*i"
         if any(a.startswith("--in-place") or re.match(inplace, a) for a in args):
             raise Blocked(f"{word} in-place edit")
 
