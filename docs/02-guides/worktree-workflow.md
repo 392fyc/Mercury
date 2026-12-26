@@ -105,11 +105,12 @@ hold:
   Without a reflog there is no proof. Containment alone proves nothing: a branch just cut from `master` is contained too, and
   deleting it would destroy a task that has only just started.
 
-Then run `git worktree remove <path>` and `git branch -d <branch>`.
+Then run `git worktree remove <path>` and `git branch -d <branch>`. Skip the first command when `git worktree list --porcelain`
+shows no worktree for the branch.
 
 **A worktree with submodule data.** Git refuses a plain `git worktree remove` when a submodule is checked out, or when `modules/`
-in the worktree's Git directory still holds the repository of one. First prove the merge, by the head of a merged pull request
-into `master` or as above. Then check every submodule path of the worktree (mode `160000` in
+in the worktree's Git directory still holds the repository of one. First prove the merge: either "Merged" of "Retire a
+released task" holds, or both conditions above do. Then check every submodule path of the worktree (mode `160000` in
 `git -C <path> ls-files --stage`), and every submodule path inside a checked-out one:
 
 - **Without a `.git` entry**, the path must be missing or an empty directory. Git's status does not report files there.
@@ -119,7 +120,8 @@ into `master` or as above. Then check every submodule path of the worktree (mode
   - `git -C <submodule> rev-parse --show-toplevel` names the submodule itself. Otherwise the next check looks at the parent
     repository.
   - `git -C <submodule> status --porcelain --ignored=matching` shows nothing except caches that can be rebuilt.
-  - No local branch in it has commits that exist nowhere else. The removal deletes them.
+  - `git -C <submodule> log --oneline --all --reflog --not --remotes` shows nothing. A commit listed there, for example on a local
+    branch or in a stash, may exist nowhere else, and the removal deletes it.
 
 Every repository below that `modules/` must belong to a checked-out submodule that passed. Otherwise keep the worktree and the
 branch and report it: a leftover repository may hold commits that exist nowhere else.
