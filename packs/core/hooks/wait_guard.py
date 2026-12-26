@@ -58,7 +58,7 @@ CLOCK = re.compile(r"\$\{?SECONDS\b|" + W + r"date\s+(?:(?:-u|--utc)\s+)?\+%(?:s
                    re.IGNORECASE)
 # A descriptor redirect (2>file) is not a reversed comparison (60 > n) in an arithmetic test.
 COUNT = re.compile(r"(?:-lt|-le|-gt|-ge|-ne|<=?|>=?)\s*\d+|\d+\s*(?:-lt|-le|-gt|-ge)"
-                   r"|\(\(\s*\d+\s*[<>]=?\s*\$?\w+", re.IGNORECASE)
+                   r"|\(\([^()]*?\b\d+\s*[<>]=?\s*\$?\w+", re.IGNORECASE)
 INCREMENT = re.compile(r"\+\+|\+=\s*1\b|\$\(\(\s*\$?\w+\s*\+\s*1\s*\)\)|\b\w+\s*=\s*\$?\w+\s*\+\s*1\b")
 READ = re.compile(r"\s*(?:IFS=\S*\s+)?read(?:\s|$)")
 

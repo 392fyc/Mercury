@@ -440,10 +440,14 @@ read-only one that `merge` uses for `mercury.py check`, and it never talks to th
    - The project's own `required_checks` may be satisfied by a check run of any app or by a commit status (external CI is a
      legitimate source and the project chose the names). The project is responsible for those names not being claimable by
      an untrusted writer. When one name is reported by several sources, all of them must be green.
-6. The base configuration is unchanged since the merge base. The pull request is open, ready for review and GitHub
+6. At verification time the base configuration is unchanged since the merge base. The pull request is open, ready for review and GitHub
    reports it mergeable. `mergeable: false` (a conflict with the base) stops the merge.
    The next `publish` closes that pull request, deletes its branch and opens a fresh one;
    `mergeable: null` (not computed yet) stops and says the next run will look again.
+
+`--match-head-commit` checks only the PR head. To prevent merging against a base that moved after verification, require
+[up-to-date branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+in the target repository.
 
 Exit codes of `tools/mercury_update.py`: 0 nothing to do, published or merged; 1 stopped (the reason is printed: a condition
 is not met, the queue is not unique, a branch is not the tool's); 2 usage or safety error (bad arguments, a cross-repository
@@ -742,6 +746,8 @@ Unknown or disabled packs are errors; required packs are always included. Unknow
   plain token; anything else, an unknown key, a control character, or a body that cannot be written safely (a TOML
   literal string cannot hold `'''`) is an error and nothing is written. The body is shared and in English. Strings are
   written as JSON strings (valid YAML and TOML); the generated TOML is parsed back and compared when `tomllib` exists.
+  The guard permits standard output and error paths. If the host redirects them to files, reopening them with
+  `>` or `tee` can truncate logs. Use descriptor duplication (e.g. `>&2`) in that case.
   `readonly_guard: true` adds a `PreToolUse` hook to the Claude file: shell form under `bash`, command
   `sh "${CLAUDE_PROJECT_DIR}/.mercury/packs/core/hooks/readonly_guard.sh" || exit 2`. Claude Code documents that
   `${CLAUDE_PROJECT_DIR}` is substituted in hook commands and that the default Windows shell is Git Bash;

@@ -25,7 +25,7 @@ NUMBERED = re.compile(r"^(?!\d{4}-\d{2}-\d{2}-)(\d+)-")
 LINK = re.compile(r"(?=\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*"
                   r"(<[^<>]+>|(?:[^()\s<>]|\([^()\s]*\))+)"
                   r"""(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))""")
-INLINE = re.compile(r"(`+).*?\1|\\[\\<`]|<!--.*?(-->|$)")
+INLINE = re.compile(r"(`+).*?\1|\\[\\<`]|<!--.*?(-->|$)", re.S)
 WIKILINK = re.compile(r"!?\[\[([^\]|#^]*)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
 
 
@@ -37,13 +37,19 @@ def prose_lines(text, keep_code=False):
         nonlocal comment
         if m[0].startswith("\\"):
             return m[0]
-        if m[1]:
-            return m[0] if keep_code else ""
-        comment = not m[2]
-        return ""
+        if m[1] and keep_code:
+            return m[0]
+        if not m[1]:
+            comment = not m[2]
+        return "\n" * m[0].count("\n")
 
     fence = None  # the opening fence: a block closes only on the same character, at least as long, and nothing after
-    for line in text.splitlines():
+    # A code span can cross a soft line break, but cannot cross a blank line or a fence.
+    paragraph = []
+    for line in text.splitlines() + [""]:
+        if paragraph and (not line.strip() or FENCE.match(line)):
+            yield from INLINE.sub(replace, "\n".join(paragraph)).split("\n")
+            paragraph.clear()
         if comment:
             _, end, line = line.partition("-->")
             if not end:
@@ -55,8 +61,10 @@ def prose_lines(text, keep_code=False):
                 fence = None
         elif m:
             fence = m.group(1)
+        elif line.strip():
+            paragraph.append(line)
         else:
-            yield INLINE.sub(replace, line)
+            yield line
 
 
 def links(text):

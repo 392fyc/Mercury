@@ -593,19 +593,22 @@ def check_git(args: list[str], depth: int, extra: frozenset, actions: dict) -> N
     if sub in ("branch", "tag"):
         filters = {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
         listing = False
-        it = iter(rest)
+        named = len(rest) > len(options) + 1  # operands after --
+        it = iter(options)
         for a in it:
             if a in ("--sort", "--format"):
                 next(it, None)
                 continue
             flag = a.split("=")[0]
             if not a.startswith("-"):
-                if not listing:
-                    raise Blocked(f"git {sub} <name> creates a ref")
-            elif flag in filters or re.fullmatch(r"-[avrl]*l[avrl]*", a):
+                named = True
+            elif (flag in filters or re.fullmatch(r"-[avrl]*l[avrl]*", a)
+                  or (sub == "tag" and re.fullmatch(r"-n\d*", a))):
                 listing = True
-            elif not (flag in GIT_REF_READ or re.fullmatch(r"-[arv]+|-n\d*", a)):
+            elif not (flag in GIT_REF_READ or re.fullmatch(r"-[arv]+", a)):
                 raise Blocked(f"git {sub} with a modifying option")
+        if named and not listing:
+            raise Blocked(f"git {sub} <name> creates a ref")
     if sub == "config" and rest[:1] in (["get"], ["list"]):
         return
     if sub == "config" and not any(a in ("--get", "--get-all", "--get-regexp", "--list", "-l", "--show-origin", "--show-scope") for a in rest):
