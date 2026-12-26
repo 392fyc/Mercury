@@ -153,7 +153,7 @@ wait without a deadline:
 
 - a loop that sleeps in its condition or body (`while|until <cond>; do ... sleep ... done`,
   PowerShell `while (<cond>) { ... }` or `do { ... } while|until (<cond>)` with
-  `Start-Sleep`), unless its condition reads the clock (`$SECONDS`, `date +%s`,
+  `Start-Sleep`), unless its condition reads the clock (`$SECONDS`, `date +%s`, `date +%H%M`, `date +%H:%M`,
   `Get-Date`, `Stopwatch` `.Elapsed`, `[datetime]::Now`), counts a variable up to
   a number, or reads input (`while read`);
 - a command that follows or watches until stopped: `tail -f`, `inotifywait -m`,

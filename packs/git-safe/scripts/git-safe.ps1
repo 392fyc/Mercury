@@ -294,7 +294,12 @@ function Assert-ExplicitPaths {
     }
   }
   # Even a directory replaced by a file can select a whole subtree of tracked deletions.
-  $tracked = Get-NulSeparated -GitArgs (@("--literal-pathspecs", "-C", $repoRoot, "ls-files", "-z", "--") + $Paths)
+  $list = @("--literal-pathspecs", "-C", $repoRoot, "ls-files", "-z")
+  # Conversely, adding a new child can silently remove the indexed file at its parent path.
+  if (Get-NulSeparated -GitArgs ($list + @("--killed", "--") + $Paths)) {
+    throw "A requested file conflicts with another tracked path. Stage the deletion separately first."
+  }
+  $tracked = Get-NulSeparated -GitArgs ($list + "--" + $Paths)
   foreach ($entry in $tracked) {
     if (-not $explicit.Contains([IO.Path]::GetFullPath([IO.Path]::Combine($repoRoot, $entry)))) {
       throw "Pass explicit files only. The requested paths also select: $entry"

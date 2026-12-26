@@ -403,6 +403,13 @@ class StepsThatNeverRunOrNeverFail(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertCounts(workflow(line))
 
+    def test_loop_with_masked_status_is_not_coverage(self):
+        for body in ('python "$t"; echo done', 'python "$t"'):
+            script = 'set +e\nfor t in *.py; do ' + body + '; done'
+            wf = workflow(script).replace("        run: |", "        working-directory: tests\n        run: |")
+            repo = Repo(self, [self.T, "tests/test_b.py"], {"w.yml": wf})
+            self.assertEqual(repo.analyse()[1][self.T], [])
+
     def test_a_swallowed_failure_inside_a_loop_does_not_count(self):
         loop = 'for t in tests/test_a.py; do\n  python "$t" || true\ndone'
         self.assertDoesNotCount(workflow(loop))

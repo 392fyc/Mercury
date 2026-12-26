@@ -106,6 +106,15 @@ class GitSafeAddTest(unittest.TestCase):
         self.assertNotEqual(self.add("sources/sub")[0], 0)
         self.assertEqual(self.staged(), "")
 
+    def test_adding_a_child_cannot_remove_a_tracked_parent(self):
+        folder = self.repo / "seed.txt"
+        folder.rename(self.repo / "backup")
+        folder.mkdir()
+        (folder / "child").write_text("new")
+        before = git(self.repo, "ls-files", "-s")
+        self.assertNotEqual(self.add("seed.txt/child")[0], 0)
+        self.assertEqual(git(self.repo, "ls-files", "-s"), before)
+
     def test_removed_directory_needs_individual_paths(self):
         folder = self.repo / "plain"
         folder.mkdir()

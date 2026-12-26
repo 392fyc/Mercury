@@ -15,7 +15,7 @@ publish  Reads the newest commit of Mercury's `origin/master`, and when the proj
          applies it with `tools/mercury.py apply` on a branch `mercury/update-<12 hex>` and opens the one update pull
          request. With --required-checks-json, a merge-ready head gets priority over a newer release. Otherwise, the new
          state goes on top of its branch with a regular push (see "Branch rule"). An update branch that went stale
-         (the base changed the same managed files another way and the branch conflicts, or the base already matches the
+         (the branch conflicts, the base configuration changed, or the base already matches the
          release) has its pull request closed and its branch deleted, and a fresh update is opened from the base.
 merge    Merges the one update pull request (squash, `--match-head-commit`) only when ALL of these hold on its exact head:
            1. it is from a same-repository `mercury/update-<12 hex>` branch and is the only such open pull request;
@@ -32,7 +32,7 @@ merge    Merges the one update pull request (squash, `--match-head-commit`) only
               commit produces, so a hand-edited workflow cannot vouch for itself);
            5. every `params.required_checks` name and `Mercury verify` has a completed successful check run, or a success
               status, on that head (all pages read, or the run refuses);
-           6. the pull request is open, not a draft and GitHub reports it mergeable.
+           6. the base configuration is unchanged and the pull request is open, not a draft and mergeable.
          With --workflow-run-event, it also matches the branch and head of a successful same-repository PR workflow.
 verify   Read-only form of 2 and 3 for the `Mercury verify` job: with a head ref that is not an update branch it does nothing.
 
@@ -701,9 +701,7 @@ def configuration_changed(target, base, head):
 
 
 def stale_reason(target, mercury, base, head, new):
-    """Why an update branch can no longer carry the update, or None. It is stale when it does not merge cleanly with the
-    base (the base changed the same managed files another way, for example by a hand-run `mercury.py apply`) or when the
-    base already matches `new`. A base that only moved ahead keeps its branch."""
+    """Rebuild on a configuration change or conflict, retire if already current."""
     rc, _ = installer("check", target, mercury, new)  # the checkout is at the tip of the base
     if rc == 0:
         return f"{base} already matches Mercury {new[:12]}"

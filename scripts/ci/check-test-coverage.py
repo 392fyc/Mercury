@@ -658,6 +658,8 @@ def _statement_hits(stmt: str, tests: list[str], wd: str, last_only: bool) -> se
     hits: set[str] = set()
     loop = re.match(r"^\s*for\s+(\w+)\s+in\s+(.+?)\s*(?:;|\n)\s*do\b(.*?)\bdone\b", stmt, re.S)
     if loop:
+        if last_only:  # later commands or iterations can mask failures
+            return set()
         var, items, body = loop.group(1), loop.group(2), loop.group(3)
         try:
             item_words = shlex.split(items, comments=False, posix=True)

@@ -549,9 +549,8 @@ def check_git(args: list[str], depth: int, extra: frozenset, actions: dict) -> N
     if sub in GIT_WRITE:
         if sub in ("stash", "notes") and rest[:1] in (["list"], ["show"]):
             return
-        if sub == "clean" and options[:1] in (["-n"], ["--dry-run"]) and "--no-dry-run" not in options:
-            return
-        if sub == "apply" and options[:1] == ["--check"] and not any(a.startswith("-") for a in options[1:]):
+        dry = {"clean": ("-n", "--dry-run"), "apply": ("--check",)}
+        if options and options[0] in dry.get(sub, ()) and not any(a.startswith("-") for a in options[1:]):
             return
         raise Blocked(f"git {sub}")
     if sub in GIT_SUBCOMMAND_WRITE and rest and rest[0].lower() in GIT_SUBCOMMAND_WRITE[sub]:

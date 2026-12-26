@@ -382,11 +382,9 @@ allow the gate to run when GitHub reports the PR as mergeable. After it merges, 
 newer update. A draft, a blocked PR or a head with unfinished checks can still receive a newer release. An older workflow
 without a check-list argument keeps its existing publish path. The new state goes on top of the branch with a regular
 push, which can
-never discard anyone's commits. An update branch that went stale is not built on: when it no longer merges cleanly with
-the base (the base changed the same managed files another way, for example by a hand-run `tools/mercury.py apply`) or the
-base already matches the release, `publish` closes its pull request with a comment, deletes the branch only while it is
-still at the commit it checked (a deletion conditional on that commit, never a forced update), and opens a fresh update
-from the current base when one is needed. A base that only moved ahead keeps its pull request. Testing the merge uses
+never discard anyone's commits. If the base already matches the release, conflicts with the branch or has changed
+`.mercury/config.json` since the merge base, `publish` comments on the PR, deletes its branch only at the checked commit,
+closes the PR and opens a fresh update if needed. Other base advances keep the PR. Testing the merge uses
 `git merge-tree --write-tree` (Git 2.38 or later). It builds on or deletes only a branch that is same-repository, named
 `mercury/update-<12 hex>`, and whose every commit beyond the base carries the tool's committer identity; any other branch is
 left alone and reported. That identity test is a courtesy heuristic and not a security boundary (a committer email is free
@@ -442,8 +440,9 @@ read-only one that `merge` uses for `mercury.py check`, and it never talks to th
    - The project's own `required_checks` may be satisfied by a check run of any app or by a commit status (external CI is a
      legitimate source and the project chose the names). The project is responsible for those names not being claimable by
      an untrusted writer. When one name is reported by several sources, all of them must be green.
-6. The pull request is open, not a draft and GitHub reports it mergeable. `mergeable: false` (a conflict with the base) stops;
-   the next `publish` closes that pull request, deletes its branch and opens a fresh one;
+6. The base configuration is unchanged since the merge base. The pull request is open, ready for review and GitHub
+   reports it mergeable. `mergeable: false` (a conflict with the base) stops the merge.
+   The next `publish` closes that pull request, deletes its branch and opens a fresh one;
    `mergeable: null` (not computed yet) stops and says the next run will look again.
 
 Exit codes of `tools/mercury_update.py`: 0 nothing to do, published or merged; 1 stopped (the reason is printed: a condition
@@ -546,8 +545,8 @@ finds outdated text as readily as current text:
 - `docs/kb-conventions.md` routes tasks to rules, guides, decisions and recheckable evidence.
   Each directory index records status and when to read each page. Retire outdated text and links in
   the same PR. Issues and PRs hold task records. Projects can choose their own milestone tracking.
-- `scripts/kb_check.py <kb-root>`: checks the parts a script can decide, including every Markdown link and wikilink
-  in every KB document (exit 0 clean, 1 problems, 2 invalid root). Tests: `tests/kb/`. A KB laid out under the
+- `scripts/kb_check.py <kb-root>`: checks the parts a script can decide, including inline Markdown links and wikilinks
+  in KB documents (exit 0 clean, 1 problems, 2 invalid root). Review reference-style links manually. Tests: `tests/kb/`. A KB laid out under the
   first version (#737, with `superseded`/`history` and an `NN-archive`) fails it until those documents are deleted;
   the conventions describe the upgrade.
 - `templates/issue-task.md` and `templates/pull_request_template.md`: copy them to `.github/ISSUE_TEMPLATE/task.md`

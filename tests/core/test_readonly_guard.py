@@ -320,6 +320,7 @@ SHELL_BLOCKED = [
     ("bash", "echo x | tee /dev/stderr out.txt"),
     ("powershell", "echo x > /dev/stderr"),
     ("bash", "git clean -n --no-dry-run"),
+    ("bash", "git clean -n -f --no-dry"),
     ("bash", "git tag --sort version:refname v1"),
     ("bash", "git branch --format='%(refname)' probe"),
     ("bash", "find . -exec sh -c 'git push' {} +"),
