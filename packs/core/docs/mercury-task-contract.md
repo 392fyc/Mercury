@@ -98,7 +98,7 @@ Bounded forms:
 - Bash: put `timeout <seconds>` (not 0, which means no limit) directly in front of the command that waits, as in
   `timeout 900 bash -c 'until [ -f out/done ]; do sleep 5; done'`. Commands that run until stopped need it too, such as
   `tail -f`, `docker logs -f` and `gh run watch`. Or write a loop whose condition compares `$SECONDS`,
-  `date +%s` or `date +%H%M` with an end time.
+  `date +%s`, `date +%H%M` or `date +%H:%M` with an end time.
 - PowerShell: `$end = (Get-Date).AddMinutes(15); while (-not (Test-Path out/done) -and (Get-Date) -lt $end) { Start-Sleep 5 }`,
   or `-Timeout` on `Wait-Job` and `Wait-Process`. There `timeout` is Windows' `timeout.exe`, which bounds nothing.
 - Claude Code `Monitor` with `timeout_ms`, at most 30 minutes.

@@ -62,8 +62,8 @@ to the upstream work.
 
 Run `python -B .mercury/packs/kb/scripts/kb_check.py <kb-root>` in CI. It checks UTF-8, README placement, indexes,
 statuses, numbering, archive names and the targets of inline Markdown links and wikilinks. It does not check
-reference-style links, anchors, outside references or facts. It exits 0 for success, 1 for structural problems and 2 for
-invalid input.
+reference-style links, anchors, outside references or facts. Review reference-style links by hand. It exits 0 for
+success, 1 for structural problems and 2 for invalid input.
 
 Read [kb-maintenance.md](kb-maintenance.md) to get warnings about uncited evidence, to extend these conventions in a
 project, or to adopt or update the task and PR templates.

@@ -33,7 +33,7 @@ Mercury 用到的外部文件和固定版本登记在 `.mercury/state/upstream-m
 | 结果 | `CLEAN`（没变）、`CHANGED`（变了）、`UPSTREAM_GONE`（上游文件或基准提交已找不到）、`SKIP`（没有比对，原因写在括号里）、`ERROR`（查询上游失败） | `ACTIVE-RISK`、`ACTION-NEEDED`、`ACCEPTABLE-DRIFT`、`DORMANT-OK`、`NOT-STALE`、`UNVERIFIED` |
 | 产出 | 有漂移时新建或更新唯一的跟踪 Issue（标签 `upstream-drift`） | 分类报告，不开 Issue，交维护者裁决 |
 
-有 `ERROR` 时这次检查不完整：即使别的条目有漂移，脚本也以 4 退出，不回写日期；工作流报错，不发漂移报告。排除原因后重跑。
+有 `ERROR` 时这次检查不完整：即使别的条目有漂移，脚本也以 4 退出，不回写日期。工作流报错，结果只写进运行摘要，不新建也不更新跟踪 Issue。排除原因后重跑。
 
 清单里的 `last_drift_check` 是上次人工复核的日期，与当次结果无关。只有本地运行 `--write-back` 才会写入，并经 PR 提交。
 GitHub Actions 只告警，绝不回写：它不能推送 `master`。
