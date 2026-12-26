@@ -122,6 +122,13 @@ class KbCheckTests(unittest.TestCase):
         self.assertIn("wikilink to missing [[lost]]", out)
         self.assertNotIn("ignored.md", out)
 
+    def test_soft_break_in_a_quoted_code_span(self):
+        self.append("README.md", "\n> `example\n> literal <!-- [hidden](ignored.md)`\n> [x](gone.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing gone.md", out)
+        self.assertNotIn("ignored.md", out)
+
     def test_a_lone_backtick_does_not_reach_the_next_block(self):
         examples = {
             "list": "- literal `\n- ",
@@ -129,7 +136,7 @@ class KbCheckTests(unittest.TestCase):
             "nested": "- literal `\n  - ",
             "heading": "# literal `\n",
             "table": "| literal ` | value |\n|---|---|\n| ",
-            "quote": "> literal `\n> ",
+            "quote": "> literal `\n>\n> ",
         }
         self.append("README.md", "".join(f"\n\n{start}[x]({name}.md) | `code` |\n" for name, start in examples.items()))
         code, out = self.run_check()

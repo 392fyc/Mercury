@@ -25,7 +25,8 @@ NUMBERED = re.compile(r"^(?!\d{4}-\d{2}-\d{2}-)(\d+)-")
 LINK = re.compile(r"(?=\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*"
                   r"(<[^<>]+>|(?:[^()\s<>]|\([^()\s]*\))+)"
                   r"""(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))""")
-LINE_BLOCK = re.compile(r"\s*(?:#{1,6}\s|[|>])")  # check headings, table rows and quote lines individually
+QUOTE = re.compile(r"(?: {0,3}> ?)*")
+LINE_BLOCK = re.compile(r"\s*(?:#{1,6}\s|\|)")  # check headings and table rows individually
 BLOCK_START = re.compile(r"\s*(?:[-*+]|\d+[.)])\s| {0,3}<!--")  # list item or HTML comment block
 INLINE = re.compile(r"(`+).*?\1|\\[\\<`]|<!--.*?(-->|$)", re.S)
 WIKILINK = re.compile(r"!?\[\[([^\]|#^]*)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
@@ -48,11 +49,16 @@ def prose_lines(text, keep_code=False):
     fence = None  # the opening fence: a block closes only on the same character, at least as long, and nothing after
     # Code spans can cross soft breaks within a paragraph.
     paragraph = []
+    depth, single = 0, False
     for line in text.splitlines() + [""]:
-        if paragraph and (not line.strip() or FENCE.match(line) or BLOCK_START.match(line)
-                          or LINE_BLOCK.match(line) or LINE_BLOCK.match(paragraph[-1])):
+        prefix = QUOTE.match(line)[0]
+        content = line[len(prefix):]
+        level = prefix.count(">")
+        if paragraph and (level != depth or not content.strip() or FENCE.match(content)
+                          or BLOCK_START.match(content) or single or LINE_BLOCK.match(content)):
             yield from INLINE.sub(replace, "\n".join(paragraph)).split("\n")
             paragraph.clear()
+        depth, single = level, bool(LINE_BLOCK.match(content))
         if comment:
             _, end, line = line.partition("-->")
             if not end:
