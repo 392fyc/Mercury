@@ -177,24 +177,25 @@ if [[ "$WRITE_BACK" -eq 1 ]]; then
   # Create the rewrite temp in the manifest's OWN directory so `mv` is a
   # same-filesystem ATOMIC rename — a temp in $TMPDIR could be on a different
   # mount, degrading mv to a non-atomic cross-device copy that can expose a
-  # partially written manifest. Every write-back step (count, mktemp, jq, mv)
+  # partially written manifest. Every write-back step (mktemp, jq, cmp, mv)
   # is guarded to exit 3 ("write-back failed") rather than leaking jq/mv's
   # native status — under `set -e` that status (e.g. mv→1) could otherwise be
   # mistaken by a caller for the CHANGED (1) drift code.
+  manifest_dir="$(dirname "$PROJECT_MANIFEST")"
+  WB_TMP="$(mktemp "$manifest_dir/.drift-wb.XXXXXX")" || {
+    echo "ERROR: write-back failed (cannot create temp in $manifest_dir) — manifest unchanged" >&2; exit 3; }
+  if ! jq --arg d "$run_date" 'map(.last_drift_check = $d)' "$MANIFEST" > "$WB_TMP"; then
+    echo "ERROR: write-back failed (jq error) — manifest left unchanged" >&2; exit 3
+  fi
+  # Compare last: only checked entries get the date, and an edit made during the run stays.
   if ! cmp -s "$MANIFEST" "$PROJECT_MANIFEST"; then
     echo "ERROR: write-back failed (the manifest changed during the check) — manifest left unchanged" >&2; exit 3
   fi
-  manifest_dir="$(dirname "$PROJECT_MANIFEST")"
-  proj_count=$(jq 'length' "$PROJECT_MANIFEST") || {
-    echo "ERROR: write-back failed (cannot count manifest) — manifest unchanged" >&2; exit 3; }
-  WB_TMP="$(mktemp "$manifest_dir/.drift-wb.XXXXXX")" || {
-    echo "ERROR: write-back failed (cannot create temp in $manifest_dir) — manifest unchanged" >&2; exit 3; }
-  if jq --arg d "$run_date" 'map(.last_drift_check = $d)' "$PROJECT_MANIFEST" > "$WB_TMP" \
-     && mv "$WB_TMP" "$PROJECT_MANIFEST"; then
-    echo "write-back: stamped last_drift_check=$run_date on $proj_count project-manifest entries"
+  if mv "$WB_TMP" "$PROJECT_MANIFEST"; then
+    echo "write-back: stamped last_drift_check=$run_date on $count project-manifest entries"
   else
     rm -f "$WB_TMP"
-    echo "ERROR: write-back failed (jq/mv error) — manifest left unchanged" >&2
+    echo "ERROR: write-back failed (mv error) — manifest left unchanged" >&2
     exit 3
   fi
 fi
