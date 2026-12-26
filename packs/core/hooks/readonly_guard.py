@@ -552,7 +552,10 @@ def check_git(args: list[str], depth: int, extra: frozenset, actions: dict) -> N
 
         rest = positional(rest)
         if rest[:1] == ["foreach"]:
-            check_command(" ".join(positional(rest[1:])), depth + 1, extra, actions, "sh")
+            nested = positional(rest[1:])
+            if nested:
+                # Git runs the first argument as shell text and passes extra arguments separately.
+                check_command(nested[0] + " " + shlex.join(nested[1:]), depth + 1, extra, actions, "sh")
     if sub in GIT_WRITE:
         if sub in ("stash", "notes") and rest[:1] in (["list"], ["show"]):
             return
@@ -562,8 +565,25 @@ def check_git(args: list[str], depth: int, extra: frozenset, actions: dict) -> N
         raise Blocked(f"git {sub}")
     if sub in GIT_SUBCOMMAND_WRITE and rest and rest[0].lower() in GIT_SUBCOMMAND_WRITE[sub]:
         raise Blocked(f"git {sub} {rest[0]}")
-    if sub == "fetch" and any(re.fullmatch(r"[^:@]*:.+", a) and "://" not in a for a in rest):
-        raise Blocked("git fetch with a destination ref")
+    if sub == "fetch":
+        # The first operand is a repository (possibly host:path), followed by refspecs.
+        operands = iter(rest)
+        have_repo = False
+        for arg in operands:
+            if arg in ("--upload-pack", "-j", "--jobs", "--depth", "--deepen", "--shallow-since", "--shallow-exclude",
+                       "-o", "--server-option", "--negotiation-tip", "--filter"):
+                next(operands, None)
+                continue
+            if arg == "--refmap":
+                arg = next(operands, "")
+            elif not arg.startswith("--refmap="):
+                if arg.startswith("-"):
+                    continue
+                if not have_repo:
+                    have_repo = True
+                    continue
+            if ":" in arg and not arg.endswith(":"):
+                raise Blocked("git fetch with a destination ref")
     if sub == "bisect" and rest and rest[0] not in ("log", "view", "visualize"):
         raise Blocked("git bisect")
     if (sub == "format-patch" and "--stdout" not in options) or (sub == "archive" and any(a.startswith("-o") for a in options)):

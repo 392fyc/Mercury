@@ -114,6 +114,14 @@ class KbCheckTests(unittest.TestCase):
         self.assertIn("link to missing gone.md", out)
         self.assertIn("wikilink to missing [[lost]]", out)
 
+    def test_escaped_comment_opener_does_not_hide_links(self):
+        self.append("README.md", r"\\<!-- [hidden](ignored.md) -->" + "\n" + r"\<!-- [shown](here.md)" + "\n[x](later.md)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("link to missing here.md", out)
+        self.assertIn("link to missing later.md", out)
+        self.assertNotIn("ignored.md", out)
+
     def test_formatted_status_and_escaped_bar(self):
         self.write("01-rules/README.md", "| Doc | Why | Status |\n|---|---|---|\n"
                                          "| [rules](principles.md) | A \\| B | `current` |\n")

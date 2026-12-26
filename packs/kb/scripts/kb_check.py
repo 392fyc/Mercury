@@ -25,7 +25,7 @@ NUMBERED = re.compile(r"^(?!\d{4}-\d{2}-\d{2}-)(\d+)-")
 LINK = re.compile(r"(?=\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*"
                   r"(<[^<>]+>|(?:[^()\s<>]|\([^()\s]*\))+)"
                   r"""(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))""")
-INLINE = re.compile(r"(`+).*?\1|<!--.*?(-->|$)")
+INLINE = re.compile(r"(`+).*?\1|\\[\\<]|<!--.*?(-->|$)")
 WIKILINK = re.compile(r"!?\[\[([^\]|#^]*)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
 
 
@@ -35,6 +35,8 @@ def prose_lines(text, keep_code=False):
 
     def replace(m):
         nonlocal comment
+        if m[0].startswith("\\"):
+            return m[0]
         if m[1]:
             return m[0] if keep_code else ""
         comment = not m[2]

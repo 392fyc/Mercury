@@ -654,17 +654,27 @@ def _statements(text: str) -> list[str]:
     return out
 
 
+def _effective_commands(line: str, last_only: bool):
+    cmds = _commands(line)
+    if last_only:
+        start = max((i + 1 for i, c in enumerate(cmds[:-1]) if c["sep"] == ";"), default=0)
+        cmds = cmds[start:]
+    return [cmd["words"] for i, cmd in enumerate(cmds) if not _swallowed(cmds, i)]
+
+
 def _statement_hits(stmt: str, tests: list[str], wd: str, last_only: bool) -> set[str]:
     hits: set[str] = set()
     loop = re.match(r"^\s*for\s+(\w+)\s+in\s+(.+?)\s*(?:;|\n)\s*do\b(.*?)\bdone\b", stmt, re.S)
     if loop:
-        if last_only:  # later commands or iterations can mask failures
-            return set()
         var, items, body = loop.group(1), loop.group(2), loop.group(3)
         try:
             item_words = shlex.split(items, comments=False, posix=True)
         except ValueError:
             item_words = items.split()
+        # Without errexit, only a single literal iteration can reliably carry its final status.
+        if last_only and (len(item_words) != 1 or _has_glob(item_words[0]) or stmt[loop.end():].strip(" ;")):
+            return set()
+        lines = _logical_lines(body)
         concrete, known = [], set(tests)
         for item in item_words:
             norm = _norm(item, wd)
@@ -676,20 +686,12 @@ def _statement_hits(stmt: str, tests: list[str], wd: str, last_only: bool) -> se
         # `do cmd; cmd2; done` on one line: the body's own `;` separate commands inside _commands
         for path in dict.fromkeys(concrete):
             t = path.removeprefix(_norm("", wd))  # command_hits resolves the path against wd
-            for line in _logical_lines(body):
-                cmds = _commands(line)
-                for i, cmd in enumerate(cmds):
-                    if not _swallowed(cmds, i):
-                        words = [w.replace("${" + var + "}", t).replace("$" + var, t) for w in cmd["words"]]
-                        hits |= command_hits(words, tests, wd)
+            for line in lines[-1:] if last_only else lines:
+                for words in _effective_commands(line, last_only):
+                    hits |= command_hits([w.replace("${" + var + "}", t).replace("$" + var, t) for w in words], tests, wd)
         return hits
-    cmds = _commands(stmt)
-    if last_only:
-        start = max((i + 1 for i, c in enumerate(cmds[:-1]) if c["sep"] == ";"), default=0)
-        cmds = cmds[start:]
-    for i, cmd in enumerate(cmds):
-        if not _swallowed(cmds, i):
-            hits |= command_hits(cmd["words"], tests, wd)
+    for words in _effective_commands(stmt, last_only):
+        hits |= command_hits(words, tests, wd)
     return hits
 
 
