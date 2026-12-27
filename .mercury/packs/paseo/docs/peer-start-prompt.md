@@ -1,4 +1,4 @@
-# Starting prompt for a user-created peer agent
+# Starting prompt for a long-lived peer agent
 
 Fill the placeholders when creating a long-lived peer in the main checkout's Paseo workspace, and give it a title that
 names its team and host, for example `[ui] Claude`. Other peers find it by that title. Use absolute paths. The prompt

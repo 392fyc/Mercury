@@ -2,9 +2,9 @@
 
 # Worktree Workflow
 
-Each task that changes files works in its own Git worktree (a separate checkout of this repository) on one named
-branch. Agents that work at the same time therefore never need to switch branches, and they must not. Each worktree
-branch becomes its own pull request into `master`. Read-only checks need no worktree.
+Work that changes files is done in a Git worktree (a separate checkout of this repository) on one named branch, which
+becomes one pull request into `master`. All steps of that pull request share the worktree, whoever does them. Agents
+that work at the same time therefore never need to switch branches, and they must not. Read-only work needs no worktree.
 
 Committing, pushing and merging are in [git-flow.md](git-flow.md). It also maps the script paths in the pack documents
 to this repository's paths.
@@ -13,9 +13,9 @@ to this repository's paths.
 
 Only the integrating agent creates or changes Git worktrees. Before it dispatches work:
 
-1. Look for an existing worktree of the task and reuse the recorded path. Each unit of work, normally one pull
-   request, has one worktree and one named branch, which hold its code and its knowledge-base (KB) changes. The seats of
-   a team share it (`packs/paseo/docs/mercury-dispatch.md`, "One unit at a time").
+1. Look for an existing worktree of the task and reuse the recorded path. Each pull request has one worktree and one
+   named branch, which hold its code and its knowledge-base (KB) changes. A team works on one at a time
+   (`packs/paseo/docs/mercury-dispatch.md`, "One unit at a time").
 2. In the main checkout, which is on `master`, create the worktree and the branch:
 
    ```bash
@@ -36,8 +36,8 @@ committed. Do not create one outside the repository, for example in a sibling di
 
 Special cases:
 
-- **Parallel units.** When the user or an approved plan lets two units run at once, a unit that needs another tree uses
-  a named `<type>/<purpose>-<team>-<agent>` branch with a recorded owner and reason.
+- **Parallel units.** When the user or an approved plan lets two units run at once, one that needs another tree uses a
+  named `<type>/<purpose>-<team>-<agent>` branch with a recorded owner and reason.
 - **Read-only checks.** Use a detached worktree (no branch) only for these, and remove it when finished.
 - **Replacing a draft tree.** Reconcile and preserve its work, then retire it in the same turn under the cleanup rules
   below.
@@ -55,7 +55,7 @@ Special cases:
   under `.tmp/<task>/`.
 - Short-lived executors and read-only reviewers report only in their final reply to their creator. Long-lived peers send
   work instructions and reports to each other directly, as `packs/paseo/docs/mercury-dispatch.md` describes.
-- Long-lived Paseo peers share the main checkout's Paseo workspace for all tasks. The user creates them with the
+- Long-lived Paseo peers share the main checkout's Paseo workspace for all tasks. They start from the
   template `packs/paseo/docs/peer-start-prompt.md`.
 
 ## paseo.json
