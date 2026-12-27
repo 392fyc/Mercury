@@ -13,8 +13,9 @@ to this repository's paths.
 
 Only the integrating agent creates or changes Git worktrees. Before it dispatches work:
 
-1. Look for an existing worktree of the task and reuse the recorded path. One delivery of an Issue has one worktree and
-   one named branch, which hold its code and its knowledge-base (KB) changes.
+1. Look for an existing worktree of the task and reuse the recorded path. Each unit of work, normally one pull
+   request, has one worktree and one named branch, which hold its code and its knowledge-base (KB) changes. The seats of
+   a team share it (`packs/paseo/docs/mercury-dispatch.md`, "One unit at a time").
 2. In the main checkout, which is on `master`, create the worktree and the branch:
 
    ```bash
@@ -35,8 +36,8 @@ committed. Do not create one outside the repository, for example in a sibling di
 
 Special cases:
 
-- **Parallel delivery.** One that genuinely needs another tree uses a named `<type>/<purpose>-<team>-<agent>` branch with
-  a recorded owner and reason.
+- **Parallel units.** When the user or an approved plan lets two units run at once, a unit that needs another tree uses
+  a named `<type>/<purpose>-<team>-<agent>` branch with a recorded owner and reason.
 - **Read-only checks.** Use a detached worktree (no branch) only for these, and remove it when finished.
 - **Replacing a draft tree.** Reconcile and preserve its work, then retire it in the same turn under the cleanup rules
   below.

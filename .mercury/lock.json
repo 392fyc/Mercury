@@ -69,10 +69,10 @@
     ".mercury/packs/kb/scripts/kb_check.py": "eb704dac1d7a9f16e9997977fb94bc9662e751b7661049fc88859f92ae7e59d8",
     ".mercury/packs/kb/templates/issue-task.md": "d00000b67f3e9639e39e2f2bc43fd87b329d05420bb1b110ddf99e27e84188bf",
     ".mercury/packs/kb/templates/pull_request_template.md": "9b86ee6477775e03a6793f6e0734a6c874e86792acb4db288baef5fb2eaa2342",
-    ".mercury/packs/paseo/agents.md": "d089be76c8a0cc5e9fceef74a147cdc3a3dc2c930e30cd4c76828d7b29586746",
-    ".mercury/packs/paseo/docs/mercury-dispatch.md": "cda6d4bff310fb51ca4dad7f8d383fb140931547c08dc84dfff0e292db517611",
+    ".mercury/packs/paseo/agents.md": "4301d082110ec90c4e6ef168d598b35a0df2846cbec2d15e126d717729a7fef1",
+    ".mercury/packs/paseo/docs/mercury-dispatch.md": "8b08aeb9a0c0d257924bbb92e5861da484c2d375f9e30004be7de06fcff6cdfb",
     ".mercury/packs/paseo/docs/paseo-notes.md": "747e31ace7aa75a48a9b09c94ba629b3576139d1bfc9bfc721910d4e12da3435",
-    ".mercury/packs/paseo/docs/peer-start-prompt.md": "fd4ca0747bf2200e097995cf36af21190903ef3d5c8973bcd0775b80d2bf33c6",
+    ".mercury/packs/paseo/docs/peer-start-prompt.md": "9586c12200cafde4b5fffc5af0023a24c7905a2e5571eb91ec6a5331c10f732c",
     ".mercury/packs/paseo/pack.json": "94b93cd78f964b1636b57860c3b5e434275167c34e2e4c831b82a4b60c472eeb",
     ".mercury/packs/paseo/rules/mercury-paseo.rules": "9befc3a6ce1039fbc08c803c8746762b4694094cb7fd6679df39e547792950e5",
     ".mercury/packs/paseo/scripts/mercury_quota.py": "0c0e5728631c61bb62890e7abb117afa2cdeca990ce2800788b5fc97c70a4f8f",
@@ -95,7 +95,7 @@
   "mercury_json_sha256": "b9b0c89028171a8c7941f36103307f1986914f32dd5758529c5e5b13de4a8995",
   "schema_version": 1,
   "sections": {
-    "AGENTS.md": "050de2412e3070b92efc1cc55c5f8cbf7f07febaf789a51a0e3422aabc4228fb"
+    "AGENTS.md": "c3cef5e1cd1e1a03d85efebb8a83898b73d1809c7c5c964b59ee87889ec8284d"
   },
   "settings": {
     "created": [],
