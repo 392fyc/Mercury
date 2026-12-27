@@ -10,8 +10,8 @@ user prompt or by an edit, and ends as described below.
 | Implement | A file tool changes a path that has required reading | The applicable files were read since the last compaction or `/clear`. |
 
 The hook announces a match when a check opens. It looks only at the first 600 characters of typed text and skips pasted
-blocks, notices beginning with `<`, recognized dispatched sessions and peer prompts beginning with `mercury-message:`
-(#863). Those can neither open nor cancel a check. The phrases also miss requests: in the
+blocks, notices beginning with `<`, recognized dispatched sessions and prompts that consist only of messages or notices
+from other Paseo agents (#863, #910). Those can neither open nor cancel a check. The phrases also miss requests: in the
 [trigger study](https://github.com/392fyc/Mercury/blob/60742c5b7d18cb0f82d335390f06448ac27daff1/docs/04-research/mercury/scenario-gate-triggers-2026-11.md)
 18 of 19 research hits and 17 of 19 design hits were right, but of 60 misses 9 needed research and 6 needed design, on
 the data the phrases were tuned with. Use a prefix when you need the check. A missed trigger does not waive the rule

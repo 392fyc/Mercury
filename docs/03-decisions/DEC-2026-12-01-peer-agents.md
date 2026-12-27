@@ -19,11 +19,12 @@ has the earlier decisions.
 ## Why Paseo's own messages are enough
 
 - Paseo adds the sender's agent ID to every agent message, keeps the messages in order and saves them until delivery.
-  The agent ID survives a new session, and the next message resumes a closed or errored peer. The sources are in
+  The agent ID survives a new session, and the next message reopens a closed or errored peer. The sources are in
   `packs/paseo/docs/paseo-notes.md`.
-- In real use since 2026-12-02 most refusals of the team tool came from its own format, options and address files. It
-  never stopped a misdelivered message: of its two refusals for a wrong recipient, one message was for the seat's own
-  earlier session, and in the other case the agent had picked up its own outgoing message.
+- In real use since 2026-12-02 most refusals of the team tool came from its own format, options and address files. Two
+  agents searched the records separately and found no case in which it stopped a message to the wrong peer, a repeated
+  merge or a repeated paid call. Its two refusals for a wrong recipient happened while reading: one message was for the
+  seat's own earlier session, and once an agent had opened its own outgoing message.
 - The tool also held messages that Paseo would have delivered: to idle peers listed as `closed` (#867), and to a peer
   whose usage limit had already reset (#910).
 

@@ -95,27 +95,26 @@ The command covers what Git sees, not the bytes on disk: Git normalizes line end
 
 ## Baseline
 
-The guide's message, notice and usage-limit rules were checked against Paseo `v0.22.4` on 2026-12-27 (Mercury #910), the
-rest against [`v0.21.5`](https://github.com/getpaseo/paseo/releases/tag/v0.21.5) on 2026-12-16 (Mercury #879). Compare
-with the current release only when the user requests a Paseo investigation. Then verify the tag's commit, use its full
-ID in the links and update this section and the sources in the same Mercury pull request.
+Only when the user requests a Paseo investigation, compare
+[this release](https://github.com/getpaseo/paseo/releases/tag/v0.22.4) with the current one. Verify the tag's commit and
+use its full ID in the base address below. After verification, update the guide's baseline line and these sources
+together in the same Mercury pull request.
 
 ## Sources
 
-Paseo paths are relative to `https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/`, or,
-where the row says 0.22.4, to `https://github.com/getpaseo/paseo/blob/c0accf5796c054f3c5a7efb20db2e85ea9af049e/`. A bare
+Paseo paths are relative to `https://github.com/getpaseo/paseo/blob/c0accf5796c054f3c5a7efb20db2e85ea9af049e/`. A bare
 `#L` range belongs to the path before it.
 
 | Subject | Sources |
 |---|---|
-| Tool settings | `docs/providers.md#L98-L113`, `public-docs/mcp.md#L70-L75`, `packages/cli/src/commands/agent/reload.ts#L25-L28`, `packages/server/src/server/agent/agent-caller-policy.ts#L238-L264`, <https://github.com/getpaseo/paseo/pull/12446> |
-| Rule 1 | `public-docs/mcp.md#L180-L186`, `packages/cli/src/commands/agent/run.ts#L29-L48`, `packages/server/src/server/agent/create-agent-mode.ts#L45-L84`, `packages/desktop/bin/paseo.cmd#L12-L16`, <https://github.com/getpaseo/paseo/issues/5589> |
+| Tool settings | `docs/providers.md#L99-L114`, `public-docs/mcp.md#L73-L78`, `packages/cli/src/commands/agent/reload.ts#L25-L28`, `packages/server/src/server/agent/agent-caller-policy.ts#L238-L264`, <https://github.com/getpaseo/paseo/pull/12446> |
+| Rule 1 | `public-docs/reference/mcp.md#L48-L58`, `packages/cli/src/commands/agent/run.ts#L29-L48`, `packages/server/src/server/agent/create-agent-mode.ts#L45-L84`, `packages/desktop/bin/paseo.cmd#L12-L16`, <https://github.com/getpaseo/paseo/issues/5589> |
 | Rule 3 | <https://docs.github.com/en/rest/repos/rules?apiVersion=2022-11-28> (30 rules per page by default), <https://cli.github.com/manual/gh_api> |
 | Rule 5 | <https://developers.openai.com/codex/agent-approvals-security> |
-| Rule 9 | `public-docs/mcp.md#L87-L88`, <https://learn.chatgpt.com/docs/agent-approvals-security#protected-paths-in-writable-roots>, <https://learn.chatgpt.com/docs/agent-configuration/subagents> |
-| Rule 11 | `public-docs/sdk/agents.md#L106`, `public-docs/mcp.md#L122` |
-| Messages (0.22.4) | `skills/paseo/SKILL.md#L109-L123`, `public-docs/orchestration.md#L82-L105`, `docs/agent-lifecycle.md#L154-L206`; sender mark: `packages/server/src/server/agent/agent-messages/envelope.ts#L104-L119` |
-| Closed or errored peers (0.22.4) | `docs/agent-lifecycle.md#L47-L55`. Open upstream: queued messages are also tried while the provider is failing, <https://github.com/getpaseo/paseo/issues/14115> |
-| Notices (0.22.4) | `skills/paseo/SKILL.md#L157-L161`, `docs/agent-lifecycle.md#L210-L249`. Sending no longer subscribes the sender: <https://github.com/getpaseo/paseo/issues/13665> |
+| Rule 9 | `public-docs/mcp.md#L31-L32`, <https://learn.chatgpt.com/docs/agent-approvals-security#protected-paths-in-writable-roots>, <https://learn.chatgpt.com/docs/agent-configuration/subagents> |
+| Rule 11 | `public-docs/sdk/agents-and-workspaces.md#L162`, `public-docs/reference/mcp.md#L154-L157` |
+| Sending and answering | `skills/paseo/SKILL.md#L109-L123`, `public-docs/orchestration.md#L82-L105`, `docs/agent-lifecycle.md#L154-L206`; sender mark: `packages/server/src/server/agent/agent-messages/envelope.ts#L104-L119`; CLI sender: `packages/cli/src/commands/agent/send.ts#L221-L227` |
+| Usage limits | `docs/agent-lifecycle.md#L36-L55`; status fields: `packages/protocol/src/messages.ts#L1091-L1125`; a new run clears the last error: `packages/server/src/server/agent/agent-manager.ts#L5642`. Open upstream: queued messages are also tried while the provider is failing, <https://github.com/getpaseo/paseo/issues/14115> |
+| Notices | `skills/paseo/SKILL.md#L157-L161`, `docs/agent-lifecycle.md#L210-L249`. Sending no longer subscribes the sender: <https://github.com/getpaseo/paseo/issues/13665> |
 | User authorization | A CLI send without a sender can look like user input: <https://github.com/getpaseo/paseo/issues/9574>, <https://github.com/getpaseo/paseo/issues/12685> |
-| Codex `/compact` | `public-docs/mcp.md#L100-L102`, `packages/server/src/server/agent/providers/codex-app-server-agent.ts#L6365-L6423`, <https://learn.chatgpt.com/docs/developer-commands?surface=cli#keep-transcripts-lean-with-compact> |
+| Codex `/compact` | `packages/server/src/server/agent/providers/codex-app-server-agent.ts#L6522-L6580`, <https://learn.chatgpt.com/docs/developer-commands?surface=cli#keep-transcripts-lean-with-compact> |

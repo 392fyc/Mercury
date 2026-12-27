@@ -4,8 +4,9 @@ Installed by Mercury (pack `paseo`) at `.mercury/packs/paseo/docs/mercury-dispat
 
 Paseo runs agent sessions side by side and carries messages between them. Use its tools as they are. Scope, evidence and
 completion follow `mercury-task-contract.md`. The first two sections apply to everyone. The others apply when you create
-an agent, check a review or hand over. [paseo-notes.md](paseo-notes.md) has special cases, the Paseo versions this guide
-was checked against and the sources.
+an agent, check a review or hand over. [paseo-notes.md](paseo-notes.md) has special cases and the sources.
+
+Paseo baseline `v0.22.4` at `c0accf5796c054f3c5a7efb20db2e85ea9af049e`, verified 2026-12-27 (Mercury #910).
 
 ## Who does what
 
@@ -115,15 +116,17 @@ session, model or title changes. If two agents could be meant, ask the user.
 ### Sending and answering
 
 - **Send** with `send_agent_prompt`. Say what you need, why, where the material is (Issue, branch, paths) and by when.
-  Send it once. Paseo delivers messages in order, also to a peer listed as `closed`, which only means that it was idle.
-- **Answer** by sending to the `source-agent-id` that Paseo adds at the end of every agent message. Name the task and
-  give the result, or a refusal with its reason. The sender does not see the final reply in your own session. Send no
-  separate acknowledgment.
-- **When the same work is asked for again,** check the Issue, branch or pull request first and return the result that
-  exists. Never repeat a merge, publication, deletion or paid call only because a message came twice.
+  Send it once. Paseo delivers messages in order, and the next message reopens a peer listed as `closed` or `error`.
+- **Answer** by sending to the `source-agent-id` that Paseo adds at the end of every agent message. Messages from
+  several peers can arrive together, each with its own ID after its text. Name the task and give the result, or a
+  refusal with its reason. The sender does not see the final reply in your own session. Send no separate acknowledgment.
+- **When the same work is asked for again,** check your earlier answer and the Issue, branch or pull request first, and
+  return the result that exists. Never repeat a merge, publication, deletion or paid call only because a message came
+  twice.
 - Keep the default delivery mode, and do not interrupt a peer for ordinary work.
-- Without Paseo's MCP tools use `paseo send --no-wait --prompt-file <file> <agent ID>`. On Windows a multiline argument
-  can be cut after its first line.
+- Without Paseo's MCP tools use `paseo send --no-wait --prompt-file <file> <agent ID>`, but only when the environment
+  variable `PASEO_AGENT_ID` holds your own agent ID. Without it the message interrupts the peer and names no sender, as
+  if the user had typed it. In that case do not send, and tell the user.
 
 Send nothing to a peer that the user paused or archived, or where a permission for the message was refused. The status
 alone, `error` included, is no reason to hold a message.
@@ -131,14 +134,15 @@ alone, `error` included, is no reason to hold a message.
 ### Usage limits
 
 A peer is out of quota when its own output or `lastError` in `get_agent_status` says so, for example “You've hit your
-5-hour limit · resets 12:10pm”.
+5-hour limit · resets 12:10pm”. A peer listed as `closed` can still be out of quota, because it keeps its last error.
 
 1. **Before the reset, send that peer nothing,** also when its answer is overdue. Every message starts a turn that
    fails. Collect what you have for it and continue other work of the same task.
 2. **After the reset, send one message** to the same agent, even if its status is still `error`. Put everything you
-   collected into it.
-3. **Check that it works again:** `get_agent_activity` shows a new turn that is running or ended without an error. If
-   not, tell the user and send nothing more until the user answers.
+   collected into it. Do not try if another peer's message has already failed since the reset.
+3. **Check that it works again:** it answered, or `get_agent_activity` shows work after your message. A running turn is
+   not enough, because it can still fail within seconds. If the limit error is back in `lastError`, or there is no such
+   work by your deadline, tell the user and send nothing more until the user answers.
 
 If no reset time is stated, do not guess one: tell the user.
 
@@ -155,8 +159,9 @@ If no reset time is stated, do not guess one: tell the user.
 ### Waiting for a peer
 
 Finish what does not depend on the answer, then end your turn. The answer starts a new one, so do not poll. Before you
-end the turn, tell the user what is open, with whom and until when, and set a check for that time if your host offers
-one. At that time look at the peer once with `get_agent_activity`, then ask for the result or tell the user.
+end the turn, tell the user what is open, with whom and until when. If your host can run a single check at that time,
+set one, but no recurring schedule. At that time look at the peer once with `get_agent_activity`, then ask for the
+result or tell the user.
 
 ### User authorization
 
@@ -320,5 +325,6 @@ every open request in both directions: the other agent's title and ID, the task,
 evidence, and the next step. It says so when the outcome of an operation is unknown.
 
 **The successor** tells the team its agent ID and which seat it took. It checks the real state before it repeats an
-operation with an unknown outcome, answers the open requests and follows up its predecessor's own. Open pull requests
-pass to it only when the user says so.
+operation with an unknown outcome. If the state cannot be established, it keeps the item open and asks the user. It
+answers the open requests and follows up its predecessor's own. Open pull requests pass to it only when the user says
+so.

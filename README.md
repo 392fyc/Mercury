@@ -26,7 +26,7 @@ the others, and you can remove each of them on its own.
 | `superpowers` | The project settings for the Superpowers plugin, and the rules for using it in a team. You install the plugin yourself |
 | `git-safe` | Git commands that refuse unsafe actions, checks before a merge, and cleanup of worktrees |
 | `kb` | Conventions, templates and a checker for a knowledge base in the project |
-| `paseo` | Messages, addresses and quota information for a team of agents in Paseo |
+| `paseo` | Rules and quota information for a team of agents that work together in Paseo |
 | `graphify` | A skill that follows references between code and documents |
 | `plan` | A skill that writes an implementation plan as an interactive page in Chinese |
 | `deploy` | Workflows that open a pull request in your project when Mercury has a new release |
