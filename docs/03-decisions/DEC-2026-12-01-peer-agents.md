@@ -14,7 +14,9 @@ Decided by the user on 2026-12-01 (#833). Changed by the user on 2026-12-27 (#91
 - 2026-12-27: a team works on one unit at a time, normally one pull request in one shared worktree, unless it is blocked
   or has to be postponed. Otherwise “和我平行开一堆代理没有什么区别，根本谈不上team” (#911). A unit is not the smallest
   possible part of an Issue. It is one direction or one stage of the work: “保证每一个PR能有足够成果的同时，不会因为一个PR塞入
-  过多不同方向的内容而难以审核或合并”. The guide's “One unit at a time” has the rules.
+  过多不同方向的内容而难以审核或合并”. The guide's “One unit at a time” has the rules. Sources: the
+  [observed cases](https://github.com/392fyc/Mercury/issues/911) and the
+  [confirmed decision](https://github.com/392fyc/Mercury/issues/911#issuecomment-8115983644).
 
 The [record before the
 change](https://github.com/392fyc/Mercury/blob/5ff0c55e49d81a0b2ca31924c5ae474630cf5b16/docs/03-decisions/DEC-2026-12-01-peer-agents.md)
