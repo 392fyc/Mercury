@@ -128,8 +128,9 @@ session, model or title changes. If two agents could be meant, ask the user.
   variable `PASEO_AGENT_ID` holds your own agent ID. Without it the message interrupts the peer and names no sender, as
   if the user had typed it. In that case do not send, and tell the user.
 
-Send nothing to a peer that the user paused or archived, or where a permission for the message was refused. The status
-alone, `error` included, is no reason to hold a message.
+Send nothing to a peer that the user paused or archived, or where a permission for the message was refused. Paseo's
+tools do not show you a pause, and your message would end it, so go by what the user, a peer or the task record says.
+The status alone, `error` included, is no reason to hold a message.
 
 ### Usage limits
 
@@ -137,7 +138,8 @@ A peer is out of quota when its own output or `lastError` in `get_agent_status` 
 5-hour limit · resets 12:10pm”. A peer listed as `closed` can still be out of quota, because it keeps its last error.
 
 1. **Before the reset, send that peer nothing,** also when its answer is overdue. Every message starts a turn that
-   fails. Collect what you have for it and continue other work of the same task.
+   fails. Collect what you have for it and continue other work of the same task. Set your check for shortly after the
+   reset. If your host cannot do that, tell the user the reset time and that nobody will wake the peer.
 2. **After the reset, send one message** to the same agent, even if its status is still `error`. Put everything you
    collected into it. Do not try if another peer's message has already failed since the reset.
 3. **Check that it works again:** it answered, or `get_agent_activity` shows work after your message. A running turn is
