@@ -3,7 +3,7 @@
 Installed by Mercury (pack `paseo`) at `.mercury/packs/paseo/docs/paseo-notes.md`; do not edit the installed copy.
 Daily rules are in [mercury-dispatch.md](mercury-dispatch.md), “the guide”, which links to a section here when you need
 it. Read “Known problems” when a host behaves unexpectedly, and “Baseline” and “Sources” when the user requests a Paseo
-investigation or you check a claim. Mercury Issues #831, #833, #882 and #907.
+investigation or you check a claim. Mercury Issues #831, #833, #907 and #910.
 
 ## Tool settings the user makes
 
@@ -24,30 +24,8 @@ existing one with `paseo agent reload <id>`. A running session keeps the catalog
 The catalog is not a security boundary for host-shell access, and session tool policies only answer permission requests:
 they remove no tool and cannot require a provider to prompt for every call. The daemon still refuses an agent raising
 its own mode or enabling unattended options for itself, permission answers outside its descendants and reserved
-`paseo.*` labels, but it does not cap a created agent's mode at its creator's, and it leaves mode changes on other agents
-and schedules to the caller's host permission flow.
-
-## Sending with the CLI
-
-Windows can truncate multiline command arguments, so give the CLI a file. The
-[checks before every send](mercury-dispatch.md#before-every-send) apply here too.
-
-1. Verify your own host session against your unique registration and the ID and provider in `paseo inspect`. If an
-   inherited `PASEO_AGENT_ID` conflicts, stop. If it is absent, supply your verified ID only to the sending process.
-2. Confirm that everyone with access to the ignored message directory may read the content.
-3. Run `msg-write` with `--print-file` added. If it succeeds, pass the UTF-8 path it prints as one argument to
-   `paseo send --no-wait --json --behavior queue --prompt-file <path> <verified-id>`.
-4. After confirmed admission, and once the original is saved in the task record, you may remove that exact file. On
-   uncertain admission keep it and reconcile.
-
-## Lost or held messages
-
-- A later steer or interrupt from an agent can carry earlier agent messages. A person's leaves queued items in place.
-- A transient dispatch failure before admission returns the batch to the queue.
-- Stopping an active turn can lose unread steers and the messages they carried.
-- Mark confirmed held attempts undelivered. A direct non-command prompt, a new message or Send now can release them.
-  Respect pauses.
-- Parallel finish notices are combined after two quiet seconds, then steer with queue fallback.
+`paseo.*` labels, but it does not cap a created agent's mode at its creator's, and it leaves mode changes on other
+agents and schedules to the caller's host permission flow.
 
 ## Running tests in Codex cloud
 
@@ -63,8 +41,8 @@ from a full-access Codex session (observed 2026-12-11, Codex CLI 0.175.0, Mercur
    `codex exec resume --cloud --json <thread UUID> "<prompt>"`. A new run did not work:
    `codex exec --cloud --env <runtime environment ID>` failed with `INVALID_ARGUMENT`, and without `--env` the
    repository was missing ([openai/codex#50182](https://github.com/openai/codex/issues/50182)).
-4. The copy is the environment's own clone, not a project checkout or branch, and keeps files from earlier runs. Have the
-   prompt do this in that copy before testing:
+4. The copy is the environment's own clone, not a project checkout or branch, and keeps files from earlier runs. Have
+   the prompt do this in that copy before testing:
    - run `git fetch origin <branch>` and stop without testing unless `FETCH_HEAD` equals that SHA;
    - run `git checkout --detach --force <sha> && git clean -ffd`, and with submodules also
      `git submodule sync --recursive && git submodule update --init --recursive --force &&
@@ -112,26 +90,25 @@ The command covers what Git sees, not the bytes on disk: Git normalizes line end
 ## Baseline
 
 Only when the user requests a Paseo investigation, compare
-[this release](https://github.com/getpaseo/paseo/releases/tag/v0.21.5) with the current one. Verify the tag's commit and
+[this release](https://github.com/getpaseo/paseo/releases/tag/v0.22.4) with the current one. Verify the tag's commit and
 use its full ID in the base address below. After verification, update the guide's baseline line and these sources
 together in the same Mercury pull request.
 
 ## Sources
 
-Paseo paths are relative to `https://github.com/getpaseo/paseo/blob/64cadf189b75995e11d61016ea9b2ec940967a97/`. A bare
+Paseo paths are relative to `https://github.com/getpaseo/paseo/blob/c0accf5796c054f3c5a7efb20db2e85ea9af049e/`. A bare
 `#L` range belongs to the path before it.
 
 | Subject | Sources |
 |---|---|
-| Tool settings | `docs/providers.md#L98-L113`, `public-docs/mcp.md#L70-L75`, `packages/cli/src/commands/agent/reload.ts#L25-L28`, `packages/server/src/server/agent/agent-caller-policy.ts#L238-L264`, <https://github.com/getpaseo/paseo/pull/12446> |
-| Rule 1 | `public-docs/mcp.md#L180-L186`, `packages/cli/src/commands/agent/run.ts#L29-L48`, `packages/server/src/server/agent/create-agent-mode.ts#L45-L84`, `packages/desktop/bin/paseo.cmd#L12-L16`, <https://github.com/getpaseo/paseo/issues/5589> |
+| Tool settings | `docs/providers.md#L99-L114`, `public-docs/mcp.md#L73-L78`, `packages/cli/src/commands/agent/reload.ts#L25-L28`, `packages/server/src/server/agent/agent-caller-policy.ts#L238-L264`, <https://github.com/getpaseo/paseo/pull/12446> |
+| Rule 1 | `public-docs/reference/mcp.md#L48-L58`, `packages/cli/src/commands/agent/run.ts#L29-L48`, `packages/server/src/server/agent/create-agent-mode.ts#L45-L84`, `packages/desktop/bin/paseo.cmd#L12-L16`, <https://github.com/getpaseo/paseo/issues/5589> |
 | Rule 3 | <https://docs.github.com/en/rest/repos/rules?apiVersion=2022-11-28> (30 rules per page by default), <https://cli.github.com/manual/gh_api> |
 | Rule 5 | <https://developers.openai.com/codex/agent-approvals-security> |
-| Rule 9 | `public-docs/mcp.md#L87-L88`, <https://learn.chatgpt.com/docs/agent-approvals-security#protected-paths-in-writable-roots>, <https://learn.chatgpt.com/docs/agent-configuration/subagents> |
-| Rule 11 | `public-docs/sdk/agents.md#L106`, `public-docs/mcp.md#L122` |
-| Status, provider | `public-docs/mcp.md#L96-L102`, `packages/cli/src/commands/agent/inspect.ts#L110-L119`, `public-docs/sdk/reference.md#L123`, `docs/agent-lifecycle.md#L172-L180` |
-| Reachable, paused | `docs/agent-lifecycle.md#L36-L55`, `packages/server/src/server/bootstrap.ts#L1700-L1706`, `packages/app/src/composer/queue/track.tsx#L239-L247`, `packages/app/src/composer/queue/view.ts#L33-L63`, `packages/server/src/server/agent/agent-messages/delivery.ts#L1061-L1125`, `#L1243-L1275`, `#L1678-L1684` |
-| Sending, modes | `packages/cli/src/commands/agent/send.ts#L52-L54`, `#L108-L144`, `#L217-L230`, `packages/server/src/server/agent/tools/paseo-tools.ts#L1512-L1539`, `#L2415-L2418`, `#L2469-L2481`, `docs/agent-lifecycle.md#L154-L199` |
-| Sender identity | `packages/server/src/server/auth.ts#L190-L227`, `packages/server/src/server/agent/agent-messages/envelope.ts#L104-L115`, `#L254-L273`, <https://github.com/getpaseo/paseo/issues/9574>, <https://github.com/getpaseo/paseo/issues/12685> |
-| Notices, deadlines | `packages/server/src/server/agent/finish-subscriptions/index.ts#L382-L412`, `packages/server/src/server/agent/agent-messages/delivery.ts#L1090-L1125`, `packages/server/src/server/agent/agent-mcp.e2e.test.ts#L1826-L1856`, `public-docs/mcp.md#L100-L111`, `docs/agent-lifecycle.md#L208-L263`, `#L158-L168`, <https://github.com/getpaseo/paseo/pull/11872> |
-| Codex `/compact` | `public-docs/mcp.md#L100-L102`, `packages/server/src/server/agent/providers/codex-app-server-agent.ts#L6365-L6423`, <https://learn.chatgpt.com/docs/developer-commands?surface=cli#keep-transcripts-lean-with-compact> |
+| Rule 9 | `public-docs/mcp.md#L31-L32`, <https://learn.chatgpt.com/docs/agent-approvals-security#protected-paths-in-writable-roots>, <https://learn.chatgpt.com/docs/agent-configuration/subagents> |
+| Rule 11 | `public-docs/sdk/agents-and-workspaces.md#L162`, `public-docs/reference/mcp.md#L154-L157` |
+| Sending and answering | `skills/paseo/SKILL.md#L109-L123`, `public-docs/orchestration.md#L82-L105`, `docs/agent-lifecycle.md#L154-L206`; sender mark: `packages/server/src/server/agent/agent-messages/envelope.ts#L104-L119`; CLI sender: `packages/cli/src/commands/agent/send.ts#L221-L227` |
+| Usage limits | The CLI shows no `lastError`: `packages/cli/src/commands/agent/ls.ts#L93-L114`, `packages/cli/src/commands/agent/inspect.ts#L111-L138`, and `paseo logs` listed no limit error of two agents that had one (observed 2026-12-27, Paseo 0.22.4). `docs/agent-lifecycle.md#L36-L55`; status fields, with no pause among them: `packages/protocol/src/messages.ts#L1091-L1125`; a new message reopens a stopped peer's queue: `docs/agent-lifecycle.md#L164`; a new run clears the last error: `packages/server/src/server/agent/agent-manager.ts#L5642`. Open upstream: queued messages are also tried while the provider is failing, <https://github.com/getpaseo/paseo/issues/14115> |
+| Notices | `skills/paseo/SKILL.md#L157-L161`, `docs/agent-lifecycle.md#L210-L249`. Sending no longer subscribes the sender: <https://github.com/getpaseo/paseo/issues/13665> |
+| User authorization | A CLI send without a sender can look like user input: <https://github.com/getpaseo/paseo/issues/9574>, <https://github.com/getpaseo/paseo/issues/12685> |
+| Codex `/compact` | `packages/server/src/server/agent/providers/codex-app-server-agent.ts#L6522-L6580`, <https://learn.chatgpt.com/docs/developer-commands?surface=cli#keep-transcripts-lean-with-compact> |

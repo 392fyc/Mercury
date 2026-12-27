@@ -98,6 +98,6 @@ The marker records who the directory belongs to. It is no clearance to delete. A
 when records establish its owner. The audit only lists `.tmp/` directories. It never edits markers or infers an owner
 from a directory name. Only the owner cleans a directory up, under the project's cleanup rules.
 
-`.tmp/msg/` is always excluded. A project lists other long-lived tool directories by exact name in
+A project lists long-lived tool directories, which the audit then excludes, by exact name in
 `params.retained_task_dirs` of `.mercury/config.json`: direct child names of letters, digits, `_`, `.` and `-`, starting
 with a letter, digit or `_`, with no trailing dot.

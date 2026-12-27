@@ -52,10 +52,10 @@ Claude Code 以 `/mercury-handoff` 调用。Codex 按其技能调用方式使用
 
 ### 同级代理交接
 
-项目已安装 Paseo pack 且本次交接长期同级代理时，停止接单、退位、落座和通报按 `.mercury/packs/paseo/docs/mercury-dispatch.md` 的 Handoff 一节办理。编号文档另外写明：
+项目已安装 Paseo pack 且本次交接长期同级代理时，停止接单、收尾和通报按 `.mercury/packs/paseo/docs/mercury-dispatch.md` 的 Handing over 一节办理。编号文档另外写明：
 
-- team、原代理的宿主与会话 ID，以及项目使用的起始指令模板（默认是 `.mercury/packs/paseo/docs/peer-start-prompt.md`）。
-- 收到待回和发出待回的请求。两类分开列，每条写全该指南 Handoff 一节要求的字段，并附原始内容或接任者可读取的持久引用。
+- team、原代理的标题与 Paseo 代理 ID，以及项目使用的起始指令模板（默认是 `.mercury/packs/paseo/docs/peer-start-prompt.md`）。
+- 收到待回和发出待回的请求。两类分开列，每条写全该指南 Handing over 一节要求的内容，并附原始内容或接任者可读取的持久引用。
 - 自己开的 PR 的状态。交接前先完成或关闭；用户明确移交未合并的 PR 时，接任者为当前 head 重新取得独立审查回执，通过全部门禁后才合并。
 
 有多个同级代理时，编号文档和固定入口都放在原代理的项目内交接子目录。起始指令末尾附本次编号文档的绝对路径，由用户创建接任者。即使带 `auto` 也不自动启动长期接任代理。

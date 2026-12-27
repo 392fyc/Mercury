@@ -54,7 +54,7 @@ Conventions for a project knowledge base, a script that checks them, and templat
 
 ### The paseo pack
 
-Dispatch rules, a team message tool and Codex command rules for projects whose agents run side by side in Paseo. It needs a
+Rules for messages and dispatch between agents that run side by side in Paseo, and Codex command rules. It needs a
 controlled Git entry such as `git-safe`. See [Paseo pack](paseo.md).
 
 ### The Graphify pack

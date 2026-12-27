@@ -516,7 +516,7 @@ def retained_names(values):
     names = {name.casefold() for name in values}
     if len(names) != len(values):
         raise Unavailable("params.retained_task_dirs contains duplicate names")
-    return names | {"msg"}
+    return names
 
 
 def temp_inventory(root, repo, retained, registered_paths):

@@ -65,7 +65,7 @@ work and report the blocker.
 ## Main checkout
 
 The main checkout stays on `master` as the human reference: Obsidian reads its `docs/`. A long-lived peer may start
-there. It writes only ignored files there: its own address file, handoffs and CLI message files. Task changes belong only
+there. It writes only ignored files there: handoffs and task files in `.tmp/<task>/`. Task changes belong only
 in the task worktree.
 
 Two actions run only from the main checkout:

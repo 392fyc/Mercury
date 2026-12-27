@@ -63,6 +63,10 @@ that does not load them, including one that works in another repository or direc
 
 - Derive acceptance criteria, allowed write paths and required checks from the user's objective and governing contracts.
   Do not invent criteria to justify speculative hardening. A short task needs no separate plan file.
+- An improvement that the user did not ask for must solve a problem from real use: the problem happened, or you can
+  reproduce it in the way the project is really used, inside its threat model. “This could go wrong” is not enough.
+  Prefer deleting something or using an existing setting to adding code. Before you add a feature, setting or module
+  that the user did not ask for, get the user's decision and give the reason and the cost.
 - Organize work into coherent, independently verifiable outcomes, not one delegation or review cycle per line, field or
   assertion.
 - Add tests only for a stated requirement, a reproduced defect, or a concrete failure reachable through the changed

@@ -89,8 +89,6 @@ FILE_WRITERS = {
 }
 WRITE_SCRIPTS = (
     "git-safe.ps1", "sync-downstream-pr.py", "image_api.py", "image_check.py",
-    # The team tool can change registrations.
-    "mercury_agents.py",
 )
 
 INTERPRETERS = {"python", "python3", "py", "pwsh", "powershell", "bash", "sh", "uv", "uvx", "node"}

@@ -97,7 +97,7 @@ __pycache__/
 # Private active memory (local-only; exclusion must survive cloning)
 /.mercury/memory/
 
-# Local Paseo agent addresses
+# Paseo agent addresses that the former message tool left behind
 /.mercury/agents/
 
 # docs/ is the knowledge base and an Obsidian vault (#718): keep per-machine vault state and
