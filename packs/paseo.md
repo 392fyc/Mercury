@@ -7,7 +7,7 @@ adds a line to `AGENTS.md` that points agents to the dispatch guide.
 | File in the pack | Use or read it |
 |---|---|
 | [mercury-dispatch.md](paseo/docs/mercury-dispatch.md) | Before you create, message or review with an agent in Paseo |
-| [peer-start-prompt.md](paseo/docs/peer-start-prompt.md) | When the user creates a long-lived peer agent and fills in its starting prompt |
+| [peer-start-prompt.md](paseo/docs/peer-start-prompt.md) | When a long-lived peer agent is created for the user and its starting prompt is filled in |
 | [paseo-notes.md](paseo/docs/paseo-notes.md) | When a host behaves unexpectedly, to choose the Paseo tool settings, or to check a claim |
 | [mercury_quota.py](paseo/scripts/mercury_quota.py) | To see the subscription quota and the user's note |
 

@@ -10,8 +10,9 @@ Paseo baseline `v0.22.4` at `c0accf5796c054f3c5a7efb20db2e85ea9af049e`, verified
 
 ## Who does what
 
-- A **peer** is a long-lived agent the user created. A **team** is the group of peers the user assigns to one line of
-  work. A **seat** is a peer's place in the team, with the roles the user gave it in its starting prompt or later.
+- A **peer** is a long-lived agent that the user created or asked an agent to create. A **team** is the group of peers
+  the user assigns to one line of work. A **seat** is a peer's place in the team, with the roles the user gave it in its
+  starting prompt or later.
 - An **executor** implements a task. **Short-lived agents** are helpers and reviewers another agent creates for one
   task.
 - The **integrating agent** (integrator) has the `integration` role from the user. It integrates the pull requests it
@@ -20,10 +21,38 @@ Paseo baseline `v0.22.4` at `c0accf5796c054f3c5a7efb20db2e85ea9af049e`, verified
 
 Rule numbers are fixed because other files cite them, so they are not in order.
 
+### One unit at a time
+
+A **unit** is what the team carries out as one pull request: one direction or one stage of the work. It can be a whole
+Issue or backlog item, or a part of one. Bring together what belongs to that direction or stage, so that the pull
+request delivers a substantial result. Keep other directions out, so that it stays easy to review and merge. For
+example, new colors, icons and spacing for one screen are one direction. A new look, a changed rule and offline support
+are three, even if one Issue lists them. If nothing gets merged, as in research, the unit is the one result that the
+Issue asks for.
+
+A team works on one unit at a time. All its seats work on it together, and all file changes of the unit go into one
+worktree and branch.
+
+1. **Agree on the unit before work or rework starts.** Write in the existing task record, in a few lines: what this pull
+   request covers and what comes later, in the user's order; the user's latest requirements; who does which step; which
+   other seat looks at the rough version; where the user looks or decides, if anywhere; and what ends the unit, normally
+   the merge. One spec and plan can cover several units, so that the user approves them once. The seat that hears a new
+   requirement gets it into the record, through another seat if it may not write there, and every seat it affects gets
+   the change before it continues.
+2. **Let another seat see the rough version** while the direction is still cheap to change. The checking seat says what
+   is wrong and returns it to the seat that holds that step, unless the step was explicitly reassigned. Refine it before
+   the user sees it.
+3. **Finish the unit before the next one.** Switch only when the user postpones it, or when nothing in it can go on
+   because it waits for the user, a seat that is out of quota or another blocker outside the team. Record what resumes
+   it and take the next unit that the user's order allows. As soon as the first one can go on, pause the other and return
+   to it. A free seat, fresh quota or a running check is no reason to start another unit. A seat without a step helps
+   with the current unit, for example with a check or a comparison. Two units run at once only when the user, or a plan
+   the user approved, says so.
+
 ### Giving and taking work
 
 - Dispatch work covered by the user's goal and the recipient's role. When a step needs a user decision or a new
-  permission, hold only that step and continue independent work.
+  permission, hold only that step and continue the rest of the unit.
 - For an approved plan, dispatch from its **Mercury assignment** table (“Written design and plan” in
   `.mercury/packs/superpowers/docs/workflow.md`). Allocate work to the assigned seats first, and follow that workflow
   within a seat. A plugin's internal review cannot take another seat's assignment.
@@ -32,7 +61,7 @@ Rule numbers are fixed because other files cite them, so they are not in order.
 
 - One agent holds each task. Resolve what the requested step depends on, send once, and give the recipient only what it
   needs. The project's docs are common knowledge.
-- Within a user-assigned goal or standing remit, peers can propose the next task, agree on an approach and start it
+- Within a user-assigned goal or standing remit, peers can propose the next unit, agree on an approach and start it
   under their roles. A new task, or a change from design to implementation, needs no fresh approval when the remit
   covers both. Cite the remit if its scope is unclear.
 - Return an out-of-role request once, with the reason. The user-facing peer carries genuine decisions to the user under
@@ -52,12 +81,12 @@ their sessions may start there. Make task changes only in the task worktree.
 
 - Use absolute paths, and enter the worktree before each command, checks and the installer included. `--target` alone is
   not enough when a script reads its sources next to itself.
-- Each delivery of an Issue uses one worktree and one named branch, knowledge-base changes included. The integrating
-  agent checks for the recorded checkout before creating `.worktrees/<task>/` with Git, and assigns authors in a shared
-  tree disjoint paths. Authors can also hand it a patch in `.tmp/<task>/`. Read-only reviewers return suggestions
-  without writing.
-- If a parallel delivery genuinely needs another tree, name its branch `<type>/<purpose>-<team>-<agent>` and record the
-  reason and owner. Use detached HEAD only for read-only checks, and remove those checkouts when finished.
+- A unit that changes files uses one worktree and one named branch, knowledge-base changes included. The seats of a team
+  share it and do not open one each. The integrating agent checks for the unit's recorded checkout before creating
+  `.worktrees/<task>/` with Git, and assigns authors in a shared tree disjoint paths. Authors can also hand it a patch
+  in `.tmp/<task>/`. Read-only reviewers return suggestions without writing.
+- If a unit that may run in parallel needs another tree, name its branch `<type>/<purpose>-<team>-<agent>` and record
+  the reason and owner. Use detached HEAD only for read-only checks, and remove those checkouts when finished.
 - When a tree supersedes a draft, the successor reconciles the draft and retires it in the same turn. Preserve changes
   or evidence that still need a decision.
 - Follow the project's cleanup rules, ordinarily `git worktree remove` without force. If Windows reports
@@ -94,7 +123,7 @@ report. A missing required check blocks every merge, and only the user changes b
 
 ### What stays with the user
 
-**Rule 11. Keep user-created peers and their workspace active.** Agents never archive long-lived peers or the project
+**Rule 11. Keep long-lived peers and their workspace active.** Agents never archive long-lived peers or the project
 workspace. Archiving an agent also archives its children, and archiving a workspace also archives its sessions. The
 creator closes or archives its own short-lived agents when their work is done.
 
@@ -157,7 +186,8 @@ If no reset time is stated, do not guess one: tell the user.
 
 - **Do not subscribe to a long-lived peer.** Its answer reaches you as a message. A subscription would also start a turn
   of yours for each of its other turns, errors and questions to the user. If `list_agent_subscriptions` shows a peer,
-  call `unsubscribe_agent`.
+  call `unsubscribe_agent`. If the user asks you to create a long-lived peer, pass `detached: true`. Otherwise it counts
+  as your child: you get its notices, and archiving you archives it.
 - **Stay subscribed to a short-lived agent that you created,** because its final reply arrives as a notice.
   `create_agent` subscribes you by default.
 - **A question or permission request of another agent belongs to the user,** who sees it in that agent's session. Do not
