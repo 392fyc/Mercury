@@ -53,7 +53,7 @@ Special cases:
 - Write KB drafts next to the code on the same branch, in your assigned paths, or hand the integrating agent a patch
   under `.tmp/<task>/`.
 - Short-lived executors and read-only reviewers report only in their final reply to their creator. Long-lived peers send
-  work instructions and reports directly, in the YAML format of `packs/paseo/docs/mercury-dispatch.md`.
+  work instructions and reports to each other directly, as `packs/paseo/docs/mercury-dispatch.md` describes.
 - Long-lived Paseo peers share the main checkout's Paseo workspace for all tasks. The user creates them with the
   template `packs/paseo/docs/peer-start-prompt.md`.
 

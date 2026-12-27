@@ -560,7 +560,7 @@ class AuditRules(unittest.TestCase):
     def test_marker_exclusions_unknowns_and_invalid_names(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            for name in ("msg", "tool-cache", "old", "task", "bad"):
+            for name in ("tool-cache", "old", "task", "bad"):
                 (root / ".tmp" / name).mkdir(parents=True)
             (root / ".tmp/task/owner.json").write_text(json.dumps(
                 {"schema_version": 1, "issue": ISSUE, "pr": 37, "worktrees": ["active"]}))
@@ -568,8 +568,7 @@ class AuditRules(unittest.TestCase):
                 {"schema_version": 1, "issue": ISSUE, "worktrees": ["../external"]}))
             rows, owners, _ = audit.temp_inventory(root, "test/project", audit.retained_names(["tool-cache"]), set())
             items = {Path(row["path"]).name: row for row in rows}
-            self.assertEqual(set(items), {"old", "task", "bad", "msg", "tool-cache"})
-            self.assertEqual(items["msg"]["class"], "exclude")
+            self.assertEqual(set(items), {"old", "task", "bad", "tool-cache"})
             self.assertEqual(items["tool-cache"]["class"], "exclude")
             self.assertEqual(items["old"]["class"], "confirm")
             self.assertEqual(items["bad"]["class"], "keep")

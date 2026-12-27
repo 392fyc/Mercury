@@ -9,15 +9,13 @@ adds a line to `AGENTS.md` that points agents to the dispatch guide.
 | [mercury-dispatch.md](paseo/docs/mercury-dispatch.md) | Before you create, message or review with an agent in Paseo |
 | [peer-start-prompt.md](paseo/docs/peer-start-prompt.md) | When the user creates a long-lived peer agent and fills in its starting prompt |
 | [paseo-notes.md](paseo/docs/paseo-notes.md) | When a host behaves unexpectedly, to choose the Paseo tool settings, or to check a claim |
-| [mercury_agents.py](paseo/scripts/mercury_agents.py) | For registrations and version 2 messages, as the dispatch guide describes |
 | [mercury_quota.py](paseo/scripts/mercury_quota.py) | To see the subscription quota and the user's note |
 
 ## Set it up
 
 1. Select `paseo` in `.mercury/config.json`, together with [git-safe](git-safe.md) or the project's equivalent, because the
    integrating agent needs a controlled Git entry.
-2. Ignore `/.mercury/agents/` and `/.tmp/msg/` in the project's `.gitignore`. The team tool refuses to write otherwise.
-3. [Install or apply](README.md#installation).
+2. [Install or apply](README.md#installation).
 
 ## Limits
 

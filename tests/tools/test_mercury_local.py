@@ -482,7 +482,7 @@ class GuardActionsParam(Base):
                 code, out = self.apply()
                 self.assertEqual(code, 2, out)
                 self.assertIn("params.guard_write_", out)
-        for params in ({"guard_write_actions": {"git-safe.ps1": ["Status"]}}, {"guard_write_actions": {"Mercury_Agents.py": ["A"]}}):
+        for params in ({"guard_write_actions": {"git-safe.ps1": ["Status"]}}, {"guard_write_actions": {"Sync-Downstream-Pr.py": ["A"]}}):
             with self.subTest(built_in=params):
                 self.set_params(params)
                 code, out = self.apply()
