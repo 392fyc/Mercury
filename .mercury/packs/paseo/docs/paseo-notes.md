@@ -27,12 +27,6 @@ its own mode or enabling unattended options for itself, permission answers outsi
 `paseo.*` labels, but it does not cap a created agent's mode at its creator's, and it leaves mode changes on other
 agents and schedules to the caller's host permission flow.
 
-## Lost or held messages
-
-- Stopping or interrupting a peer's turn can lose messages that joined it and were not read yet. For a message that must
-  arrive while the peer works, use `queue`.
-- After the user stops a peer, its queue stays held until the user or a new message reopens it.
-
 ## Running tests in Codex cloud
 
 Use this when local test runs disturb the user's machine, for example a Godot suite that opens windows. The results are

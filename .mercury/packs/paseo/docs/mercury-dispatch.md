@@ -124,7 +124,9 @@ session, model or title changes. If two agents could be meant, ask the user.
 - **When the same work is asked for again,** check your earlier answer and the Issue, branch or pull request first, and
   return the result that exists. Never repeat a merge, publication, deletion or paid call only because a message came
   twice.
-- Keep the default delivery mode, and do not interrupt a peer for ordinary work.
+- Keep the default delivery mode, and do not interrupt a peer for ordinary work. By default a message joins the peer's
+  running turn and is lost if that turn stops before the peer has read it. Use `queue` for one that must not get lost,
+  such as a final result or a handover.
 - Without Paseo's MCP tools use `paseo send --no-wait --prompt-file <file> <agent ID>`, but only when the environment
   variable `PASEO_AGENT_ID` holds your own agent ID. Without it the message interrupts the peer and names no sender, as
   if the user had typed it. In that case do not send, and tell the user. The CLI does not show `lastError`, so when a
