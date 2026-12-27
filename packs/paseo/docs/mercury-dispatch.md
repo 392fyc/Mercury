@@ -127,7 +127,8 @@ session, model or title changes. If two agents could be meant, ask the user.
 - Keep the default delivery mode, and do not interrupt a peer for ordinary work.
 - Without Paseo's MCP tools use `paseo send --no-wait --prompt-file <file> <agent ID>`, but only when the environment
   variable `PASEO_AGENT_ID` holds your own agent ID. Without it the message interrupts the peer and names no sender, as
-  if the user had typed it. In that case do not send, and tell the user.
+  if the user had typed it. In that case do not send, and tell the user. The CLI does not show `lastError`, so when a
+  peer listed as `error` or `closed` has not answered by your deadline, tell the user instead of sending again.
 
 Send nothing to a peer that the user paused or archived, or where a permission for the message was refused. Paseo's
 tools do not show you a pause, and your message would end it, so go by what the user, a peer or the task record says.
