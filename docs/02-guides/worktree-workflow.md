@@ -13,9 +13,9 @@ to this repository's paths.
 
 Only the integrating agent creates or changes Git worktrees. Before it dispatches work:
 
-1. Look for an existing worktree of the task and reuse the recorded path. Each pull request has one worktree and one
-   named branch, which hold its code and its knowledge-base (KB) changes. A team works on one at a time
-   (`packs/paseo/docs/mercury-dispatch.md`, "One unit at a time").
+1. Look for an existing worktree of the same pull request and reuse the recorded path. Each pull request has its own
+   worktree and named branch, which hold its code and its knowledge-base (KB) changes, also when one Issue takes several
+   pull requests. A team works on one at a time (`packs/paseo/docs/mercury-dispatch.md`, "One unit at a time").
 2. In the main checkout, which is on `master`, create the worktree and the branch:
 
    ```bash

@@ -35,17 +35,19 @@ worktree and branch.
 
 1. **Agree on the unit before work or rework starts.** Write in the existing task record, in a few lines: what this pull
    request covers and what comes later, in the user's order; the user's latest requirements; who does which step; which
-   other seat looks at the rough version; and what ends the unit, normally the merge. One spec and plan can cover
-   several units, so that the user approves them once. The seat that hears a new requirement gets it into the record,
-   through another seat if it may not write there, and every seat it affects gets the change before it continues.
+   other seat looks at the rough version; where the user looks or decides, if anywhere; and what ends the unit, normally
+   the merge. One spec and plan can cover several units, so that the user approves them once. The seat that hears a new
+   requirement gets it into the record, through another seat if it may not write there, and every seat it affects gets
+   the change before it continues.
 2. **Let another seat see the rough version** while the direction is still cheap to change. The checking seat says what
    is wrong and returns it to the seat that holds that step, unless the step was explicitly reassigned. Refine it before
    the user sees it.
 3. **Finish the unit before the next one.** Switch only when the user postpones it, or when nothing in it can go on
    because it waits for the user, a seat that is out of quota or another blocker outside the team. Record what resumes
-   it, take the next unit that the user's order allows, and return to the first one as soon as it can go on. A free
-   seat, a quota reset or a running check is no reason to switch. A seat without a step helps with the current unit, for
-   example with a check or a comparison. Two units run at once only when the user, or a plan the user approved, says so.
+   it and take the next unit that the user's order allows. As soon as the first one can go on, pause the other and return
+   to it. A free seat, fresh quota or a running check is no reason to start another unit. A seat without a step helps
+   with the current unit, for example with a check or a comparison. Two units run at once only when the user, or a plan
+   the user approved, says so.
 
 ### Giving and taking work
 
@@ -80,7 +82,7 @@ their sessions may start there. Make task changes only in the task worktree.
 - Use absolute paths, and enter the worktree before each command, checks and the installer included. `--target` alone is
   not enough when a script reads its sources next to itself.
 - A unit that changes files uses one worktree and one named branch, knowledge-base changes included. The seats of a team
-  share it and do not open one each. The integrating agent checks for the recorded checkout before creating
+  share it and do not open one each. The integrating agent checks for the unit's recorded checkout before creating
   `.worktrees/<task>/` with Git, and assigns authors in a shared tree disjoint paths. Authors can also hand it a patch
   in `.tmp/<task>/`. Read-only reviewers return suggestions without writing.
 - If a unit that may run in parallel needs another tree, name its branch `<type>/<purpose>-<team>-<agent>` and record
