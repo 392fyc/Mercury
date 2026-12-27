@@ -116,7 +116,8 @@ session, model or title changes. If two agents could be meant, ask the user.
 ### Sending and answering
 
 - **Send** with `send_agent_prompt`. Say what you need, why, where the material is (Issue, branch, paths) and by when.
-  Send it once. Paseo delivers messages in order, and the next message reopens a peer listed as `closed` or `error`.
+  If the peer is listed as `error` or `closed`, first read `lastError` in `get_agent_status`: it may be out of quota
+  (“Usage limits”). Otherwise the next message simply reopens it. Send it once. Paseo delivers messages in order.
 - **Answer** by sending to the `source-agent-id` that Paseo adds at the end of every agent message. Messages from
   several peers can arrive together, each with its own ID after its text. Name the task and give the result, or a
   refusal with its reason. The sender does not see the final reply in your own session. Send no separate acknowledgment.
