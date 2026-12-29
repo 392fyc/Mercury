@@ -54,7 +54,7 @@ TIMEOUT = re.compile(
     r"\s*(?:if\s+)?(?P<group>(?:[A-Za-z_]\w*=\$)?\(\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
     r"(?:/usr/bin/|/bin/)?g?timeout(?:\s+(?:-[sk]\s+\S+|--(?:signal|kill-after)\s+\S+|-\S+))*"
     r"\s+(?:0*[1-9]\d*(?:\.\d+)?|0*\.\d*[1-9]\d*)[smhd]?\s")  # a duration of 0 means no limit
-CLOCK = re.compile(r"\$\{?SECONDS\b|" + W + r"date\s+(?:(?:-u|--utc)\s+)?\+%(?:s|H:?%M)\b|get-date|stopwatch|\.elapsed|\[datetime\]::(?:utc)?now",
+CLOCK = re.compile(r"\$\{?SECONDS\b|\(\([^()]*(?-i:\bSECONDS\b)|" + W + r"date\s+(?:(?:-u|--utc)\s+)?\+%(?:s|H:?%M)\b|get-date|stopwatch|\.elapsed|\[datetime\]::(?:utc)?now",
                    re.IGNORECASE)
 # A descriptor redirect (2>file) is not a reversed comparison (60 > n) in an arithmetic test.
 COUNT = re.compile(r"(?:-lt|-le|-gt|-ge|-ne|<=?|>=?)\s*\d+|\d+\s*(?:-lt|-le|-gt|-ge)"

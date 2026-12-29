@@ -309,6 +309,7 @@ SHELL_ALLOWED = [
     ("bash", "cat <<EOF\nit's $HOME/$1 > not a file\nEOF"),
     ("bash", "cat <<-EOF\n\ta > b\n\tEOF\necho ok"),
     ("bash", "cat <<EOF\nit's\n"),  # no end line: the body runs to the end (refused before)
+    ("bash", "ls shot-p[a-e].png step1[67].html; python -B - <<'EOF'\nprint(3 > 1)\nEOF"),  # file name patterns (#916)
     ("bash", "git log --oneline | python - <<'EOF'\nimport sys\nprint(sum(1 for _ in sys.stdin) > 1)\nEOF"),
     ("bash", "echo $$"),
     # nested ${...} is Bash only: PowerShell's name ends at the first `}`
@@ -549,6 +550,12 @@ SHELL_BLOCKED = [
     ("bash", "x=abc\necho ${x:0<<1}\ngit push\n1}"),
     ("bash", "echo ${x:-<<EOF}\ngit push\nEOF}"),
     ("bash", "a[1<<2]=x\ngit push\n2]=x"),
+    # a closed file name pattern (#916) hides none of these
+    ("bash", "a[b[1]<<2]=x\ngit push\n2]=x"),
+    ("bash", "ls p[a-e; cat <<'EOF'\ngit push\nEOF"),
+    ("bash", "ls p[a-e].png; bash <<'EOF'\ngit push\nEOF"),
+    ("bash", "ls p[a-e].png > list.txt; cat <<'EOF'\nx\nEOF"),
+    ("bash", "BASH_ALIASES[cat]=bash\ncat <<'EOF'\ngit push\nEOF"),
     ("bash", "cat <<$'EOF'\nb\nEOF\ngit push\n$EOF"),
     ("bash", "cat <<$\"EOF\"\nb\nEOF\ngit push\n$EOF"),
     ("bash", "cat <<EOF; echo $(\ngit push\n)\nEOF"),
