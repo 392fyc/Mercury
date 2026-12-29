@@ -59,6 +59,8 @@ BLOCKED = [
     "until test -f x; do sleep 1; done; echo $SECONDS",
     "while (( ready )) && echo SECONDS; do sleep 1; done",
     "while (( seconds < 5 )); do sleep 1; done",  # another variable, which nothing changes
+    "while test -n '((SECONDS))'; do sleep 1; done",  # text, not arithmetic
+    "while ((($cfg.SECONDS) -gt 0)) { Start-Sleep 1 }",  # a field in PowerShell
     "while sleep 5; do test -f x && break; done",  # the sleep is in the condition
     "timeout 0 bash -c 'while true; do sleep 1; done'",  # a duration of 0 means no limit
     "for ((;;)); do sleep 5; done",
@@ -110,6 +112,7 @@ ALLOWED = [
     "cd x && timeout 900 gh pr checks 12 --watch",
     "end=$((SECONDS+600)); while [ $SECONDS -lt $end ] && ! test -f x; do sleep 5; done",
     "end=$((SECONDS+3)); while (( SECONDS < end )); do sleep 1; done",  # the same clock without `$` (#916)
+    "end=$((SECONDS+3)); until test -f x || (( SECONDS > end )); do sleep 1; done",
     "end=$(( $(date +%s) + 600 )); until test -f x || [ $(date +%s) -ge $end ]; do sleep 5; done",
     "$end = (Get-Date).AddMinutes(15); while (-not (Test-Path x) -and (Get-Date) -lt $end) { Start-Sleep 5 }",
     "$sw = [Diagnostics.Stopwatch]::StartNew(); while ($sw.Elapsed.TotalMinutes -lt 10) { Start-Sleep 5 }",
