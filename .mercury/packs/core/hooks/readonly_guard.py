@@ -979,6 +979,9 @@ HERE_DOC_PREFIX = {"ls", "find", "sed", "gh", "date", "awk"}
 HERE_DOC_ASSIGN = re.compile(
     r"(?m)(?:^|(?<=[;&]))[ \t]*(?:export[ \t]+)?[A-Za-z_]\w*="
     r"""(\$\((?:[^()'"`\\#;\n<]|'[^'\n]*'|"[^"$`\\\n]*")+\))(?=[ \t]*[;\n&])""")
+# A closed file name pattern such as `p[a-e].png` (#916) leaves nothing open, so it is masked in the same way. Not
+# `a[1]=x`, which assigns, or `$[1]`, which calculates.
+HERE_DOC_PATTERN = re.compile(r"(?<!\$)\[[A-Za-z0-9_.-]+\](?!\+?=)")
 # Options that make a reader run a program: `env -S'bash -s'` (strip_wrappers drops it), `sort --compress-program`.
 # GNU tools accept any unambiguous prefix of a long option (`env --sp=`, `sort --compress-prog=`) and a short option
 # inside a cluster (`env -iS`); review on #810.
@@ -1052,6 +1055,7 @@ def cut_here_documents(command: str, shell: str, body_subs: list[str]) -> str:
         try:
             header = command[:newline + 1]
             header = HERE_DOC_ASSIGN.sub(lambda m: m[0][:-len(m[1])] + "x" * len(m[1]), header)
+            header = HERE_DOC_PATTERN.sub(lambda m: "x" * len(m[0]), header)
             kinds, subs = lex(header, shell)
         except Blocked:
             return command
