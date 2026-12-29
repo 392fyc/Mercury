@@ -60,6 +60,8 @@ BLOCKED = [
     "while (( ready )) && echo SECONDS; do sleep 1; done",
     "while (( seconds < 5 )); do sleep 1; done",  # another variable, which nothing changes
     "while test -n '((SECONDS))'; do sleep 1; done",  # text, not arithmetic
+    "while test -n 'x && ((SECONDS))'; do sleep 1; done",
+    "until test -z 'a || (( SECONDS ))'; do sleep 1; done",
     "while ((($cfg.SECONDS) -gt 0)) { Start-Sleep 1 }",  # a field in PowerShell
     "while sleep 5; do test -f x && break; done",  # the sleep is in the condition
     "timeout 0 bash -c 'while true; do sleep 1; done'",  # a duration of 0 means no limit

@@ -36,7 +36,7 @@
     ".mercury/packs/core/docs/mercury-task-contract.md": "b85c26b9fdba51a33272cbb3019b3525426089cd14f58ebfcf3c882333d427da",
     ".mercury/packs/core/hooks/readonly_guard.py": "0a2a5a2ddc07393584c4f299cc2f2671939ea3a7689ecb21e58ebeeb1ab7bf42",
     ".mercury/packs/core/hooks/readonly_guard.sh": "f7823f1ea505f3d7c08847a72d00249b45dd476b426fc8e3adffbd9dc5cde1b3",
-    ".mercury/packs/core/hooks/wait_guard.py": "ec1543bd038f6d99dbe2145148ac7a896512f67210fab5e21b6b8a3941cf1b9f",
+    ".mercury/packs/core/hooks/wait_guard.py": "c2ce2e6cf2884231d984c98e37b6730a80e76716dd0cf9156ca7066e881fbb09",
     ".mercury/packs/core/hooks/wait_guard.sh": "5fd3b2ffb6b5ee053f75b6ba0636f353e098f9467989c07daf0628138a2788c5",
     ".mercury/packs/core/pack.json": "f5f57185f7c7dfb46d328dd6c0871ede10684ddc0cc8c9be5bf603582ded9c56",
     ".mercury/packs/core/roles/acceptance.md": "e680261a6a2517a4707f382fbca21beedca775ddf16e57d03d28634eb18fa669",

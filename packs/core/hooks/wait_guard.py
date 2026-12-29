@@ -56,8 +56,8 @@ TIMEOUT = re.compile(
     r"\s+(?:0*[1-9]\d*(?:\.\d+)?|0*\.\d*[1-9]\d*)[smhd]?\s")  # a duration of 0 means no limit
 CLOCK = re.compile(r"\$\{?SECONDS\b|" + W + r"date\s+(?:(?:-u|--utc)\s+)?\+%(?:s|H:?%M)\b|get-date|stopwatch|\.elapsed|\[datetime\]::(?:utc)?now",
                    re.IGNORECASE)
-# Bash arithmetic reads the same clock without `$` (#916), as a command of its own in the condition.
-SH_CLOCK = re.compile(r"(?:^|&&|\|\|)\s*(?:!\s*)?\(\([^()]*\bSECONDS\b")
+# A whole command of a condition that is Bash arithmetic: it reads the same clock without `$` (#916).
+SH_CLOCK = re.compile(r"\s*(?:!\s*)?\(\([^()'\"]*\bSECONDS\b[^()'\"]*\)\)\s*")
 # A descriptor redirect (2>file) is not a reversed comparison (60 > n) in an arithmetic test.
 COUNT = re.compile(r"(?:-lt|-le|-gt|-ge|-ne|<=?|>=?)\s*\d+|\d+\s*(?:-lt|-le|-gt|-ge)"
                    r"|\(\([^()]*?\b\d+\s*[<>]=?\s*\$?\w+", re.IGNORECASE)
@@ -102,7 +102,7 @@ def wrapped(command: str, pos: int, shell: str, segs: list[tuple[int, int]]) -> 
 
 
 def bounded(cond: str, body: str, sh: bool) -> bool:
-    if CLOCK.search(cond) or (sh and (READ.match(cond) or SH_CLOCK.search(cond))):
+    if CLOCK.search(cond) or (sh and (READ.match(cond) or any(SH_CLOCK.fullmatch(cond, *s) for s in segments(cond)))):
         return True
     return bool(COUNT.search(cond) and (INCREMENT.search(body) or INCREMENT.search(cond)))
 
