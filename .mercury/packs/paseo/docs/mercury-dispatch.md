@@ -125,7 +125,9 @@ report. A missing required check blocks every merge, and only the user changes b
 
 **Rule 11. Keep long-lived peers and their workspace active.** Agents never archive long-lived peers or the project
 workspace. Archiving an agent also archives its children, and archiving a workspace also archives its sessions. The
-creator closes or archives its own short-lived agents when their work is done.
+creator closes or archives its own short-lived agents after receiving their final replies. `get_agent_activity` can show
+an unfinished reply. If a turn ends without a reply because it failed, was cancelled or was interrupted, record the
+outcome and close or archive the agent without waiting.
 
 The user answers permission requests, changes agent modes, manages the project workspace and decides which
 [Paseo tools](paseo-notes.md#tool-settings-the-user-makes) agents get. One peer cannot terminate another or change its
@@ -268,7 +270,7 @@ Authorization: <where the user approved this work: Issue comment, project rule o
 on that approval and nothing more. Work within it without asking the user to confirm it. Leave out a step that goes
 beyond it, or that is irreversible and not approved for that target. Name it in your final reply.
 Out of scope: <only genuinely independent items; each with an Issue link and why it is out of scope>
-Paseo workspace: <main checkout workspace>; task worktree: <absolute path>. Enter it before running commands.
+Paseo workspace: <existing workspace for the target repository>; task worktree: <absolute path>. Enter it before running commands.
 Use absolute paths inside that worktree for every file read and edit.
 You may write: <paths or globs in the task worktree>. Your handoff files go in the project's ignored handoff directory.
 
@@ -308,7 +310,7 @@ You are a read-only reviewer: change no file, run no Git write, write nothing to
 Review input: <review instructions and acceptance criteria from the creator>
 
 Candidate:
-- Paseo workspace: <main checkout workspace>; task worktree: <absolute path>; branch: <branch>
+- Paseo workspace: <existing workspace for the target repository>; task worktree: <absolute path>; branch: <branch>
 - Base commit: <full sha>; candidate: <full HEAD sha> plus <the staged diff, or "nothing staged">
 - Fingerprint at dispatch: HEAD <full sha>; staged diff sha256 <hash>; unstaged diff <hash or "empty">; submodules
   <hash>; untracked <paths, or "none">. Check it at the start and at the end and report any difference.

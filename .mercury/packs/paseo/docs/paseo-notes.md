@@ -71,6 +71,10 @@ The command covers what Git sees, not the bytes on disk: Git normalizes line end
 
 ## Known problems
 
+- For an existing agent’s heartbeat, `paseo schedule inspect` and `paseo schedule logs` report `Schedule not found`.
+  Find the heartbeat ID in `paseo schedule ls --all --json`. Check the target (first seven characters of the agent ID),
+  `status` and `nextRunAt`. The last run starts with `nextRunAt` already null. This check grants no permission to create
+  another heartbeat (observed 2026-12-30, Paseo 0.22.4, Mercury #918).
 - On Windows the Desktop `paseo.cmd` wrapper truncated a multiline `paseo run` prompt after its first line
   (observed 2026-12-11, Paseo 0.20.3, Mercury #875) and multiline `inspect` arguments
   (observed 2026-12-16, Paseo 0.21.5).
